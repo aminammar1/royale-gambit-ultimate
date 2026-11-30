@@ -469,6 +469,12 @@ func TestAllowListsExactlyTheRoutesMethods(t *testing.T) {
 		"/v1/games/abcdef":         "DELETE, GET",
 		"/v1/players/fide/1/photo": "GET",
 	}
+	// Found by the fuzzer: DELETE reaches /v1/games/{id} for the two GET-only routes beside it.
+	for _, path := range []string{"/v1/games/stats", "/v1/games/storage"} {
+		if code, _, h := call(t, "DELETE", path, me, nil); code != 405 || h.Get("Allow") != "GET" {
+			t.Errorf("DELETE %s: %d, Allow %q", path, code, h.Get("Allow"))
+		}
+	}
 	for path, want := range cases {
 		code, _, h := call(t, "PUT", path, me, nil)
 		if code != 405 || h.Get("Allow") != want {

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/pgn"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/sites"
 )
 
@@ -296,5 +297,32 @@ func TestBroadcastsUnknownFideID(t *testing.T) {
 		if !errors.Is(err, sites.ErrNoSuchPlayer) {
 			t.Errorf("%s: want ErrNoSuchPlayer, got %v", id, err)
 		}
+	}
+}
+
+// Found by the chess review: a ";" comment ends at its line, and a comment that wraps onto a line
+// starting with "[" is no new game.
+func TestBroadcastCommentsNeverCutOrSwallowMoves(t *testing.T) {
+	text := "[Event \"x\"]\n[White \"Carlsen, Magnus\"]\n[Black \"B\"]\n[Result \"1-0\"]\n[WhiteFideId \"1503014\"]\n\n" +
+		"1. e4 ; good move {not a comment start\ne5 {\n[%clk 1:00:00] } 2. Nf3 Nc6 1-0\n\n" +
+		"[Event \"y\"]\n[White \"Carlsen, Magnus\"]\n[Black \"C\"]\n[Result \"0-1\"]\n[WhiteFideId \"1503014\"]\n\n1. d4 0-1\n"
+	srv := broadcasts(t, map[string]string{"newerTou": text})
+	defer srv.Close()
+	got, err := collect(t, &sites.Broadcasts{Base: srv.URL, UserAgent: ua, Wait: noWait}, "1503014", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d games: %q", len(got), got)
+	}
+	if !strings.HasSuffix(got[0], "\n\n1. e4\ne5 2. Nf3 Nc6 1-0\n") {
+		t.Errorf("first game's moves: %q", got[0])
+	}
+	// And the chess library reads every move of it.
+	if g, err := pgn.One(got[0]); err != nil || g.PlyCount != 4 || g.Result != "1-0" {
+		t.Errorf("read back: %v %+v", err, g)
+	}
+	if !strings.HasPrefix(got[1], "[Event \"y\"]") || !strings.Contains(got[1], "1. d4 0-1") {
+		t.Errorf("second game: %q", got[1])
 	}
 }

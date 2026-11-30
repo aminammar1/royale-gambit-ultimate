@@ -536,6 +536,13 @@ func (s *server) getGame(c *gin.Context) {
 }
 
 func (s *server) deleteGame(c *gin.Context) {
+	// /v1/games/stats and /storage are routes of their own, GET only; the router hands their
+	// DELETE to this one.
+	if p := c.Param("id"); p == "stats" || p == "storage" {
+		c.Header("Allow", "GET")
+		httpx.WriteProblem(c, http.StatusMethodNotAllowed, "method not allowed on this route")
+		return
+	}
 	id, ok := idParam(c)
 	if !ok {
 		return

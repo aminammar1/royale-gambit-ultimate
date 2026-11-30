@@ -199,12 +199,15 @@ func theirs(text, fideID, name string) bool {
 	return false
 }
 
-// eachGame splits a PGN text into games: a game starts at a tag line that follows move text.
+// eachGame splits a PGN text into games: a game starts at a tag line that follows move text,
+// outside any comment ({...} may run over several lines and hold lines that start with "[",
+// such as "[%clk 1:00:00]"; a ";" comment runs to the end of its line).
 func eachGame(r io.Reader, fn func(string) error) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	var cur strings.Builder
 	moves := false
+	depth := 0 // inside how many {...} comments the text is
 	flush := func() error {
 		text := strings.TrimSpace(cur.String())
 		cur.Reset()
@@ -217,13 +220,15 @@ func eachGame(r io.Reader, fn func(string) error) error {
 	for sc.Scan() {
 		line := sc.Text()
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "[") && moves {
+		isTag := depth == 0 && tagLine.MatchString(trimmed)
+		if isTag && moves {
 			if err := flush(); err != nil {
 				return err
 			}
 		}
-		if trimmed != "" && !strings.HasPrefix(trimmed, "[") {
+		if !isTag && trimmed != "" {
 			moves = true
+			depth = commentDepth(line, depth)
 		}
 		cur.WriteString(line)
 		cur.WriteByte('\n')
@@ -234,15 +239,55 @@ func eachGame(r io.Reader, fn func(string) error) error {
 	return flush()
 }
 
-var comment = regexp.MustCompile(`\{[^}]*\}`)
+// commentDepth follows the {...} comments through one line of move text, from depth.
+func commentDepth(line string, depth int) int {
+	for _, c := range line {
+		switch {
+		case depth == 0 && c == ';':
+			return 0 // the rest of the line is a comment
+		case c == '{':
+			depth++
+		case c == '}' && depth > 0:
+			depth--
+		}
+	}
+	return depth
+}
 
-// movesOnly drops the comments from a game's move text (engine evaluations, clocks, notes),
-// and keeps its tags as they are.
+// movesOnly drops the comments from a game's move text (engine evaluations, clocks, notes):
+// {...}, which may run over lines, and ";" to the end of its line. Line breaks are kept, and
+// the tags are left as they are.
 func movesOnly(text string) string {
 	i := strings.Index(text, "\n\n")
 	if i < 0 {
 		return text
 	}
-	body := comment.ReplaceAllString(text[i+2:], " ")
-	return text[:i] + "\n\n" + strings.Join(strings.Fields(body), " ") + "\n"
+	var b strings.Builder
+	depth, line := 0, false
+	for _, c := range text[i+2:] {
+		switch {
+		case line:
+			if c == '\n' {
+				line = false
+				b.WriteRune(c)
+			}
+		case depth == 0 && c == ';':
+			line = true
+		case c == '{':
+			depth++
+			b.WriteByte(' ')
+		case c == '}' && depth > 0:
+			depth--
+		case depth > 0:
+		default:
+			b.WriteRune(c)
+		}
+	}
+	var lines []string
+	for _, l := range strings.Split(b.String(), "\n") {
+		if l = strings.Join(strings.Fields(l), " "); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	return text[:i] + "\n\n" + strings.Join(lines, "\n") + "\n"
 }
