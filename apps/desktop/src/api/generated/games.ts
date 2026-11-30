@@ -48,6 +48,24 @@ export interface paths {
         put?: never;
         /** Save one or many games from PGN */
         post: operations["saveGames"];
+        /** Delete every game of one player, or the whole library */
+        delete: operations["deleteGames"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/games/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many games the library holds and the space they take */
+        get: operations["gamesStorage"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -80,6 +98,75 @@ export interface paths {
         };
         /** One game with its PGN */
         get: operations["getGame"];
+        put?: never;
+        post?: never;
+        /** Delete one game */
+        delete: operations["deleteGame"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/players/fide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search FIDE-rated players by name */
+        get: operations["searchFidePlayers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/players/fide/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One FIDE-rated player */
+        get: operations["getFidePlayer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/players/fide/{id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A FIDE-rated player's photo; show it with the player's photo credit */
+        get: operations["fidePlayerPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/players/chesscom/{username}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A Chess.com account's picture */
+        get: operations["chesscomAvatar"];
         put?: never;
         post?: never;
         delete?: never;
@@ -148,7 +235,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Import a username's games from Lichess or Chess.com */
+        /** Import a username's games from Lichess or Chess.com, or a FIDE player's over the board */
         post: operations["startImport"];
         delete?: never;
         options?: never;
@@ -189,10 +276,10 @@ export interface components {
             trace_id?: string;
         };
         /**
-         * @description Where the game came from: imported from a site, or saved from PGN
+         * @description Where the game came from: imported from a site, over the board (a Lichess broadcast), or saved from PGN
          * @enum {string}
          */
-        Source: "lichess" | "chesscom" | "pgn";
+        Source: "lichess" | "chesscom" | "otb" | "pgn";
         SaveRequest: {
             /** @description One or many games, standard chess, up to 2,000 */
             pgn: string;
@@ -300,6 +387,10 @@ export interface components {
             games: number;
             /** @description The player's rating in the newest game that has one */
             rating: number | null;
+            /** @description The player's FIDE id, when one of their games names it (for a photo) */
+            fide_id: string | null;
+            /** @description The Chess.com account, when their games came from Chess.com under this name (for its picture) */
+            chesscom: string | null;
             as_white: components["schemas"]["Record"];
             as_black: components["schemas"]["Record"];
             /** @description The player's most played openings, most first */
@@ -312,6 +403,33 @@ export interface components {
                 losses: number;
             }[];
         };
+        Deleted: {
+            /** @description Games deleted */
+            deleted: number;
+        };
+        Storage: {
+            games: number;
+            /** @description Space the games and their explorer index take on the server */
+            bytes: number;
+        };
+        FidePlayer: {
+            id: string;
+            /** @description As FIDE writes it: Surname, Given names */
+            name: string;
+            title: string | null;
+            /** @description Three letters, e.g. NOR */
+            federation: string | null;
+            /** @description Year of birth */
+            year: number | null;
+            standard: number | null;
+            rapid: number | null;
+            blitz: number | null;
+            /** @description There is a photo at /v1/players/fide/{id}/photo */
+            photo: {
+                /** @description Who took it; show it next to the photo */
+                credit: string | null;
+            } | null;
+        };
         GamePage: {
             items: components["schemas"]["GameSummary"][];
             /** @description Pass as `cursor` for the next page; null on the last */
@@ -319,7 +437,8 @@ export interface components {
         };
         ImportRequest: {
             /** @enum {string} */
-            site: "lichess" | "chesscom";
+            site: "lichess" | "chesscom" | "otb";
+            /** @description The account; for `otb`, the player's FIDE id (digits only) */
             username: string;
             /** @default 2000 */
             max_games: number;
@@ -328,8 +447,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            site: "lichess" | "chesscom";
+            site: "lichess" | "chesscom" | "otb";
             username: string;
+            /** @description For `otb`, the player's name in FIDE's list */
+            player?: string | null;
             max_games: number;
             /** @enum {string} */
             status: "queued" | "running" | "done" | "failed";
@@ -352,7 +473,8 @@ export interface components {
          *     `.../problems/too-many-imports` (3 imports already queued or running; wait for one to end),
          *     `.../problems/invalid-position` (a FEN that is not a legal position),
          *     `.../problems/lichess-needed` (403: the Lichess database needs a Lichess sign-in),
-         *     `.../problems/explorer-unavailable` (503: lichess's explorer is busy or down; try again).
+         *     `.../problems/explorer-unavailable` (503: lichess's explorer is busy or down; try again),
+         *     `.../problems/players-unavailable` (503: the players' directory or pictures cannot be reached).
          */
         Problem: {
             headers: {
@@ -487,6 +609,54 @@ export interface operations {
             413: components["responses"]["Problem"];
         };
     };
+    deleteGames: {
+        parameters: {
+            query?: {
+                /** @description A player's exact name (case ignored): their games, either colour */
+                player?: string;
+                /** @description `true` deletes every game; needed when `player` is not given */
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The games are deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+        };
+    };
+    gamesStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The library's size */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Storage"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
     playerStats: {
         parameters: {
             query: {
@@ -535,6 +705,143 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    deleteGame: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The game is deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    searchFidePlayers: {
+        parameters: {
+            query: {
+                /** @description Part of the name, at least 3 letters */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The best matches, at most 10 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["FidePlayer"][];
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    getFidePlayer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The player */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FidePlayer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    fidePlayerPhoto: {
+        parameters: {
+            query?: {
+                /** @description small is 100×100, medium 500×500 */
+                size?: "small" | "medium";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    chesscomAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/gif": string;
+                    "image/webp": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     explore: {
