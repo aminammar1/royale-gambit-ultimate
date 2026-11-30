@@ -262,12 +262,23 @@ func TestBroadcastsKeepTheirFinishedGamesWithoutComments(t *testing.T) {
 		"olderTou": otb("Carlsen, Magnus", "0", "Anand, Viswanathan", "5000017", "1/2-1/2", "1. Nf3 Nf6"), // no id: by name
 	})
 	defer srv.Close()
-	got, err := collect(t, &sites.Broadcasts{Base: srv.URL, UserAgent: ua, Wait: noWait}, "1503014", 10)
+	var steps []string
+	ctx := sites.WithSteps(context.Background(), func(done, total int) { steps = append(steps, fmt.Sprintf("%d/%d", done, total)) })
+	var got []string
+	err := (&sites.Broadcasts{Base: srv.URL, UserAgent: ua, Wait: noWait}).Fetch(ctx, "1503014", 10, func(p string) error {
+		got = append(got, p)
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 2 {
 		t.Fatalf("got %d games: %q", len(got), got)
+	}
+	// Two tournaments found on the first page (the bad id and the repeat left out), read one by one;
+	// the second page finds none.
+	if strings.Join(steps, " ") != "0/2 1/2 2/2 2/2" {
+		t.Errorf("steps %v", steps)
 	}
 	if !strings.Contains(got[0], "Caruana") || strings.Contains(got[0], "%eval") || !strings.Contains(got[0], "1. e4 1... e5 2. Nf3 1-0") {
 		t.Errorf("first (newest tournament) %q", got[0])

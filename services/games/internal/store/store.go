@@ -698,6 +698,9 @@ type Job struct {
 	Username   string     `json:"username"`
 	Player     *string    `json:"player"`
 	MaxGames   int        `json:"max_games"`
+	Waiting    bool       `json:"waiting"`
+	Searched   *int       `json:"searched"`
+	ToSearch   *int       `json:"to_search"`
 	Status     string     `json:"status"`
 	Fetched    int        `json:"fetched"`
 	Saved      int        `json:"saved"`
@@ -707,11 +710,11 @@ type Job struct {
 	FinishedAt *time.Time `json:"finished_at"`
 }
 
-const jobCols = `id, owner_id, site, username, player, max_games, status, fetched, saved, duplicates, error, created_at, finished_at`
+const jobCols = `id, owner_id, site, username, player, max_games, waiting, searched, to_search, status, fetched, saved, duplicates, error, created_at, finished_at`
 
 func scanJob(row pgx.Row) (Job, error) {
 	var j Job
-	err := row.Scan(&j.ID, &j.Owner, &j.Site, &j.Username, &j.Player, &j.MaxGames, &j.Status, &j.Fetched, &j.Saved,
+	err := row.Scan(&j.ID, &j.Owner, &j.Site, &j.Username, &j.Player, &j.MaxGames, &j.Waiting, &j.Searched, &j.ToSearch, &j.Status, &j.Fetched, &j.Saved,
 		&j.Duplicates, &j.Error, &j.CreatedAt, &j.FinishedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Job{}, ErrNotFound
@@ -838,6 +841,20 @@ func (s *Store) StartImport(ctx context.Context, id uuid.UUID) (bool, error) {
 func (s *Store) ImportProgress(ctx context.Context, id uuid.UUID, fetched, saved, duplicates int) error {
 	_, err := s.pool.Exec(ctx, `UPDATE import_jobs SET fetched = $2, saved = $3, duplicates = $4, updated_at = now()
 		WHERE id = $1`, id, fetched, saved, duplicates)
+	return err
+}
+
+// ImportWaiting records that an import waits for its site (true) or has its turn (false); it also
+// shows the import is alive, so a long wait is not ended as stalled.
+func (s *Store) ImportWaiting(ctx context.Context, id uuid.UUID, waiting bool) error {
+	_, err := s.pool.Exec(ctx, `UPDATE import_jobs SET waiting = $2, updated_at = now() WHERE id = $1`, id, waiting)
+	return err
+}
+
+// ImportSearch records an over-the-board import's tournaments: read so far, of those found.
+func (s *Store) ImportSearch(ctx context.Context, id uuid.UUID, searched, toSearch int) error {
+	_, err := s.pool.Exec(ctx, `UPDATE import_jobs SET searched = $2, to_search = $3, updated_at = now() WHERE id = $1`,
+		id, searched, toSearch)
 	return err
 }
 

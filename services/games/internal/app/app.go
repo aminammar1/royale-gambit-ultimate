@@ -509,6 +509,8 @@ func (s *server) explorerGame(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"pgn": text})
 }
 
+func sameInt(a, b *int) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+
 func idParam(c *gin.Context) (uuid.UUID, bool) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -787,7 +789,8 @@ func (s *server) getImport(c *gin.Context) {
 			}
 			return
 		}
-		if next.Status != job.Status || next.Fetched != job.Fetched || next.Saved != job.Saved || next.Duplicates != job.Duplicates {
+		if next.Status != job.Status || next.Fetched != job.Fetched || next.Saved != job.Saved || next.Duplicates != job.Duplicates ||
+			next.Waiting != job.Waiting || !sameInt(next.Searched, job.Searched) || !sameInt(next.ToSearch, job.ToSearch) {
 			job = next
 			if job.Status == "queued" || job.Status == "running" {
 				send("progress", job)
