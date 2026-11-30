@@ -9,7 +9,7 @@
   "properties": {
     "job_id": { "type": "string", "format": "uuid" },
     "user_id": { "type": "string", "format": "uuid" },
-    "site": { "type": "string", "enum": ["lichess", "chesscom"] },
+    "site": { "type": "string", "enum": ["lichess", "chesscom", "otb"] },
     "username": { "type": "string" },
     "status": { "type": "string", "enum": ["done", "failed"] },
     "fetched": { "type": "integer", "minimum": 0 },
