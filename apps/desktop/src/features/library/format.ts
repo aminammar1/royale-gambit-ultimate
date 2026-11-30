@@ -17,9 +17,6 @@ export function say(error: ApiError): string {
   }
 }
 
-/** The import tabs' short names, in a narrow column; SITE_NAMES says them in full. */
-export const SITE_TABS: Record<Site, string> = { lichess: "Lichess", chesscom: "Chess.com", otb: "OTB" };
-
 /**
  * A photo credit as printed: the licence's name stays, its web address (written "<https://…>"
  * in the credit) goes. "Frans Peeters, CC BY-SA 2.0 <https://…>, via Wikimedia Commons" is
@@ -113,26 +110,26 @@ export function resultLabel(result: string): string {
 }
 
 /**
- * The player a search is about: of the names in the games found, the one in most games, among
- * those that contain the search (any case). With no search, the one in most games, who is
- * usually the archive's owner. Nobody when no name matches.
+ * The players a search box's words name: of the names in the games found, those that contain
+ * the words (any case), most games first, at most `max`. "kings" in a library of kingside_tal's
+ * games is kingside_tal; an opening's words name nobody.
  */
-export function guessPlayer(found: readonly GameSummary[], search: string): string | undefined {
+export function playersLike(found: readonly GameSummary[], search: string, max = 4): string[] {
   const q = search.trim().toLowerCase();
+  if (!q) return [];
   const count = new Map<string, { name: string; n: number }>();
   for (const g of found) {
     for (const name of [g.white, g.black]) {
-      if (name === "?" || (q && !name.toLowerCase().includes(q))) continue;
+      if (name === "?" || !name.toLowerCase().includes(q)) continue;
       const key = name.toLowerCase();
       const seen = count.get(key);
       count.set(key, { name: seen?.name ?? name, n: (seen?.n ?? 0) + 1 });
     }
   }
-  let best: { name: string; n: number } | undefined;
-  for (const c of count.values()) if (!best || c.n > best.n) best = c;
-  // With no search, a name in a single game is no archive's owner.
-  if (!best || (!q && best.n < 2)) return undefined;
-  return best.name;
+  return [...count.values()]
+    .sort((a, b) => b.n - a.n)
+    .slice(0, max)
+    .map((c) => c.name);
 }
 
 /** An import as one line, from queued to its end. */

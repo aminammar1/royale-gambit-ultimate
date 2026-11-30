@@ -1,4 +1,4 @@
-import { Search as SearchIcon, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
@@ -9,6 +9,7 @@ import {
   type PlayerStats,
   type PopularGame,
   type Search,
+  type Site,
   type Sort,
   type Speed,
   type Storage,
@@ -23,33 +24,24 @@ import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { ProgressBar } from "../../ui/ProgressBar";
 import { ConfirmButton } from "./ConfirmButton";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { ImportPanel } from "./ImportPanel";
+import { ImportStatus, useImport } from "./ImportPanel";
+import { PlayerSearch, type Choice } from "./PlayerSearch";
 import {
   cardDate,
   countLabel,
   creditLine,
   fideName,
-  guessPlayer,
   movesLabel,
   ratingsLabel,
   resultLabel,
   say,
   sizeLabel,
+  SITE_NAMES,
   SPEED_NAMES,
 } from "./format";
 
-/** The opening chips under the search box: each adds its words to the search. */
-const OPENINGS = [
-  ["Ruy Lopez", "ruy lopez"],
-  ["Sicilian", "sicilian"],
-  ["Queen's Gambit", "queen's gambit"],
-  ["Caro–Kann", "caro-kann"],
-  ["French", "french"],
-  ["English", "english"],
-] as const;
-
 const RESULTS = [
-  ["any", "Any"],
+  ["", "Any"],
   ["win", "Wins"],
   ["loss", "Losses"],
   ["draw", "Draws"],
@@ -83,9 +75,6 @@ const SORTS: readonly (readonly [Sort, string])[] = [
   ["longest", "Longest games"],
   ["shortest", "Shortest games"],
 ];
-
-/** An ECO code or its first letters, as the server reads it: C, C9, C95. */
-const ECO = /^[A-E][0-9]{0,2}$/;
 
 const PAGE = 30;
 
@@ -149,16 +138,15 @@ function Notice({ status }: { status: string }) {
 function Archive({ onCount }: { onCount: (line: string) => void }) {
   const navigate = useNavigate();
   const [text, setText] = useState("");
-  const [chip, setChip] = useState<string>();
-  const [result, setResult] = useState<ResultFilter>("any");
+  // The player whose games the catalogue shows, chosen from the search box's suggestions.
+  const [player, setPlayer] = useState<string>();
+  const [result, setResult] = useState<ResultFilter>("");
   const [color, setColor] = useState<ColorFilter>("");
-  const [eco, setEco] = useState("");
+  // An opening's code, set from the player card's openings.
+  const [eco, setEco] = useState<string>();
   const [source, setSource] = useState<GameSummary["source"] | "">("");
   const [speed, setSpeed] = useState<Speed | "">("");
   const [sort, setSort] = useState<Sort>("newest");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [player, setPlayer] = useState<string>();
   const [items, setItems] = useState<GameSummary[]>([]);
   const [next, setNext] = useState<string>();
   const [total, setTotal] = useState(0);
@@ -170,42 +158,30 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   // Bumped when a card is taken out: the cards on show stay, the counts are read again.
   const [changed, setChanged] = useState(0);
 
-  const q = useDebounced([text, chip].filter(Boolean).join(" "), 250);
-  const ecoCode = eco.trim().toUpperCase();
-  const ecoValid = ecoCode === "" || ECO.test(ecoCode);
-  // A result or a colour is read from the player's side: they need the player the search found.
-  const sided = player !== undefined && (result !== "any" || color !== "");
+  const q = useDebounced(text, 250);
   const search: Search = {
     q,
-    eco: ecoValid && ecoCode ? ecoCode : undefined,
+    ...(player ? { player, result: result || undefined, color: color || undefined } : {}),
+    eco,
     source: source || undefined,
     speed: speed || undefined,
-    from: from || undefined,
-    to: to || undefined,
-    ...(sided ? { player, result: result === "any" ? undefined : result, color: color || undefined } : {}),
     sort,
     limit: PAGE,
   };
   const filtered =
-    chip !== undefined ||
-    ecoCode !== "" ||
-    source !== "" ||
-    speed !== "" ||
-    result !== "any" ||
-    color !== "" ||
-    from !== "" ||
-    to !== "" ||
-    sort !== "newest";
+    result !== "" || color !== "" || eco !== undefined || source !== "" || speed !== "" || sort !== "newest";
   function clearFilters() {
-    setChip(undefined);
-    setEco("");
+    setResult("");
+    setColor("");
+    setEco(undefined);
     setSource("");
     setSpeed("");
-    setResult("any");
-    setColor("");
-    setFrom("");
-    setTo("");
     setSort("newest");
+  }
+  function showPlayer(name?: string) {
+    setPlayer(name);
+    setText("");
+    clearFilters();
   }
   const key = JSON.stringify(search);
   const asked = `${key}#${filed}`;
@@ -221,15 +197,13 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
         setItems(page.items);
         setNext(page.next_cursor ?? undefined);
         setTotal(page.total);
-        // The player card follows the search, not a result or colour filter set from it.
-        if (result === "any" && color === "") setPlayer(guessPlayer(page.items, text));
         setAnswered({ search: asked });
       })
       .catch((e: unknown) => live && setAnswered({ search: asked, error: say(toApiError(e)) }));
     return () => {
       live = false;
     };
-    // `text`, `result` and `color` are read when the search answers; the search itself is `asked`.
+    // The search itself is `asked`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
 
@@ -281,6 +255,24 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     lastRefresh.current = Date.now();
     setFiled((n) => n + 1);
   }, []);
+  const imports = useImport({ onFiled: () => setFiled((n) => n + 1), onProgress: progressed });
+
+  function choose(c: Choice) {
+    switch (c.kind) {
+      case "archive":
+        showPlayer(c.name);
+        return;
+      case "fide":
+        // Broadcasts name players as FIDE writes them: "Carlsen, Magnus".
+        showPlayer(c.player.name);
+        void imports.start("otb", c.player.id);
+        return;
+      case "import":
+        showPlayer(c.username);
+        void imports.start(c.site, c.username);
+        return;
+    }
+  }
 
   useEffect(() => {
     const el = end.current;
@@ -293,84 +285,51 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_18rem] gap-8 py-8 max-[1279px]:grid-cols-1">
       <section aria-label="Search the archive" className="min-w-0">
-        <label className="flex items-center gap-4 border-2 border-ink bg-paper px-5 py-3.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink">
-          <SearchIcon aria-hidden className="size-6 shrink-0 text-ink-2" strokeWidth={1.5} />
-          <span className="sr-only">Search a player, an opening or an event</span>
-          <input
-            type="search"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="A player, an opening, an event…"
-            maxLength={100}
-            className="w-full bg-transparent font-body text-[length:var(--text-2xl)] text-ink outline-none placeholder:text-ink-2/70"
-          />
-        </label>
+        <PlayerSearch
+          text={text}
+          onText={setText}
+          player={player}
+          onClearPlayer={() => showPlayer(undefined)}
+          onChoose={choose}
+        />
 
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          <span className="label mr-2 text-ink-2">Openings</span>
-          {OPENINGS.map(([name, words]) => {
-            const on = chip === words;
-            return (
-              <button
-                key={words}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setChip(on ? undefined : words)}
-                className={`label rounded-[var(--radius)] border px-2.5 py-1.5 ${on ? "border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
-              >
-                {on ? "✓ " : "+ "}
-                {name}
-              </button>
-            );
-          })}
-          <label className="ml-auto flex items-center gap-2">
-            <span className="label text-ink-2">ECO</span>
-            <input
-              value={eco}
-              onChange={(e) => setEco(e.target.value)}
-              placeholder="C9"
-              maxLength={3}
-              aria-invalid={ecoValid ? undefined : true}
-              aria-describedby={ecoValid ? undefined : "eco-hint"}
-              className={`w-16 border bg-paper px-2 py-1.5 font-mono text-[length:var(--text-sm)] text-ink uppercase focus:border-ink focus:outline-none ${ecoValid ? "border-ink-2" : "border-accent"}`}
-            />
-          </label>
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+          {player ? (
+            <>
+              <Pick label="Played as" value={color} options={COLORS} onChange={setColor} />
+              <Pick label="Result" value={result} options={RESULTS} onChange={setResult} />
+            </>
+          ) : null}
+          <Pick label="Speed" value={speed} options={SPEEDS} onChange={setSpeed} />
+          <Pick label="From" value={source} options={SOURCES} onChange={setSource} />
+          {eco ? (
+            <button
+              type="button"
+              onClick={() => setEco(undefined)}
+              aria-label={`Any opening, not only ${eco}`}
+              className="label flex items-center gap-1.5 border border-ink bg-ink py-1 pr-1 pl-2.5 text-paper"
+            >
+              {eco}
+              <X aria-hidden className="size-4" strokeWidth={1.75} />
+            </button>
+          ) : null}
+          {filtered ? (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="label text-ink-2 underline-offset-4 hover:text-ink hover:underline"
+            >
+              Clear filters
+            </button>
+          ) : null}
         </div>
-        {ecoValid ? null : (
-          <p id="eco-hint" className="mt-2 text-right font-body text-[length:var(--text-sm)] text-ink">
-            <span aria-hidden className="text-accent">✗ </span>
-            An ECO code is a letter A to E and up to two digits: C, C9, C95.
-          </p>
-        )}
-        <Chips label="Source" options={SOURCES} value={source} onChange={setSource} />
-        <Chips label="Speed" options={SPEEDS} value={speed} onChange={setSpeed} />
 
-        <div className="mt-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-ink pb-3">
-          <h2 className="font-masthead text-[length:var(--text-2xl)] font-bold">Card catalogue</h2>
+        <div className="mt-8 flex items-end justify-between gap-6 border-b border-ink pb-3">
+          <h2 className="font-masthead text-[length:var(--text-2xl)] font-bold">
+            {player ? `${player}'s games` : "Card catalogue"}
+          </h2>
           <div className="flex items-center gap-4">
-            {filtered ? (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="label text-ink-2 underline-offset-4 hover:text-ink hover:underline"
-              >
-                Clear filters
-              </button>
-            ) : null}
-            <label className="flex items-center gap-2">
-              <span className="label text-ink-2">Sort</span>
-              <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value as Sort)}
-                className="border border-ink-2 bg-paper px-2 py-1 font-mono text-[length:var(--text-sm)] text-ink focus:border-ink focus:outline-none"
-              >
-                {SORTS.map(([value, name]) => (
-                  <option key={value} value={value}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Pick label="Sort" value={sort} options={SORTS} onChange={setSort} />
             <span className="font-mono text-[length:var(--text-sm)] text-ink-2 tabular-nums" role="status">
               {loading ? "Searching…" : countLabel(items.length, total)}
             </span>
@@ -387,7 +346,9 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
         ) : null}
         {!loading && !error && items.length === 0 ? (
           <p className="mt-6 font-body text-[length:var(--text-lg)] text-ink-2">
-            {q || filtered ? (
+            {imports.busy && player ? (
+              `${player}'s games appear here as they are imported.`
+            ) : q || filtered || player ? (
               <>
                 No card matches.{" "}
                 {filtered ? (
@@ -395,11 +356,11 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
                     Clear the filters
                   </button>
                 ) : (
-                  "Try fewer words, or another opening."
+                  "Try fewer words."
                 )}
               </>
             ) : (
-              "The archive is empty. Import your games from Lichess or Chess.com, or a PGN file, on the right."
+              "The archive is empty. Type your Lichess or Chess.com username in the box above to import your games, or a player's name to prepare against them."
             )}
           </p>
         ) : null}
@@ -430,86 +391,24 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
         <PlayerPanel
           player={player}
           filed={filed + changed}
+          onLichess={items.some((g) => g.source === "lichess")}
+          updating={imports.busy}
+          onUpdate={(site, username) => void imports.start(site, username)}
+          onOpening={(side, o) => {
+            setColor(side);
+            setResult("");
+            if (o.eco) setEco(o.eco);
+            else if (o.opening) setText(o.opening);
+          }}
           onDeleted={() => {
-            setPlayer(undefined);
+            showPlayer(undefined);
             setFiled((n) => n + 1);
           }}
         />
 
-        <h3 className="label mt-8 border-b border-ink pb-2 text-ink-2">
-          {player ? `${player}'s games` : "A player's games"}
-        </h3>
-        <p className="label mt-3 text-ink-2">Result</p>
-        <div role="radiogroup" aria-label="Result" className="mt-1.5 grid grid-cols-4 gap-1.5">
-          {RESULTS.map(([value, name]) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={result === value}
-              disabled={value !== "any" && !player}
-              onClick={() => setResult(value)}
-              className={`label rounded-[var(--radius)] border px-1 py-1.5 disabled:opacity-40 ${result === value ? "border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-        <p className="label mt-3 text-ink-2">Played as</p>
-        <div role="radiogroup" aria-label="Played as" className="mt-1.5 grid grid-cols-3 gap-1.5">
-          {COLORS.map(([value, name]) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={color === value}
-              disabled={value !== "" && !player}
-              onClick={() => setColor(value)}
-              className={`label rounded-[var(--radius)] border px-1 py-1.5 disabled:opacity-40 ${color === value ? "border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-        {player ? null : (
-          <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2">
-            Search a player's name: their wins, losses and colour can then be chosen.
-          </p>
-        )}
-
-        <h3 className="label mt-8 border-b border-ink pb-2 text-ink-2">Filed between</h3>
-        <div className="mt-3 grid grid-cols-[3rem_1fr] items-center gap-x-2 gap-y-2 font-mono text-[length:var(--text-sm)]">
-          <label htmlFor="filed-from" className="label text-ink-2">
-            From
-          </label>
-          <input
-            id="filed-from"
-            type="date"
-            value={from}
-            max={to || undefined}
-            onChange={(e) => setFrom(e.target.value)}
-            className="min-w-0 border border-ink-2 bg-paper px-2 py-1.5 text-ink"
-          />
-          <label htmlFor="filed-to" className="label text-ink-2">
-            To
-          </label>
-          <input
-            id="filed-to"
-            type="date"
-            value={to}
-            min={from || undefined}
-            onChange={(e) => setTo(e.target.value)}
-            className="min-w-0 border border-ink-2 bg-paper px-2 py-1.5 text-ink"
-          />
-        </div>
-        <p className="mt-6 font-body text-[length:var(--text-md)] leading-relaxed text-ink-2">
-          Each game is an index card: players and result above the ruled header line, opening and first moves below.
-          Click a card to open it in Analysis.
-        </p>
+        <ImportStatus imports={imports} />
 
         <PopularPanel onOpen={(g) => void navigate(`/analyze?top=${g.db}:${g.id}`)} />
-
-        <ImportPanel onFiled={() => setFiled((n) => n + 1)} onProgress={progressed} suggest={player} />
 
         <StoragePanel changed={filed + changed} onEmptied={() => setFiled((n) => n + 1)} />
       </aside>
@@ -517,8 +416,8 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   );
 }
 
-/** A row of choices under the search box, one of them taken: Source, Speed. */
-function Chips<T extends string>({
+/** One filter as a small menu: Played as, Result, Speed, From, Sort. */
+function Pick<T extends string>({
   label,
   options,
   value,
@@ -530,21 +429,20 @@ function Chips<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="mt-3 flex flex-wrap items-center gap-2">
-      <span className="label mr-2 w-[4.5rem] text-ink-2">{label}</span>
-      {options.map(([v, name]) => (
-        <button
-          key={v}
-          type="button"
-          role="radio"
-          aria-checked={value === v}
-          onClick={() => onChange(v)}
-          className={`label rounded-[var(--radius)] border px-2.5 py-1.5 ${value === v ? "border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
-        >
-          {name}
-        </button>
-      ))}
-    </div>
+    <label className="flex items-center gap-2">
+      <span className="label text-ink-2">{label}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+        className={`rounded-[var(--radius)] border bg-paper px-2 py-1.5 font-label text-[length:var(--text-sm)] text-ink focus:border-ink focus:outline-none ${value === options[0]?.[0] ? "border-ink-2" : "border-ink font-semibold"}`}
+      >
+        {options.map(([v, name]) => (
+          <option key={v} value={v}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -596,7 +494,9 @@ function IndexCard({
           {movesLabel(g.ply_count)}
           {g.speed ? ` · ${SPEED_NAMES[g.speed]}` : ""}
         </p>
-        <p className={`${ruled} h-9 font-mono text-[length:var(--text-sm)] text-ink-2 tabular-nums`}>{ratingsLabel(g)}</p>
+        <p className={`${ruled} h-9 font-mono text-[length:var(--text-sm)] text-ink-2 tabular-nums`}>
+          {ratingsLabel(g)}
+        </p>
         <div className="flex justify-center py-3">
           <span aria-hidden className="size-3.5 rounded-full border border-ink-2" />
         </div>
@@ -619,7 +519,31 @@ function IndexCard({
   );
 }
 
-function PlayerPanel({ player, filed, onDeleted }: { player?: string; filed: number; onDeleted: () => void }) {
+type Opening = PlayerStats["openings"][number];
+
+/**
+ * The player whose games are shown: their photo, record by colour and the openings they play
+ * with each colour (to prepare against them: a click shows those games), and a way to fetch
+ * their newest games from where they came from.
+ */
+function PlayerPanel({
+  player,
+  filed,
+  onLichess,
+  updating,
+  onUpdate,
+  onOpening,
+  onDeleted,
+}: {
+  player?: string;
+  filed: number;
+  /** Some of the games on show came from Lichess: the name is a Lichess username. */
+  onLichess: boolean;
+  updating: boolean;
+  onUpdate: (site: Site, username: string) => void;
+  onOpening: (side: "white" | "black", o: Opening) => void;
+  onDeleted: () => void;
+}) {
   // The record answers one player at one moment of the archive; another shows as loading.
   const asked = `${player}#${filed}`;
   const [answer, setAnswer] = useState<{ asked: string; stats: PlayerStats }>();
@@ -658,6 +582,15 @@ function PlayerPanel({ player, filed, onDeleted }: { player?: string; filed: num
     : stats?.chesscom
       ? { chesscom: stats.chesscom }
       : undefined;
+
+  // Where new games come from: the Chess.com account, the FIDE player, or the Lichess username.
+  const from: { site: Site; username: string } | undefined = stats?.chesscom
+    ? { site: "chesscom", username: stats.chesscom }
+    : fideId
+      ? { site: "otb", username: fideId }
+      : stats && onLichess
+        ? { site: "lichess", username: stats.player }
+        : undefined;
 
   const [deleted, setDeleted] = useState<string>();
   const [asking, setAsking] = useState(false);
@@ -698,7 +631,9 @@ function PlayerPanel({ player, filed, onDeleted }: { player?: string; filed: num
               </div>
             </div>
           ) : (
-            <p className="font-body text-[length:var(--text-md)] text-ink-2">Search a name to see a player's record.</p>
+            <p className="font-body text-[length:var(--text-md)] text-ink-2">
+              Type your username in the search box to see your games, or an opponent's name to see what they play.
+            </p>
           )}
         </div>
       </div>
@@ -735,23 +670,52 @@ function PlayerPanel({ player, filed, onDeleted }: { player?: string; filed: num
           </tbody>
         </table>
       ) : null}
-      {stats && stats.openings.length > 0 ? (
-        <>
-          <h4 className="label mt-5 text-ink-2">Openings played most</h4>
-          <ul className="mt-1">
-            {stats.openings.map((o) => (
-              <li key={`${o.eco}-${o.opening}`} className="flex justify-between gap-3 border-b border-rule py-1.5">
-                <span className="min-w-0 truncate font-label text-[length:var(--text-sm)]">
-                  {o.eco ? <span className="font-mono text-ink-2">{o.eco} </span> : null}
-                  {o.opening ?? "Not named"}
-                </span>
-                <span className="shrink-0 font-mono text-[length:var(--text-sm)] text-ink-2 tabular-nums">
-                  {o.wins}/{o.draws}/{o.losses}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
+      {stats
+        ? (
+            [
+              ["white", "With White", stats.openings_white],
+              ["black", "With Black", stats.openings_black],
+            ] as const
+          ).map(([side, title, list]) =>
+            list.length > 0 ? (
+              <section key={side} aria-label={`${stats.player}'s openings ${title.toLowerCase()}`}>
+                <h4 className="label mt-5 flex justify-between text-ink-2">
+                  {title}
+                  <span aria-hidden>W/D/L</span>
+                </h4>
+                <ul className="mt-1">
+                  {list.map((o) => (
+                    <li key={`${o.eco}-${o.opening}`} className="border-b border-rule">
+                      <button
+                        type="button"
+                        onClick={() => onOpening(side, o)}
+                        title={`Show these games ${title.toLowerCase()}`}
+                        className="flex w-full justify-between gap-3 py-1.5 text-left hover:bg-paper-2"
+                      >
+                        <span className="min-w-0 truncate font-label text-[length:var(--text-sm)]">
+                          {o.eco ? <span className="font-mono text-ink-2">{o.eco} </span> : null}
+                          {o.opening ?? "Not named"}
+                        </span>
+                        <span className="shrink-0 font-mono text-[length:var(--text-sm)] text-ink-2 tabular-nums">
+                          {o.wins}/{o.draws}/{o.losses}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null,
+          )
+        : null}
+      {stats && stats.games > 0 && from ? (
+        <Button
+          variant="ghost"
+          className="mt-4 w-full"
+          disabled={updating}
+          onClick={() => onUpdate(from.site, from.username)}
+        >
+          {updating ? "Importing…" : `Fetch new games from ${SITE_NAMES[from.site]}`}
+        </Button>
       ) : null}
       {stats && stats.games > 0 ? (
         <div className="mt-4">
