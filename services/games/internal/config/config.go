@@ -67,7 +67,7 @@ func Load() (Config, error) {
 		dst           *int
 	}{
 		{"MAX_IMPORT_GAMES", 2000, 1, 2000, &c.MaxImport},
-		{"IMPORT_WORKERS", 2, 1, 16, &c.ImportWorkers},
+		{"IMPORT_WORKERS", 4, 1, 16, &c.ImportWorkers},
 	}
 	for _, v := range ints {
 		n, err := strconv.Atoi(getenv(v.key, strconv.Itoa(v.def)))

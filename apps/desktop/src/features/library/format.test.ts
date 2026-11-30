@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameSummary, ImportJob } from "../../api";
 import {
+  importShare,
   cardDate,
   creditLine,
   fideName,
@@ -76,6 +77,7 @@ describe("an import in one line", () => {
     saved,
     duplicates,
     error,
+    waiting: false,
     created_at: "2026-11-28T10:00:00Z",
   });
 
@@ -104,6 +106,7 @@ describe("an import that found nothing, and one over the board", () => {
     fetched: 0,
     saved: 0,
     duplicates: 0,
+    waiting: false,
     created_at: "2026-11-30T10:00:00Z",
   };
 
@@ -116,7 +119,15 @@ describe("an import that found nothing, and one over the board", () => {
     expect(progressLine({ ...otb, status: "running", fetched: 12, saved: 12 })).toBe(
       "Reading Magnus Carlsen's tournament games: 12 read, 12 new…",
     );
-    expect(progressLine(otb)).toBe("No finished games of Magnus Carlsen in the tournaments Lichess broadcasts.");
+    expect(progressLine(otb)).toBe(
+      "No finished games of Magnus Carlsen in the tournaments Lichess broadcasts. Lichess's broadcasts begin about 2020; for older games, file a PGN.",
+    );
+    expect(progressLine({ ...otb, from_year: 2018, to_year: 2019, to_search: 40 })).toBe(
+      "No finished games of Magnus Carlsen in the tournaments Lichess broadcasts from 2018 to 2019 (40 searched). Lichess's broadcasts begin about 2020; for older games, file a PGN.",
+    );
+    expect(progressLine({ ...otb, fetched: 60, saved: 60, to_search: 24, from_year: 2024 })).toBe(
+      "Filed 60 new games from Magnus Carlsen's tournament games since 2024, from 24 tournaments Lichess broadcast. Broadcasts begin about 2020: older games need a PGN file.",
+    );
     expect(progressLine({ ...otb, player: null, status: "queued" })).toBe(
       "Waiting to read FIDE player 1503014's tournament games…",
     );
@@ -143,5 +154,39 @@ describe("photo credits", () => {
       creditLine("Frans Peeters, CC BY-SA 2.0 <https://creativecommons.org/licenses/by-sa/2.0>, via Wikimedia Commons"),
     ).toBe("Frans Peeters, CC BY-SA 2.0, via Wikimedia Commons");
     expect(creditLine("Brigham Aldrich")).toBe("Brigham Aldrich");
+  });
+});
+
+describe("an import under way", () => {
+  const otb: ImportJob = {
+    id: "j",
+    site: "otb",
+    username: "1503014",
+    player: "Carlsen, Magnus",
+    max_games: 2000,
+    status: "running",
+    fetched: 12,
+    saved: 12,
+    duplicates: 0,
+    waiting: false,
+    searched: 37,
+    to_search: 96,
+    created_at: "2026-11-30T10:00:00Z",
+  };
+
+  it("says it waits its turn", () => {
+    expect(progressLine({ ...otb, waiting: true })).toBe(
+      "Waiting for another Lichess import to finish, then Magnus Carlsen's tournament games…",
+    );
+    expect(importShare({ ...otb, waiting: true })).toBeUndefined();
+  });
+
+  it("counts the tournaments searched", () => {
+    expect(progressLine(otb)).toBe(
+      "Reading Magnus Carlsen's tournament games: 37 of 96 tournaments searched, 12 games found…",
+    );
+    expect(importShare(otb)).toBeCloseTo(37 / 96);
+    expect(importShare({ ...otb, site: "lichess", searched: null, to_search: null })).toBeUndefined();
+    expect(importShare({ ...otb, status: "done" })).toBe(1);
   });
 });

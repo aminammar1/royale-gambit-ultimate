@@ -18,7 +18,9 @@ import { editionDate } from "../../app/editionDate";
 import { Button } from "../../ui/Button";
 import { Masthead } from "../../ui/Masthead";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
+import { ProgressBar } from "../../ui/ProgressBar";
 import { ConfirmButton } from "./ConfirmButton";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ImportPanel } from "./ImportPanel";
 import { cardDate, creditLine, fideName, guessPlayer, movesLabel, resultLabel, say, sizeLabel } from "./format";
 
@@ -170,16 +172,34 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
 
   // A card taken out goes at once; the player card and the archive's size are read again.
   const [removeError, setRemoveError] = useState<string>();
+  // Cards being taken out: shown faded with "Removing…" until the server answers.
+  const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
   async function remove(g: GameSummary) {
     setRemoveError(undefined);
+    setRemoving((s) => new Set(s).add(g.id));
     try {
       await games.remove(g.id);
       setItems((list) => list.filter((x) => x.id !== g.id));
       setChanged((n) => n + 1);
     } catch (e) {
       setRemoveError(say(toApiError(e)));
+    } finally {
+      setRemoving((s) => {
+        const next = new Set(s);
+        next.delete(g.id);
+        return next;
+      });
     }
   }
+
+  // While an import runs, the catalogue shows its games as they arrive, at most every 3 seconds.
+  const lastRefresh = useRef(0);
+  const progressed = useCallback(() => {
+    if (Date.now() - lastRefresh.current < 3000) return;
+    lastRefresh.current = Date.now();
+    setFiled((n) => n + 1);
+  }, []);
+
   useEffect(() => {
     const el = end.current;
     if (!el || !next) return;
@@ -229,6 +249,8 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
             {loading ? "Searching…" : `${items.length}${next ? "+" : ""} cards`}
           </span>
         </div>
+        {/* The catalogue's own bar: a search, or new games, being read. The cards on show stay. */}
+        <div className="h-0.5">{loading ? <ProgressBar label="Searching the archive" /> : null}</div>
 
         {error ? <p className="mt-6 font-body text-[length:var(--text-lg)] text-ink">{error}</p> : null}
         {removeError ? (
@@ -251,6 +273,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
                 game={g}
                 onOpen={() => void navigate(`/analyze?game=${g.id}`)}
                 onRemove={() => void remove(g)}
+                removing={removing.has(g.id)}
               />
             </li>
           ))}
@@ -325,7 +348,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
 
         <PopularPanel onOpen={(g) => void navigate(`/analyze?top=${g.db}:${g.id}`)} />
 
-        <ImportPanel onFiled={() => setFiled((n) => n + 1)} suggest={player} />
+        <ImportPanel onFiled={() => setFiled((n) => n + 1)} onProgress={progressed} suggest={player} />
 
         <StoragePanel changed={filed + changed} onEmptied={() => setFiled((n) => n + 1)} />
       </aside>
@@ -334,10 +357,23 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
 }
 
 /** One game as an index card (board: Card catalogue), with a corner to take it out of the archive. */
-function IndexCard({ game: g, onOpen, onRemove }: { game: GameSummary; onOpen: () => void; onRemove: () => void }) {
+function IndexCard({
+  game: g,
+  onOpen,
+  onRemove,
+  removing,
+}: {
+  game: GameSummary;
+  onOpen: () => void;
+  onRemove: () => void;
+  removing: boolean;
+}) {
   const ruled = "border-b border-rule px-5 py-2";
   return (
-    <div className="group relative">
+    <div
+      className={`group relative transition-opacity duration-200 ${removing ? "pointer-events-none opacity-50" : ""}`}
+      aria-busy={removing}
+    >
       <button
         type="button"
         onClick={onOpen}
@@ -370,14 +406,20 @@ function IndexCard({ game: g, onOpen, onRemove }: { game: GameSummary; onOpen: (
           <span aria-hidden className="size-3.5 rounded-full border border-ink-2" />
         </div>
       </button>
-      <ConfirmButton
-        onConfirm={onRemove}
-        label={`Remove ${g.white} – ${g.black} from the archive`}
-        armedLabel="Remove?"
-        className="absolute right-2 bottom-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[armed=true]:opacity-100"
-      >
-        <X aria-hidden className="size-4" strokeWidth={1.75} />
-      </ConfirmButton>
+      {removing ? (
+        <span className="label absolute right-2 bottom-2 bg-ink px-2 py-1 text-paper" role="status">
+          Removing…
+        </span>
+      ) : (
+        <ConfirmButton
+          onConfirm={onRemove}
+          label={`Remove ${g.white} – ${g.black} from the archive`}
+          armedLabel="Remove?"
+          className="absolute right-2 bottom-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[armed=true]:opacity-100"
+        >
+          <X aria-hidden className="size-4" strokeWidth={1.75} />
+        </ConfirmButton>
+      )}
     </div>
   );
 }
@@ -422,15 +464,15 @@ function PlayerPanel({ player, filed, onDeleted }: { player?: string; filed: num
       ? { chesscom: stats.chesscom }
       : undefined;
 
-  const [deleting, setDeleting] = useState<string>();
+  const [deleted, setDeleted] = useState<string>();
+  const [asking, setAsking] = useState(false);
   async function deleteTheirs(name: string) {
-    setDeleting(undefined);
     try {
       const n = await games.removePlayer(name);
-      setDeleting(`${n} ${n === 1 ? "game" : "games"} deleted.`);
+      setDeleted(`${n} ${n === 1 ? "game" : "games"} of ${name} deleted.`);
       onDeleted();
     } catch (e) {
-      setDeleting(say(toApiError(e)));
+      throw new Error(say(toApiError(e)), { cause: e });
     }
   }
 
@@ -518,19 +560,31 @@ function PlayerPanel({ player, filed, onDeleted }: { player?: string; filed: num
       ) : null}
       {stats && stats.games > 0 ? (
         <div className="mt-4">
-          <ConfirmButton
-            onConfirm={() => void deleteTheirs(stats.player)}
-            label={`Delete all ${stats.games} of ${stats.player}'s games`}
-            armedLabel={`Delete ${stats.games} ${stats.games === 1 ? "game" : "games"}? Click again`}
+          <button
+            type="button"
+            onClick={() => setAsking(true)}
             className="label text-ink-2 underline-offset-4 hover:text-ink hover:underline"
           >
-            Delete {stats.player}'s games
-          </ConfirmButton>
+            Delete {stats.player}'s games…
+          </button>
+          <ConfirmDialog
+            open={asking}
+            title={`Delete ${stats.player}'s games?`}
+            action={`Delete ${stats.games} ${stats.games === 1 ? "game" : "games"}`}
+            busyLabel={`Deleting ${stats.games} ${stats.games === 1 ? "game" : "games"}…`}
+            onConfirm={() => deleteTheirs(stats.player)}
+            onClose={() => setAsking(false)}
+          >
+            <p>
+              All {stats.games} of {stats.player}'s games in your archive, as White and as Black, are deleted, and leave
+              My games in the Explorer. Nothing changes on Lichess or Chess.com: you can import them again.
+            </p>
+          </ConfirmDialog>
         </div>
       ) : null}
-      {deleting ? (
+      {deleted ? (
         <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2" role="status">
-          {deleting}
+          {deleted}
         </p>
       ) : null}
     </>
@@ -556,14 +610,14 @@ function StoragePanel({ changed, onEmptied }: { changed: number; onEmptied: () =
   }, [changed]);
   const st = size?.storage;
 
+  const [asking, setAsking] = useState(false);
   async function deleteAll() {
-    setLine(undefined);
     try {
       const n = await games.removeAll();
       setLine(`${n} ${n === 1 ? "game" : "games"} deleted. The archive is empty.`);
       onEmptied();
     } catch (e) {
-      setLine(say(toApiError(e)));
+      throw new Error(say(toApiError(e)), { cause: e });
     }
   }
 
@@ -578,14 +632,34 @@ function StoragePanel({ changed, onEmptied }: { changed: number; onEmptied: () =
           : "Kept on the server, under your account. Nothing is stored on this computer."}
       </p>
       {st && st.games > 0 ? (
-        <ConfirmButton
-          onConfirm={() => void deleteAll()}
-          label="Delete every game in the archive"
-          armedLabel={`Delete all ${st.games} games? Click again`}
-          className="label mt-3 text-ink-2 underline-offset-4 hover:text-ink hover:underline"
-        >
-          Delete every game
-        </ConfirmButton>
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setLine(undefined);
+              setAsking(true);
+            }}
+            className="label mt-3 text-ink-2 underline-offset-4 hover:text-ink hover:underline"
+          >
+            Empty the archive…
+          </button>
+          <ConfirmDialog
+            open={asking}
+            title="Empty the archive?"
+            action={`Delete all ${st.games} games`}
+            busyLabel={`Deleting ${st.games} games…`}
+            onConfirm={deleteAll}
+            onClose={() => setAsking(false)}
+          >
+            <p>
+              Every game in your archive ({st.games}, {sizeLabel(st.bytes)}) is deleted, and My games in the Explorer
+              starts again from nothing. This cannot be undone.
+            </p>
+            <p className="mt-2">
+              Nothing changes on Lichess or Chess.com: you can import your games again at any time.
+            </p>
+          </ConfirmDialog>
+        </>
       ) : null}
       {line ? (
         <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2" role="status">

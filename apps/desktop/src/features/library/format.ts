@@ -33,6 +33,23 @@ export function creditLine(credit: string): string {
     .trim();
 }
 
+/** An over-the-board import's years, as said after its name: " from 2022 to 2024", " since 2022". */
+function yearsLabel(job: ImportJob): string {
+  const from = job.from_year ?? undefined;
+  const to = job.to_year ?? undefined;
+  if (from && to) return from === to ? ` in ${from}` : ` from ${from} to ${to}`;
+  if (from) return ` since ${from}`;
+  if (to) return ` up to ${to}`;
+  return "";
+}
+
+/** How far an import is, 0 to 1, when that can be known: an over-the-board import's tournaments. */
+export function importShare(job: ImportJob): number | undefined {
+  if (job.status === "done" || job.status === "failed") return 1;
+  if (job.waiting) return undefined;
+  return job.site === "otb" && job.to_search ? (job.searched ?? 0) / job.to_search : undefined;
+}
+
 /** A size on the server, as people read it: 840 KB, 3.2 MB. */
 export function sizeLabel(bytes: number): string {
   if (bytes < 1024) return `${bytes} bytes`;
@@ -103,16 +120,24 @@ export function progressLine(job: ImportJob): string {
       ? `${job.player ? fideName(job.player) : `FIDE player ${job.username}`}'s tournament games`
       : `${job.username} on ${SITE_NAMES[job.site]}`;
   const counts = `${job.fetched} read, ${job.saved} new${job.duplicates ? `, ${job.duplicates} already here` : ""}`;
+  const host = job.site === "chesscom" ? "Chess.com" : "Lichess";
   switch (job.status) {
     case "queued":
       return `Waiting to read ${from}…`;
     case "running":
+      if (job.waiting) return `Waiting for another ${host} import to finish, then ${from}…`;
+      if (job.site === "otb" && job.to_search) {
+        return `Reading ${from}: ${job.searched ?? 0} of ${job.to_search} tournaments searched, ${job.saved} ${job.saved === 1 ? "game" : "games"} found…`;
+      }
       return `Reading ${from}: ${counts}…`;
     case "done":
       if (job.fetched === 0) {
         return job.site === "otb"
-          ? `No finished games of ${job.player ? fideName(job.player) : `FIDE player ${job.username}`} in the tournaments Lichess broadcasts.`
+          ? `No finished games of ${job.player ? fideName(job.player) : `FIDE player ${job.username}`} in the tournaments Lichess broadcasts${yearsLabel(job)}${job.to_search ? ` (${job.to_search} searched)` : ""}. Lichess's broadcasts begin about 2020; for older games, file a PGN.`
           : `${SITE_NAMES[job.site]} has no games for ${job.username}.`;
+      }
+      if (job.site === "otb" && job.saved) {
+        return `Filed ${job.saved} new ${job.saved === 1 ? "game" : "games"} from ${from}${yearsLabel(job)}${job.duplicates ? ` (${job.duplicates} already here)` : ""}, from ${job.to_search ?? 0} tournaments Lichess broadcast. Broadcasts begin about 2020: older games need a PGN file.`;
       }
       return job.saved
         ? `Filed ${job.saved} new ${job.saved === 1 ? "game" : "games"} from ${from}${job.duplicates ? ` (${job.duplicates} already here)` : ""}.`

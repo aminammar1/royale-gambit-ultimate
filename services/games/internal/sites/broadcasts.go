@@ -205,7 +205,7 @@ var gameID = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
 
 var tagLine = regexp.MustCompile(`^\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*$`)
 
-// theirs says whether a game is the player's and finished.
+// theirs says whether a game is the player's, finished, and standard chess.
 func theirs(text, fideID, name string) bool {
 	tags := map[string]string{}
 	for _, line := range strings.Split(text, "\n") {
@@ -215,6 +215,12 @@ func theirs(text, fideID, name string) bool {
 	}
 	switch tags["Result"] {
 	case "1-0", "0-1", "1/2-1/2":
+	default:
+		return false
+	}
+	// Freestyle (Chess960) events are broadcast too; the archive keeps standard chess.
+	switch strings.ToLower(tags["Variant"]) {
+	case "", "standard", "from position":
 	default:
 		return false
 	}

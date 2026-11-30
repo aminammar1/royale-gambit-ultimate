@@ -179,7 +179,7 @@ services:
       AUTH_PROFILE_URL: http://auth-profile:8081
       # Shared with auth-profile for its /internal routes; a dev-only default (real ones from the environment).
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
-      IMPORT_WORKERS: "2"
+      IMPORT_WORKERS: "4"
       MAX_IMPORT_GAMES: "2000"
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_IN_DOCKER:-}
     mem_limit: 256m

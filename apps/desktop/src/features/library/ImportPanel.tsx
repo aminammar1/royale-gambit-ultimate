@@ -3,19 +3,76 @@ import { games, type FidePlayer, type ImportJob, type Site } from "../../api";
 import { toApiError } from "../../api/problem";
 import { Button } from "../../ui/Button";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
-import { SITE_NAMES, SITE_TABS, creditLine, fideName, progressLine, say } from "./format";
+import { ProgressBar } from "../../ui/ProgressBar";
+import { SITE_NAMES, SITE_TABS, creditLine, fideName, importShare, progressLine, say } from "./format";
 
 const MAX_PGN_BYTES = 5 << 20;
 const USERNAME = /^[A-Za-z0-9_-]{2,30}$/;
 
 /**
+ * The import under way, kept while the Library is closed: the server goes on with it, and the
+ * panel takes it up again when the Library opens.
+ */
+let underWay: string | undefined;
+
+const finished = (job: ImportJob) => job.status === "done" || job.status === "failed";
+
+/**
+ * Follows an import to its end, calling `onStep` with each new state: over the server's event
+ * stream, or, when the stream breaks (a proxy, a sleeping laptop), by asking every two seconds.
+ */
+async function followJob(id: string, signal: AbortSignal, onStep: (job: ImportJob) => void): Promise<ImportJob> {
+  let last: ImportJob | undefined;
+  try {
+    for await (const step of games.follow(id, signal)) {
+      last = step;
+      onStep(step);
+    }
+    if (last && finished(last)) return last;
+  } catch (e) {
+    const err = toApiError(e);
+    if (err.kind === "cancelled" || (err.kind === "problem" && err.status < 500)) throw e;
+  }
+  for (;;) {
+    await new Promise<void>((resolve, reject) => {
+      const t = setTimeout(resolve, 2000);
+      signal.addEventListener("abort", () => {
+        clearTimeout(t);
+        reject({ kind: "cancelled" });
+      });
+    });
+    try {
+      last = await games.job(id);
+      onStep(last);
+      if (finished(last)) return last;
+    } catch (e) {
+      const err = toApiError(e);
+      if (err.kind === "problem" && err.status < 500) throw e;
+      // Offline for a moment: ask again.
+    }
+  }
+}
+/**
  * Import games: a username's from Lichess or Chess.com, a FIDE player's over the board (the
  * tournaments Lichess broadcasts, found by name), followed live; or a PGN file.
  */
-export function ImportPanel({ onFiled, suggest }: { onFiled: () => void; suggest?: string }) {
+export function ImportPanel({
+  onFiled,
+  onProgress,
+  suggest,
+}: {
+  /** Games were filed: the import ended, or a PGN file was read. */
+  onFiled: () => void;
+  /** An import saved more games; the catalogue may show them before it ends. */
+  onProgress?: (job: ImportJob) => void;
+  suggest?: string;
+}) {
   const [site, setSite] = useState<Site>("lichess");
   const [username, setUsername] = useState("");
   const [chosen, setChosen] = useState<FidePlayer>();
+  // An over-the-board import's years: none means every tournament Lichess has.
+  const [fromYear, setFromYear] = useState<number>();
+  const [toYear, setToYear] = useState<number>();
   const [job, setJob] = useState<ImportJob>();
   const [line, setLine] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -33,29 +90,64 @@ export function ImportPanel({ onFiled, suggest }: { onFiled: () => void; suggest
         : "A username is 2 to 30 letters, digits, - or _."
       : undefined;
 
-  async function start() {
-    if (!valid) return;
+  // Follows an import to its end; the Library may close meanwhile and take it up again later.
+  async function track(id: string, first?: ImportJob) {
     setBusy(true);
     setLine(undefined);
+    if (first) setJob(first);
     follow.current?.abort();
     const stop = new AbortController();
     follow.current = stop;
+    underWay = id;
+    let saved = first?.saved ?? 0;
     try {
-      let current = await games.startImport(site, site === "otb" && chosen ? chosen.id : typed);
-      setJob(current);
-      for await (const step of games.follow(current.id, stop.signal)) {
-        current = step;
+      const end = await followJob(id, stop.signal, (step) => {
         setJob(step);
-      }
-      if (current.status === "done") onFiled();
+        if (step.saved > saved) {
+          saved = step.saved;
+          onProgress?.(step);
+        }
+      });
+      underWay = undefined;
+      if (end.status === "done") onFiled();
     } catch (e) {
       const err = toApiError(e);
       if (err.kind !== "cancelled") {
+        underWay = undefined;
         setJob(undefined);
         setLine(say(err));
       }
     } finally {
+      if (follow.current === stop) setBusy(false);
+    }
+  }
+
+  // An import still under way from before the Library closed: take it up again.
+  useEffect(() => {
+    const id = underWay;
+    if (!id) return;
+    const t = setTimeout(() => void track(id), 0);
+    return () => clearTimeout(t);
+    // Once, when the panel opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function start() {
+    if (!valid) return;
+    setBusy(true);
+    setLine(undefined);
+    try {
+      const job =
+        site === "otb" && chosen
+          ? await games.startImport("otb", chosen.id, {
+              ...(fromYear ? { from_year: fromYear } : {}),
+              ...(toYear ? { to_year: toYear } : {}),
+            })
+          : await games.startImport(site, typed);
+      await track(job.id, job);
+    } catch (e) {
       setBusy(false);
+      setLine(say(toApiError(e)));
     }
   }
 
@@ -111,7 +203,17 @@ export function ImportPanel({ onFiled, suggest }: { onFiled: () => void; suggest
       </div>
 
       {site === "otb" ? (
-        <FideSearch chosen={chosen} onChoose={setChosen} disabled={busy} onImport={() => void start()} />
+        <FideSearch
+          chosen={chosen}
+          onChoose={setChosen}
+          disabled={busy}
+          onImport={() => void start()}
+          years={{ from: fromYear, to: toYear }}
+          onYears={(from, to) => {
+            setFromYear(from);
+            setToYear(to);
+          }}
+        />
       ) : (
         <form
           className="mt-3 flex gap-2"
@@ -140,6 +242,9 @@ export function ImportPanel({ onFiled, suggest }: { onFiled: () => void; suggest
           {hint}
         </p>
       ) : null}
+      {busy && job && !finished(job) ? (
+        <ProgressBar className="mt-4" value={importShare(job)} label="Import under way" />
+      ) : null}
       <p className="mt-3 min-h-10 font-body text-[length:var(--text-md)] text-ink-2" role="status" aria-live="polite">
         {job ? progressLine(job) : line}
       </p>
@@ -163,16 +268,24 @@ export function ImportPanel({ onFiled, suggest }: { onFiled: () => void; suggest
 }
 
 /** Find a FIDE-rated player by name; the one chosen is imported. */
+/** Years a broadcast can be from: Lichess's broadcasts begin about 2020; older years are offered all the same. */
+const THIS_YEAR = new Date().getFullYear();
+const YEARS = Array.from({ length: THIS_YEAR - 2015 + 1 }, (_, i) => THIS_YEAR - i);
+
 function FideSearch({
   chosen,
   onChoose,
   onImport,
   disabled,
+  years,
+  onYears,
 }: {
   chosen?: FidePlayer;
   onChoose: (p?: FidePlayer) => void;
   onImport: () => void;
   disabled: boolean;
+  years: { from?: number; to?: number };
+  onYears: (from?: number, to?: number) => void;
 }) {
   const [name, setName] = useState("");
   const [found, setFound] = useState<{ q: string; items: FidePlayer[]; error?: string }>();
@@ -224,8 +337,53 @@ function FideSearch({
             Photo: {creditLine(chosen.photo.credit)}
           </p>
         ) : null}
+        <fieldset className="mt-3">
+          <legend className="label text-ink-2">Tournaments played</legend>
+          <div className="mt-1.5 grid grid-cols-[auto_1fr_auto_1fr] items-center gap-2 font-mono text-[length:var(--text-sm)]">
+            <label htmlFor="otb-from" className="label text-ink-2">
+              From
+            </label>
+            <select
+              id="otb-from"
+              value={years.from ?? ""}
+              onChange={(e) => {
+                const from = e.target.value ? Number(e.target.value) : undefined;
+                onYears(from, years.to !== undefined && from !== undefined && years.to < from ? from : years.to);
+              }}
+              className="min-w-0 border border-ink-2 bg-paper px-2 py-1.5 text-ink"
+            >
+              <option value="">Any</option>
+              {YEARS.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+            <label htmlFor="otb-to" className="label text-ink-2">
+              To
+            </label>
+            <select
+              id="otb-to"
+              value={years.to ?? ""}
+              onChange={(e) => {
+                const to = e.target.value ? Number(e.target.value) : undefined;
+                onYears(years.from !== undefined && to !== undefined && years.from > to ? to : years.from, to);
+              }}
+              className="min-w-0 border border-ink-2 bg-paper px-2 py-1.5 text-ink"
+            >
+              <option value="">Now</option>
+              {YEARS.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </div>
+        </fieldset>
         <p className="mt-3 font-body text-[length:var(--text-sm)] text-ink-2">
           Their finished games from the tournaments Lichess broadcasts, newest first: moves only, no engine notes.
+          Lichess has broadcast most strong events only since about 2020, so older games are not there: for those, file
+          a PGN.
         </p>
         <Button variant="primary" className="mt-3 w-full" disabled={disabled} onClick={onImport}>
           Import their games
@@ -282,7 +440,8 @@ function FideSearch({
         )
       ) : (
         <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2">
-          Titled and rated players' tournament games, by name. Three letters or more.
+          Titled and rated players' tournament games, by name (three letters or more): the events Lichess has broadcast,
+          mostly since 2020.
         </p>
       )}
     </div>
