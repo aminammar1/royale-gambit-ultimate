@@ -34,12 +34,18 @@ async function followJob(id: string, signal: AbortSignal, onStep: (job: ImportJo
     if (err.kind === "cancelled" || (err.kind === "problem" && err.status < 500)) throw e;
   }
   for (;;) {
+    // Stopped while it asked: an abort already past fires no event.
+    if (signal.aborted) throw { kind: "cancelled" };
     await new Promise<void>((resolve, reject) => {
-      const t = setTimeout(resolve, 2000);
-      signal.addEventListener("abort", () => {
+      const stop = () => {
         clearTimeout(t);
         reject({ kind: "cancelled" });
-      });
+      };
+      const t = setTimeout(() => {
+        signal.removeEventListener("abort", stop);
+        resolve();
+      }, 2000);
+      signal.addEventListener("abort", stop, { once: true });
     });
     try {
       last = await games.job(id);
