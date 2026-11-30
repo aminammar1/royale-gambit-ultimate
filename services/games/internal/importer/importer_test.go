@@ -327,3 +327,44 @@ func TestAnImportBehindAnotherSaysItIsWaiting(t *testing.T) {
 		t.Fatalf("after its turn: %+v", got)
 	}
 }
+
+// counted is a gate that also counts its fetches.
+type counted struct {
+	gate
+	n *atomic.Int32
+}
+
+func (c counted) Fetch(ctx context.Context, u string, m int, emit func(string) error) error {
+	c.n.Add(1)
+	return c.gate.Fetch(ctx, u, m, emit)
+}
+
+func TestAnImportEndedWhileItWaitsIsNotRead(t *testing.T) {
+	ctx := context.Background()
+	var n atomic.Int32
+	site := counted{gate: gate{open: make(chan struct{})}, n: &n}
+	w := worker(site)
+	first, _, _ := db.CreateImport(ctx, uuid.Must(uuid.NewV7()), "lichess", "first", "", 10)
+	second, _, _ := db.CreateImport(ctx, uuid.Must(uuid.NewV7()), "lichess", "second", "", 10)
+	var wg sync.WaitGroup
+	for _, id := range []uuid.UUID{first.ID, second.ID} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = w.Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: id})
+		}()
+		time.Sleep(200 * time.Millisecond)
+	}
+	if err := db.FinishImport(ctx, second.ID, "failed", "ended by hand"); err != nil {
+		t.Fatal(err)
+	}
+	close(site.open)
+	wg.Wait()
+	if n.Load() != 1 {
+		t.Fatalf("%d fetches: the ended import was read", n.Load())
+	}
+	got, _ := db.Import(ctx, second.ID)
+	if got.Status != "failed" || got.Waiting {
+		t.Fatalf("ended import %+v", got)
+	}
+}
