@@ -92,7 +92,7 @@ func TestImportSavesNewGamesAndCountsDuplicates(t *testing.T) {
 	if _, err := db.SaveGames(ctx, owner, "lichess", nil, []*pgn.Game{have}); err != nil {
 		t.Fatal(err)
 	}
-	job, _, err := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", 10)
+	job, _, err := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestImportSavesNewGamesAndCountsDuplicates(t *testing.T) {
 func TestUnknownPlayerFailsInWords(t *testing.T) {
 	ctx := context.Background()
 	owner := uuid.Must(uuid.NewV7())
-	job, _, _ := db.CreateImport(ctx, owner, "chesscom", "nobody", 10)
+	job, _, _ := db.CreateImport(ctx, owner, "chesscom", "nobody", "", 10)
 	if err := worker(site{err: sites.ErrNoSuchPlayer}).Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: job.ID, Retry: false}); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestUnknownPlayerFailsInWords(t *testing.T) {
 func TestFinishedImportIsNotRunAgain(t *testing.T) {
 	ctx := context.Background()
 	owner := uuid.Must(uuid.NewV7())
-	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", 10)
+	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", "", 10)
 	event := uuid.Must(uuid.NewV7())
 	w := worker(site{games: []string{lichessGame("dddddddd", "1. e4 c5")}})
 	if err := w.Run(ctx, importer.Task{EventID: event, JobID: job.ID, Retry: false}); err != nil {
@@ -155,7 +155,7 @@ func TestFinishedImportIsNotRunAgain(t *testing.T) {
 func TestInterruptedImportResumesOnRetry(t *testing.T) {
 	ctx := context.Background()
 	owner := uuid.Must(uuid.NewV7())
-	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", 10)
+	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", "", 10)
 	// A worker started it and died.
 	if ok, err := db.StartImport(ctx, job.ID); err != nil || !ok {
 		t.Fatal(ok, err)
@@ -180,7 +180,7 @@ func TestInterruptedImportResumesOnRetry(t *testing.T) {
 func TestSiteTroubleEndsTheJobInWords(t *testing.T) {
 	ctx := context.Background()
 	owner := uuid.Must(uuid.NewV7())
-	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", 10)
+	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", "", 10)
 	if err := worker(site{err: fmt.Errorf("the site answered 502 Bad Gateway")}).Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: job.ID, Retry: false}); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func (blocking) Fetch(ctx context.Context, _ string, _ int, _ func(string) error
 
 func TestTheLastTryEndsTheImportAsFailed(t *testing.T) {
 	owner := uuid.Must(uuid.NewV7())
-	job, _, _ := db.CreateImport(context.Background(), owner, "lichess", "DrNykterstein", 10)
+	job, _, _ := db.CreateImport(context.Background(), owner, "lichess", "DrNykterstein", "", 10)
 	w := worker(blocking{})
 	// A try that is not the last leaves the import to be tried again.
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
@@ -251,7 +251,7 @@ func TestOneFetchAtATimePerSite(t *testing.T) {
 	w := worker(site)
 	var wg sync.WaitGroup
 	for i := 0; i < 3; i++ {
-		job, _, err := db.CreateImport(ctx, uuid.Must(uuid.NewV7()), "lichess", "DrNykterstein", 10)
+		job, _, err := db.CreateImport(ctx, uuid.Must(uuid.NewV7()), "lichess", "DrNykterstein", "", 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -270,7 +270,7 @@ func TestOneFetchAtATimePerSite(t *testing.T) {
 func TestAnEventHandledOnceIsNotHandledAgain(t *testing.T) {
 	ctx := context.Background()
 	owner := uuid.Must(uuid.NewV7())
-	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", 10)
+	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", "", 10)
 	event := uuid.Must(uuid.NewV7())
 	if _, err := db.MarkProcessed(ctx, event); err != nil {
 		t.Fatal(err)

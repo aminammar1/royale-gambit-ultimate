@@ -27,7 +27,10 @@ const (
 	Event = "import.requested"
 )
 
-var siteNames = map[string]string{"lichess": "Lichess", "chesscom": "Chess.com"}
+var siteNames = map[string]string{"lichess": "Lichess", "chesscom": "Chess.com", "otb": "Lichess's broadcasts"}
+
+// hosts says which site each import reads, so imports that read the same site wait for each other.
+var hosts = map[string]string{"lichess": "lichess", "chesscom": "chesscom", "otb": "lichess"}
 
 // Worker imports games for jobs.
 type Worker struct {
@@ -151,7 +154,7 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 	}
 	// A failure to save (the database) is retried; a failure of the site ends the job.
 	var saveErr error
-	lock := w.siteLock(job.Site)
+	lock := w.siteLock(hosts[job.Site])
 	lock.Lock()
 	defer lock.Unlock()
 	fetchErr := fetcher.Fetch(ctx, job.Username, job.MaxGames, func(text string) error {
@@ -201,6 +204,8 @@ func explain(ctx context.Context, err error, job store.Job) (reason string, fina
 	switch {
 	case ctx.Err() != nil:
 		return "", false
+	case errors.Is(err, sites.ErrNoSuchPlayer) && job.Site == "otb":
+		return fmt.Sprintf("No FIDE player has the id %s.", job.Username), true
 	case errors.Is(err, sites.ErrNoSuchPlayer):
 		return fmt.Sprintf("No player named %s on %s.", job.Username, name), true
 	case errors.Is(err, sites.ErrRateLimited):

@@ -77,5 +77,7 @@ func Build(u Upstreams) Table {
 		{Prefix: "/v1/imports", Upstream: u.Games, Auth: Required},
 		// The opening explorer (M12): a guest's token is enough for the masters database.
 		{Prefix: "/v1/explorer", Upstream: u.Games, Auth: Required},
+		// FIDE's players and players' pictures, for the Library: a token, a guest's included.
+		{Prefix: "/v1/players", Upstream: u.Games, Auth: Required},
 	}
 }

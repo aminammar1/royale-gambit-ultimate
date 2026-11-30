@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -171,5 +172,129 @@ func TestStopsWhenTheCallerSaysSo(t *testing.T) {
 		func(string) error { n++; return stop })
 	if !errors.Is(err, stop) || n != 1 {
 		t.Fatalf("n %d err %v", n, err)
+	}
+}
+
+// A Chess.com account whose archive list answers 404 is still read, month by month, newest
+// first, back to the month it was opened.
+func TestChessComWithoutAnArchiveList(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		switch r.URL.Path {
+		case "/pub/player/magnus":
+			// Opened 15 November 2024.
+			_ = json.NewEncoder(w).Encode(map[string]any{"joined": time.Date(2024, 11, 15, 0, 0, 0, 0, time.UTC).Unix()})
+		case "/pub/player/magnus/games/2025/02":
+			_ = json.NewEncoder(w).Encode(map[string]any{"games": []map[string]any{{"rules": "chess", "pgn": game(7)}}})
+		case "/pub/player/magnus/games/2024/11":
+			_ = json.NewEncoder(w).Encode(map[string]any{"games": []map[string]any{{"rules": "chess", "pgn": game(8)}}})
+		default:
+			http.NotFound(w, r) // the archive list, and the months without games
+		}
+	}))
+	defer srv.Close()
+	now := func() time.Time { return time.Date(2025, 2, 20, 12, 0, 0, 0, time.UTC) }
+	got, err := collect(t, &sites.ChessCom{Base: srv.URL, UserAgent: ua, Wait: noWait, Now: now}, "Magnus", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || !strings.Contains(got[0], "w7") || !strings.Contains(got[1], "w8") {
+		t.Fatalf("got %q", got)
+	}
+	want := []string{"/pub/player/magnus/games/archives", "/pub/player/magnus", "/pub/player/magnus/games/2025/02",
+		"/pub/player/magnus/games/2025/01", "/pub/player/magnus/games/2024/12", "/pub/player/magnus/games/2024/11"}
+	if strings.Join(asked, " ") != strings.Join(want, " ") {
+		t.Fatalf("asked %v", asked)
+	}
+}
+
+func broadcasts(t *testing.T, pgnOf map[string]string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/fide/player/1503014":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": 1503014, "name": "Carlsen, Magnus"})
+		case r.URL.Path == "/api/broadcast/search":
+			if r.URL.Query().Get("q") != "Carlsen" {
+				t.Errorf("searched %q", r.URL.Query().Get("q"))
+			}
+			if r.URL.Query().Get("page") != "1" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"currentPageResults": []any{}})
+				return
+			}
+			tour := func(id string, last int64) map[string]any {
+				return map[string]any{"tour": map[string]any{"id": id, "dates": []int64{last - 1000, last}}}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"nextPage": 2, "currentPageResults": []any{
+				tour("olderTou", 1000), tour("newerTou", 5000), tour("../../x", 9000), tour("newerTou", 5000),
+			}})
+		case strings.HasPrefix(r.URL.Path, "/api/broadcast/") && strings.HasSuffix(r.URL.Path, ".pgn"):
+			id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/broadcast/"), ".pgn")
+			if text, ok := pgnOf[id]; ok {
+				_, _ = io.WriteString(w, text)
+				return
+			}
+			http.NotFound(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+}
+
+func otb(white, wid, black, bid, result, moves string) string {
+	return `[Event "Somewhere"]
+[White "` + white + `"]
+[Black "` + black + `"]
+[Result "` + result + `"]
+[WhiteFideId "` + wid + `"]
+[BlackFideId "` + bid + `"]
+
+` + moves + ` ` + result + "\n\n"
+}
+
+func TestBroadcastsKeepTheirFinishedGamesWithoutComments(t *testing.T) {
+	srv := broadcasts(t, map[string]string{
+		"newerTou": otb("Carlsen, Magnus", "1503014", "Caruana, Fabiano", "2020009", "1-0", "1. e4 { [%eval 0.3] [%clk 1:59:00] } 1... e5 2. Nf3") +
+			otb("So, Wesley", "5202213", "Caruana, Fabiano", "2020009", "0-1", "1. d4 d5") + // not his
+			otb("Gukesh D", "46616543", "Carlsen, Magnus", "1503014", "*", "1. c4"), // unfinished
+		"olderTou": otb("Carlsen, Magnus", "0", "Anand, Viswanathan", "5000017", "1/2-1/2", "1. Nf3 Nf6"), // no id: by name
+	})
+	defer srv.Close()
+	got, err := collect(t, &sites.Broadcasts{Base: srv.URL, UserAgent: ua, Wait: noWait}, "1503014", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d games: %q", len(got), got)
+	}
+	if !strings.Contains(got[0], "Caruana") || strings.Contains(got[0], "%eval") || !strings.Contains(got[0], "1. e4 1... e5 2. Nf3 1-0") {
+		t.Errorf("first (newest tournament) %q", got[0])
+	}
+	if !strings.Contains(got[1], "Anand") {
+		t.Errorf("second %q", got[1])
+	}
+}
+
+func TestBroadcastsStopAtTheCap(t *testing.T) {
+	srv := broadcasts(t, map[string]string{
+		"newerTou": otb("Carlsen, Magnus", "1503014", "A", "1", "1-0", "1. e4") + otb("B", "2", "Carlsen, Magnus", "1503014", "0-1", "1. d4"),
+		"olderTou": otb("Carlsen, Magnus", "1503014", "C", "3", "1-0", "1. c4"),
+	})
+	defer srv.Close()
+	got, err := collect(t, &sites.Broadcasts{Base: srv.URL, UserAgent: ua, Wait: noWait}, "1503014", 1)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %d, %v", len(got), err)
+	}
+}
+
+func TestBroadcastsUnknownFideID(t *testing.T) {
+	srv := broadcasts(t, nil)
+	defer srv.Close()
+	for _, id := range []string{"999", "abc"} {
+		_, err := collect(t, &sites.Broadcasts{Base: srv.URL, UserAgent: ua, Wait: noWait}, id, 10)
+		if !errors.Is(err, sites.ErrNoSuchPlayer) {
+			t.Errorf("%s: want ErrNoSuchPlayer, got %v", id, err)
+		}
 	}
 }

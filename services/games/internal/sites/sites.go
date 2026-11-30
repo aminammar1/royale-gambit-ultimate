@@ -1,5 +1,6 @@
-// Package sites reads a player's games from Lichess and Chess.com, newest first, standard chess
-// only, as PGN texts. Both are public APIs: no token, a User-Agent that names the project, one
+// Package sites reads a player's games from Lichess and Chess.com, and a FIDE player's
+// over-the-board games from the tournaments Lichess broadcasts, newest first, standard chess
+// only, as PGN texts. All are public APIs: no token, a User-Agent that names the project, one
 // request at a time, and a pause when a site says we are too fast.
 package sites
 
@@ -152,16 +153,25 @@ type ChessCom struct {
 	UserAgent string
 	HTTP      *http.Client
 	Wait      func(context.Context, time.Duration) error
+	// Now is the clock for walking back through the months; time.Now when nil.
+	Now func() time.Time
 }
 
-// Fetch implements Fetcher.
+// Fetch implements Fetcher. The months come from the account's archive list; when Chess.com has
+// none for an account it still knows (some titled players' list answers 404 while their months
+// answer), every month is tried, newest first, back to when the account was opened.
 func (cc *ChessCom) Fetch(ctx context.Context, username string, max int, emit func(string) error) error {
 	c := client{userAgent: cc.UserAgent, http: cc.HTTP, wait: cc.Wait, pause: 10 * time.Second}
-	prefix := cc.Base + "/pub/player/" + url.PathEscape(strings.ToLower(username)) + "/games/"
+	player := cc.Base + "/pub/player/" + url.PathEscape(strings.ToLower(username))
+	prefix := player + "/games/"
 	var archives struct {
 		Archives []string `json:"archives"`
 	}
-	if err := c.getJSON(ctx, prefix+"archives", &archives); err != nil {
+	err := c.getJSON(ctx, prefix+"archives", &archives)
+	if errors.Is(err, ErrNoSuchPlayer) {
+		archives.Archives, err = cc.allMonths(ctx, c, player, prefix)
+	}
+	if err != nil {
 		return err
 	}
 	sent := 0
@@ -195,6 +205,31 @@ func (cc *ChessCom) Fetch(ctx context.Context, username string, max int, emit fu
 		}
 	}
 	return nil
+}
+
+// allMonths lists the archive pages of every month from the account's opening to now, oldest
+// first, as the archive list would; ErrNoSuchPlayer when Chess.com does not know the account.
+func (cc *ChessCom) allMonths(ctx context.Context, c client, player, prefix string) ([]string, error) {
+	var profile struct {
+		Joined int64 `json:"joined"`
+	}
+	if err := c.getJSON(ctx, player, &profile); err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	if cc.Now != nil {
+		now = cc.Now().UTC()
+	}
+	from := time.Unix(profile.Joined, 0).UTC()
+	// Chess.com opened in 2007; an account cannot be older, nor opened in the future.
+	if first := time.Date(2007, 1, 1, 0, 0, 0, 0, time.UTC); from.Before(first) || from.After(now) {
+		from = first
+	}
+	var months []string
+	for m := time.Date(from.Year(), from.Month(), 1, 0, 0, 0, 0, time.UTC); !m.After(now); m = m.AddDate(0, 1, 0) {
+		months = append(months, fmt.Sprintf("%s%04d/%02d", prefix, m.Year(), m.Month()))
+	}
+	return months, nil
 }
 
 func (c client) getJSON(ctx context.Context, rawURL string, v any) error {
