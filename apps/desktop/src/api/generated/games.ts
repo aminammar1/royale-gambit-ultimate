@@ -440,6 +440,10 @@ export interface components {
             site: "lichess" | "chesscom" | "otb";
             /** @description The account; for `otb`, the player's FIDE id (digits only) */
             username: string;
+            /** @description For `otb` only: tournaments played this year or later */
+            from_year?: number;
+            /** @description For `otb` only: tournaments played this year or earlier; not before from_year */
+            to_year?: number;
             /** @default 2000 */
             max_games: number;
         };
@@ -451,6 +455,16 @@ export interface components {
             username: string;
             /** @description For `otb`, the player's name in FIDE's list */
             player?: string | null;
+            /** @description For `otb`, the first year asked for */
+            from_year?: number | null;
+            /** @description For `otb`, the last year asked for */
+            to_year?: number | null;
+            /** @description Waiting for another import from the same site to finish first (one at a time per site) */
+            waiting: boolean;
+            /** @description For `otb`, the tournaments read so far */
+            searched?: number | null;
+            /** @description For `otb`, the tournaments found to read so far (grows as the search goes on) */
+            to_search?: number | null;
             max_games: number;
             /** @enum {string} */
             status: "queued" | "running" | "done" | "failed";

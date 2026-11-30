@@ -45,7 +45,7 @@ curl -s -H "Authorization: Bearer $T" 'localhost:8080/v1/games?player=DrNykterst
 | `JWKS_URL` | (required) | auth-profile's `/.well-known/jwks.json` |
 | `JWT_ISSUER` | `royale-gambit` | |
 | `MIGRATE_ON_START` | `false` | apply the migrations at start (compose: true) |
-| `IMPORT_WORKERS` | `2` | imports run at once |
+| `IMPORT_WORKERS` | `4` | imports run at once (one at a time per site; a waiting import holds a worker) |
 | `MAX_IMPORT_GAMES` | `2000` | games one import reads, at most |
 | `LICHESS_URL`, `CHESSCOM_URL` | the sites | API roots (Lichess also for FIDE players, photos and broadcasts) |
 | `USER_AGENT` | names the project page | sent to both sites |

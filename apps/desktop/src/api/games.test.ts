@@ -9,6 +9,7 @@ const job = (status: ImportJob["status"], fetched: number): ImportJob => ({
   username: "DrNykterstein",
   max_games: 2000,
   status,
+  waiting: false,
   fetched,
   saved: fetched,
   duplicates: 0,

@@ -293,7 +293,9 @@ func TestBroadcastsKeepTheirFinishedGamesWithoutComments(t *testing.T) {
 	srv := broadcasts(t, map[string]string{
 		"newerTou": otb("Carlsen, Magnus", "1503014", "Caruana, Fabiano", "2020009", "1-0", "1. e4 { [%eval 0.3] [%clk 1:59:00] } (1. d4 d5 (1... Nf6)) 1... e5 2. Nf3") +
 			otb("So, Wesley", "5202213", "Caruana, Fabiano", "2020009", "0-1", "1. d4 d5") + // not his
-			otb("Gukesh D", "46616543", "Carlsen, Magnus", "1503014", "*", "1. c4"), // unfinished
+			otb("Gukesh D", "46616543", "Carlsen, Magnus", "1503014", "*", "1. c4") + // unfinished
+			strings.Replace(otb("Carlsen, Magnus", "1503014", "Nakamura, Hikaru", "2016192", "1-0", "1. e4"),
+				"[Result", "[Variant \"Chess960\"]\n[Result", 1), // Freestyle: not standard chess
 		"olderTou": otb("Carlsen, Magnus", "1503014", "Anand, Viswanathan", "5000017", "1/2-1/2", "1. Nf3 Nf6"),
 	})
 	defer srv.Close()

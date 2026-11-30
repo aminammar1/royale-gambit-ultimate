@@ -59,7 +59,8 @@ level "$tmp/castle.wav" "$out/castle-0.ogg" -31.5
 ff -i "$tmp/move0.wav" -af "asetrate=48000*1.3,aresample=48000,volume=-6dB" "$tmp/tap.wav"
 ff -i "$tmp/move4.wav" -i "$tmp/tap.wav" -filter_complex "[1]adelay=100|100[t];[0][t]amix=inputs=2:normalize=0" "$tmp/promote.wav"
 level "$tmp/promote.wav" "$out/promote-0.ogg" -32
-# A new board: the pieces set out, a quick run of knocks.
-ff -i "$tmp/move0.wav" -i "$tmp/move1.wav" -i "$tmp/move2.wav" -i "$tmp/move3.wav" -i "$tmp/move4.wav" -filter_complex \
-  "[1]volume=-2dB,adelay=55|55[b];[2]volume=-1dB,adelay=105|105[c];[3]volume=-3dB,adelay=150|150[d];[4]volume=-1dB,adelay=210|210[e];[0][b][c][d][e]amix=inputs=5:normalize=0" "$tmp/start.wav"
-level "$tmp/start.wav" "$out/start-0.ogg" -31
+# A new board: two soft knocks, a piece set down and a lighter one beside it, quieter than a move
+# (a run of five knocks sounded like a rattle, Amine 2026-11-30).
+ff -i "$tmp/move1.wav" -i "$tmp/move3.wav" -filter_complex \
+  "[1]volume=-5dB,adelay=170|170[b];[0][b]amix=inputs=2:normalize=0" "$tmp/start.wav"
+level "$tmp/start.wav" "$out/start-0.ogg" -35

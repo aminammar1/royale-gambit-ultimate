@@ -85,8 +85,11 @@ export function createGamesApi(api: ApiClient) {
     fide: (id: string) => api.get<FidePlayer>(`/v1/players/fide/${encodeURIComponent(id)}`),
     /** A picture, through the server: a FIDE player's photo or a Chess.com account's avatar. */
     picture: (of: Picture, signal?: AbortSignal) => api.blob(picturePath(of), signal),
+    /** One import, as it stands. */
+    job: (id: string) => api.get<ImportJob>(`/v1/imports/${encodeURIComponent(id)}`),
     /** Queues an import, or gives back the same one already running. */
-    startImport: (site: Site, username: string) => api.post<ImportJob>("/v1/imports", { site, username }),
+    startImport: (site: Site, username: string, years?: { from_year?: number; to_year?: number }) =>
+      api.post<ImportJob>("/v1/imports", { site, username, ...years }),
     /** The import as it goes: each step, then the finished job. Abort `signal` to stop following. */
     async *follow(id: string, signal?: AbortSignal): AsyncGenerator<ImportJob> {
       for await (const e of api.stream(`/v1/imports/${encodeURIComponent(id)}`, signal)) {
