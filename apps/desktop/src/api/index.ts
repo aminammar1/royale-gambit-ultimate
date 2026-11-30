@@ -63,6 +63,8 @@ export type {
   SaveResult,
   Search,
   Site,
+  Sort,
+  Speed,
   Storage,
 } from "./games";
 

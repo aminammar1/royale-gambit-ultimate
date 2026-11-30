@@ -14,6 +14,8 @@ export type SaveResult = components["schemas"]["SaveResult"];
 export type Site = ImportJob["site"];
 export type Storage = components["schemas"]["Storage"];
 export type FidePlayer = components["schemas"]["FidePlayer"];
+export type Speed = components["schemas"]["Speed"];
+export type Sort = "newest" | "oldest" | "rating" | "longest" | "shortest";
 
 /** A search, as the Library sets it; empty values are left out. */
 export type Search = {
@@ -23,8 +25,11 @@ export type Search = {
   result?: "win" | "loss" | "draw";
   eco?: string;
   source?: GameSummary["source"];
+  speed?: Speed;
   from?: string;
   to?: string;
+  /** Newest first when left out. */
+  sort?: Sort;
   limit?: number;
   cursor?: string;
 };
@@ -43,8 +48,10 @@ export function searchQuery(s: Search): string {
   }
   add("eco", s.eco);
   add("source", s.source);
+  add("speed", s.speed);
   add("from", s.from);
   add("to", s.to);
+  if (s.sort !== "newest") add("sort", s.sort);
   add("limit", s.limit);
   add("cursor", s.cursor);
   const text = params.toString();

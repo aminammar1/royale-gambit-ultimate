@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { GameSummary, ImportJob } from "../../api";
 import {
+  countLabel,
+  ratingsLabel,
   importShare,
   cardDate,
   creditLine,
@@ -84,7 +86,7 @@ describe("an import in one line", () => {
   it("says what it is doing, then what it filed", () => {
     expect(progressLine(job("queued", 0, 0))).toBe("Waiting to read DrNykterstein on Lichess…");
     expect(progressLine(job("running", 118, 2))).toBe(
-      "Reading DrNykterstein on Lichess: 120 read, 118 new, 2 already here…",
+      "Reading DrNykterstein on Lichess: 120 games read (118 new, 2 already here)…",
     );
     expect(progressLine(job("done", 300, 0))).toBe("Filed 300 new games from DrNykterstein on Lichess.");
     expect(progressLine(job("done", 0, 300))).toBe(
@@ -117,7 +119,7 @@ describe("an import that found nothing, and one over the board", () => {
   it("names the FIDE player", () => {
     const otb: ImportJob = { ...base, site: "otb", username: "1503014", player: "Carlsen, Magnus" };
     expect(progressLine({ ...otb, status: "running", fetched: 12, saved: 12 })).toBe(
-      "Reading Magnus Carlsen's tournament games: 12 read, 12 new…",
+      "Reading Magnus Carlsen's tournament games: 12 games read (12 new)…",
     );
     expect(progressLine(otb)).toBe(
       "No finished games of Magnus Carlsen in the tournaments Lichess broadcasts. Lichess's broadcasts begin about 2020; for older games, file a PGN.",
@@ -131,6 +133,21 @@ describe("an import that found nothing, and one over the board", () => {
     expect(progressLine({ ...otb, player: null, status: "queued" })).toBe(
       "Waiting to read FIDE player 1503014's tournament games…",
     );
+  });
+});
+
+describe("the catalogue's count and a card's ratings", () => {
+  it("says how many match, and how many of them are shown", () => {
+    expect(countLabel(30, 1284)).toBe("30 of 1,284 cards");
+    expect(countLabel(7, 7)).toBe("7 cards");
+    expect(countLabel(1, 1)).toBe("1 card");
+    expect(countLabel(0, 0)).toBe("0 cards");
+  });
+
+  it("prints White's rating first, and leaves the line empty when neither is known", () => {
+    expect(ratingsLabel({ white_elo: 2882, black_elo: 2805 })).toBe("2882 – 2805");
+    expect(ratingsLabel({ white_elo: 2000, black_elo: null })).toBe("2000 – ?");
+    expect(ratingsLabel({ white_elo: null, black_elo: null })).toBe("");
   });
 });
 
@@ -183,9 +200,15 @@ describe("an import under way", () => {
 
   it("counts the tournaments searched", () => {
     expect(progressLine(otb)).toBe(
-      "Reading Magnus Carlsen's tournament games: 37 of 96 tournaments searched, 12 games found…",
+      "Reading Magnus Carlsen's tournament games: 37 of 96 tournaments found so far, 12 games read (12 new)…",
     );
     expect(importShare(otb)).toBeCloseTo(37 / 96);
+    // Every tournament found is read, but the search goes on: no full bar while it is not done.
+    const searching = { ...otb, searched: 96, fetched: 40, saved: 10, duplicates: 30 };
+    expect(progressLine(searching)).toBe(
+      "Reading Magnus Carlsen's tournament games: 96 tournaments read, looking for more; 40 games read (10 new, 30 already here)…",
+    );
+    expect(importShare(searching)).toBeUndefined();
     expect(importShare({ ...otb, site: "lichess", searched: null, to_search: null })).toBeUndefined();
     expect(importShare({ ...otb, status: "done" })).toBe(1);
   });

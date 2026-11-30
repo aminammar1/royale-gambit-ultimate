@@ -9,6 +9,8 @@ import {
   type PlayerStats,
   type PopularGame,
   type Search,
+  type Sort,
+  type Speed,
   type Storage,
 } from "../../api";
 import { useSession } from "../../api/auth/session";
@@ -22,7 +24,19 @@ import { ProgressBar } from "../../ui/ProgressBar";
 import { ConfirmButton } from "./ConfirmButton";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ImportPanel } from "./ImportPanel";
-import { cardDate, creditLine, fideName, guessPlayer, movesLabel, resultLabel, say, sizeLabel } from "./format";
+import {
+  cardDate,
+  countLabel,
+  creditLine,
+  fideName,
+  guessPlayer,
+  movesLabel,
+  ratingsLabel,
+  resultLabel,
+  say,
+  sizeLabel,
+  SPEED_NAMES,
+} from "./format";
 
 /** The opening chips under the search box: each adds its words to the search. */
 const OPENINGS = [
@@ -41,6 +55,37 @@ const RESULTS = [
   ["draw", "Draws"],
 ] as const;
 type ResultFilter = (typeof RESULTS)[number][0];
+
+const COLORS = [
+  ["", "Either"],
+  ["white", "White"],
+  ["black", "Black"],
+] as const;
+type ColorFilter = (typeof COLORS)[number][0];
+
+const SOURCES: readonly (readonly [GameSummary["source"] | "", string])[] = [
+  ["", "Any"],
+  ["lichess", "Lichess"],
+  ["chesscom", "Chess.com"],
+  ["otb", "Over the board"],
+  ["pgn", "PGN file"],
+];
+
+const SPEEDS: readonly (readonly [Speed | "", string])[] = [
+  ["", "Any"],
+  ...(Object.entries(SPEED_NAMES) as [Speed, string][]),
+];
+
+const SORTS: readonly (readonly [Sort, string])[] = [
+  ["newest", "Newest first"],
+  ["oldest", "Oldest first"],
+  ["rating", "Highest rated"],
+  ["longest", "Longest games"],
+  ["shortest", "Shortest games"],
+];
+
+/** An ECO code or its first letters, as the server reads it: C, C9, C95. */
+const ECO = /^[A-E][0-9]{0,2}$/;
 
 const PAGE = 30;
 
@@ -106,11 +151,17 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   const [text, setText] = useState("");
   const [chip, setChip] = useState<string>();
   const [result, setResult] = useState<ResultFilter>("any");
+  const [color, setColor] = useState<ColorFilter>("");
+  const [eco, setEco] = useState("");
+  const [source, setSource] = useState<GameSummary["source"] | "">("");
+  const [speed, setSpeed] = useState<Speed | "">("");
+  const [sort, setSort] = useState<Sort>("newest");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [player, setPlayer] = useState<string>();
   const [items, setItems] = useState<GameSummary[]>([]);
   const [next, setNext] = useState<string>();
+  const [total, setTotal] = useState(0);
   // Which search the cards on show answer, and what went wrong with it: loading is a search not
   // answered yet.
   const [answered, setAnswered] = useState<{ search: string; error?: string }>();
@@ -120,13 +171,42 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   const [changed, setChanged] = useState(0);
 
   const q = useDebounced([text, chip].filter(Boolean).join(" "), 250);
+  const ecoCode = eco.trim().toUpperCase();
+  const ecoValid = ecoCode === "" || ECO.test(ecoCode);
+  // A result or a colour is read from the player's side: they need the player the search found.
+  const sided = player !== undefined && (result !== "any" || color !== "");
   const search: Search = {
     q,
+    eco: ecoValid && ecoCode ? ecoCode : undefined,
+    source: source || undefined,
+    speed: speed || undefined,
     from: from || undefined,
     to: to || undefined,
-    ...(result !== "any" && player ? { player, result } : {}),
+    ...(sided ? { player, result: result === "any" ? undefined : result, color: color || undefined } : {}),
+    sort,
     limit: PAGE,
   };
+  const filtered =
+    chip !== undefined ||
+    ecoCode !== "" ||
+    source !== "" ||
+    speed !== "" ||
+    result !== "any" ||
+    color !== "" ||
+    from !== "" ||
+    to !== "" ||
+    sort !== "newest";
+  function clearFilters() {
+    setChip(undefined);
+    setEco("");
+    setSource("");
+    setSpeed("");
+    setResult("any");
+    setColor("");
+    setFrom("");
+    setTo("");
+    setSort("newest");
+  }
   const key = JSON.stringify(search);
   const asked = `${key}#${filed}`;
   const loading = answered?.search !== asked;
@@ -140,21 +220,22 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
         if (!live) return;
         setItems(page.items);
         setNext(page.next_cursor ?? undefined);
-        // The player card follows the search, not a result filter set from it.
-        if (result === "any") setPlayer(guessPlayer(page.items, text));
+        setTotal(page.total);
+        // The player card follows the search, not a result or colour filter set from it.
+        if (result === "any" && color === "") setPlayer(guessPlayer(page.items, text));
         setAnswered({ search: asked });
       })
       .catch((e: unknown) => live && setAnswered({ search: asked, error: say(toApiError(e)) }));
     return () => {
       live = false;
     };
-    // `text` and `result` are read when the search answers; the search itself is `asked`.
+    // `text`, `result` and `color` are read when the search answers; the search itself is `asked`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
 
   useEffect(() => {
-    onCount(loading ? "" : `${items.length}${next ? "+" : ""} ${items.length === 1 && !next ? "card" : "cards"}`);
-  }, [items.length, next, loading, onCount]);
+    onCount(loading ? "" : `${total.toLocaleString("en-GB")} ${total === 1 ? "card" : "cards"}`);
+  }, [total, loading, onCount]);
 
   const more = useCallback(async () => {
     if (!next) return;
@@ -180,6 +261,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     try {
       await games.remove(g.id);
       setItems((list) => list.filter((x) => x.id !== g.id));
+      setTotal((n) => Math.max(0, n - 1));
       setChanged((n) => n + 1);
     } catch (e) {
       setRemoveError(say(toApiError(e)));
@@ -241,13 +323,58 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
               </button>
             );
           })}
+          <label className="ml-auto flex items-center gap-2">
+            <span className="label text-ink-2">ECO</span>
+            <input
+              value={eco}
+              onChange={(e) => setEco(e.target.value)}
+              placeholder="C9"
+              maxLength={3}
+              aria-invalid={ecoValid ? undefined : true}
+              aria-describedby={ecoValid ? undefined : "eco-hint"}
+              className={`w-16 border bg-paper px-2 py-1.5 font-mono text-[length:var(--text-sm)] text-ink uppercase focus:border-ink focus:outline-none ${ecoValid ? "border-ink-2" : "border-accent"}`}
+            />
+          </label>
         </div>
+        {ecoValid ? null : (
+          <p id="eco-hint" className="mt-2 text-right font-body text-[length:var(--text-sm)] text-ink">
+            <span aria-hidden className="text-accent">✗ </span>
+            An ECO code is a letter A to E and up to two digits: C, C9, C95.
+          </p>
+        )}
+        <Chips label="Source" options={SOURCES} value={source} onChange={setSource} />
+        <Chips label="Speed" options={SPEEDS} value={speed} onChange={setSpeed} />
 
-        <div className="mt-8 flex items-end justify-between border-b border-ink pb-3">
+        <div className="mt-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-ink pb-3">
           <h2 className="font-masthead text-[length:var(--text-2xl)] font-bold">Card catalogue</h2>
-          <span className="font-mono text-[length:var(--text-sm)] text-ink-2" role="status">
-            {loading ? "Searching…" : `${items.length}${next ? "+" : ""} cards`}
-          </span>
+          <div className="flex items-center gap-4">
+            {filtered ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="label text-ink-2 underline-offset-4 hover:text-ink hover:underline"
+              >
+                Clear filters
+              </button>
+            ) : null}
+            <label className="flex items-center gap-2">
+              <span className="label text-ink-2">Sort</span>
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as Sort)}
+                className="border border-ink-2 bg-paper px-2 py-1 font-mono text-[length:var(--text-sm)] text-ink focus:border-ink focus:outline-none"
+              >
+                {SORTS.map(([value, name]) => (
+                  <option key={value} value={value}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="font-mono text-[length:var(--text-sm)] text-ink-2 tabular-nums" role="status">
+              {loading ? "Searching…" : countLabel(items.length, total)}
+            </span>
+          </div>
         </div>
         {/* The catalogue's own bar: a search, or new games, being read. The cards on show stay. */}
         <div className="h-0.5">{loading ? <ProgressBar label="Searching the archive" /> : null}</div>
@@ -260,9 +387,20 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
         ) : null}
         {!loading && !error && items.length === 0 ? (
           <p className="mt-6 font-body text-[length:var(--text-lg)] text-ink-2">
-            {q || from || to || result !== "any"
-              ? "No card matches. Try fewer words, or another opening."
-              : "The archive is empty. Import your games from Lichess or Chess.com, or a PGN file, on the right."}
+            {q || filtered ? (
+              <>
+                No card matches.{" "}
+                {filtered ? (
+                  <button type="button" onClick={clearFilters} className="text-ink underline underline-offset-4">
+                    Clear the filters
+                  </button>
+                ) : (
+                  "Try fewer words, or another opening."
+                )}
+              </>
+            ) : (
+              "The archive is empty. Import your games from Lichess or Chess.com, or a PGN file, on the right."
+            )}
           </p>
         ) : null}
 
@@ -298,8 +436,11 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
           }}
         />
 
-        <h3 className="label mt-8 border-b border-ink pb-2 text-ink-2">Result</h3>
-        <div role="radiogroup" aria-label="Result" className="mt-3 grid grid-cols-4 gap-1.5">
+        <h3 className="label mt-8 border-b border-ink pb-2 text-ink-2">
+          {player ? `${player}'s games` : "A player's games"}
+        </h3>
+        <p className="label mt-3 text-ink-2">Result</p>
+        <div role="radiogroup" aria-label="Result" className="mt-1.5 grid grid-cols-4 gap-1.5">
           {RESULTS.map(([value, name]) => (
             <button
               key={value}
@@ -307,7 +448,6 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
               role="radio"
               aria-checked={result === value}
               disabled={value !== "any" && !player}
-              title={value !== "any" && !player ? "Search a player first: a result is read from their side" : undefined}
               onClick={() => setResult(value)}
               className={`label rounded-[var(--radius)] border px-1 py-1.5 disabled:opacity-40 ${result === value ? "border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
             >
@@ -315,6 +455,27 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
             </button>
           ))}
         </div>
+        <p className="label mt-3 text-ink-2">Played as</p>
+        <div role="radiogroup" aria-label="Played as" className="mt-1.5 grid grid-cols-3 gap-1.5">
+          {COLORS.map(([value, name]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={color === value}
+              disabled={value !== "" && !player}
+              onClick={() => setColor(value)}
+              className={`label rounded-[var(--radius)] border px-1 py-1.5 disabled:opacity-40 ${color === value ? "border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        {player ? null : (
+          <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2">
+            Search a player's name: their wins, losses and colour can then be chosen.
+          </p>
+        )}
 
         <h3 className="label mt-8 border-b border-ink pb-2 text-ink-2">Filed between</h3>
         <div className="mt-3 grid grid-cols-[3rem_1fr] items-center gap-x-2 gap-y-2 font-mono text-[length:var(--text-sm)]">
@@ -352,6 +513,37 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
 
         <StoragePanel changed={filed + changed} onEmptied={() => setFiled((n) => n + 1)} />
       </aside>
+    </div>
+  );
+}
+
+/** A row of choices under the search box, one of them taken: Source, Speed. */
+function Chips<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly (readonly [T, string])[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="mt-3 flex flex-wrap items-center gap-2">
+      <span className="label mr-2 w-[4.5rem] text-ink-2">{label}</span>
+      {options.map(([v, name]) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          onClick={() => onChange(v)}
+          className={`label rounded-[var(--radius)] border px-2.5 py-1.5 ${value === v ? "border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
+        >
+          {name}
+        </button>
+      ))}
     </div>
   );
 }
@@ -400,8 +592,11 @@ function IndexCard({
           {g.opening ?? "Opening not named"}
         </p>
         <p className={`${ruled} truncate font-mono text-[length:var(--text-sm)] text-ink-2`}>{g.first_moves || "—"}</p>
-        <p className={`${ruled} font-mono text-[length:var(--text-sm)] text-ink-2`}>{movesLabel(g.ply_count)}</p>
-        <div className={`${ruled} h-9`} />
+        <p className={`${ruled} font-mono text-[length:var(--text-sm)] text-ink-2`}>
+          {movesLabel(g.ply_count)}
+          {g.speed ? ` · ${SPEED_NAMES[g.speed]}` : ""}
+        </p>
+        <p className={`${ruled} h-9 font-mono text-[length:var(--text-sm)] text-ink-2 tabular-nums`}>{ratingsLabel(g)}</p>
         <div className="flex justify-center py-3">
           <span aria-hidden className="size-3.5 rounded-full border border-ink-2" />
         </div>

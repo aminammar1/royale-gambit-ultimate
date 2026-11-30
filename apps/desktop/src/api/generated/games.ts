@@ -43,7 +43,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search the owner's games, newest first */
+        /** Search the owner's games, newest first unless `sort` says otherwise */
         get: operations["searchGames"];
         put?: never;
         /** Save one or many games from PGN */
@@ -276,6 +276,11 @@ export interface components {
             trace_id?: string;
         };
         /**
+         * @description Lichess's speeds, from the time control's estimated length (base + 40 × increment): bullet under 3 minutes, blitz under 8, rapid under 25, classical from 25; correspondence for days a move
+         * @enum {string}
+         */
+        Speed: "bullet" | "blitz" | "rapid" | "classical" | "correspondence";
+        /**
          * @description Where the game came from: imported from a site, over the board (a Lichess broadcast), or saved from PGN
          * @enum {string}
          */
@@ -315,6 +320,8 @@ export interface components {
             event?: string | null;
             /** @description As the PGN gives it, e.g. 300+3 */
             time_control?: string | null;
+            /** @description Read from the time control; null when it has none */
+            speed?: components["schemas"]["Speed"] | null;
             eco?: string | null;
             opening?: string | null;
             ply_count: number;
@@ -431,6 +438,8 @@ export interface components {
             } | null;
         };
         GamePage: {
+            /** @description How many games match the search, on every page */
+            total: number;
             items: components["schemas"]["GameSummary"][];
             /** @description Pass as `cursor` for the next page; null on the last */
             next_cursor?: string | null;
@@ -569,12 +578,16 @@ export interface operations {
                 /** @description ECO code, or its first letters (`C`, `C9`, `C95`) */
                 eco?: string;
                 source?: components["schemas"]["Source"];
+                /** @description How fast the game was played, read from its time control */
+                speed?: components["schemas"]["Speed"];
                 /** @description Played on or after (UTC date) */
                 from?: string;
                 /** @description Played on or before (UTC date) */
                 to?: string;
                 limit?: number;
-                /** @description `next_cursor` of the page before */
+                /** @description newest or oldest played first; rating: the highest average rating first (unrated last); longest or shortest game first */
+                sort?: "newest" | "oldest" | "rating" | "longest" | "shortest";
+                /** @description `next_cursor` of the page before, with the same `sort` */
                 cursor?: string;
             };
             header?: never;
