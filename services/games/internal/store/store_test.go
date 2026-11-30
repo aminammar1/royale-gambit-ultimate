@@ -437,6 +437,9 @@ func TestTenThousandGamesSearchFast(t *testing.T) {
 		"words":             {Q: "najdorf rival3"},
 		"an opening family": {ECO: "C"},
 		"a date range":      {From: day(t, "2020-01-01"), To: day(t, "2100-01-01")},
+		"blitz":             {Speed: "blitz"},
+		"highest rated":     {Sort: "rating"},
+		"longest":           {Sort: "longest"},
 	}
 	for name, f := range searches {
 		f.Limit = 50
@@ -448,6 +451,13 @@ func TestTenThousandGamesSearchFast(t *testing.T) {
 		}
 		if took > 200*time.Millisecond {
 			t.Errorf("%s took %v, want under 200 ms", name, took)
+		}
+		start = time.Now()
+		if _, err := db.Count(ctx, owner, f); err != nil {
+			t.Fatal(err)
+		}
+		if took := time.Since(start); took > 200*time.Millisecond {
+			t.Errorf("counting %s took %v, want under 200 ms", name, took)
 		}
 	}
 	start := time.Now()
@@ -668,5 +678,87 @@ func TestPlayerStatsNameTheAccounts(t *testing.T) {
 	st, _ = db.PlayerStats(ctx, owner, "hikaru")
 	if st.FideID != nil || st.ChessCom == nil || *st.ChessCom != "Hikaru" {
 		t.Fatalf("hikaru %+v", st)
+	}
+}
+
+// tagged is a game with these extra tags (TimeControl, WhiteElo…) and moves.
+func tagged(date, moves string, tags ...string) string {
+	var b strings.Builder
+	b.WriteString("[White \"A\"]\n[Black \"B\"]\n[Result \"1-0\"]\n[UTCDate \"" + date + "\"]\n[UTCTime \"12:00:00\"]\n")
+	for i := 0; i+1 < len(tags); i += 2 {
+		fmt.Fprintf(&b, "[%s %q]\n", tags[i], tags[i+1])
+	}
+	return b.String() + "\n" + moves + " 1-0\n"
+}
+
+func TestSearchBySpeedSortedAndCounted(t *testing.T) {
+	ctx := context.Background()
+	owner := uuid.Must(uuid.NewV7())
+	_, err := db.SaveGames(ctx, owner, "pgn", nil, games(t,
+		tagged("2025.01.01", "1. e4", "TimeControl", "60+0", "WhiteElo", "1500", "BlackElo", "1700"),                        // bullet, 1600
+		tagged("2025.01.02", "1. e4 e5", "TimeControl", "180+2", "WhiteElo", "2000"),                                        // blitz, 2000 (one rating)
+		tagged("2025.01.03", "1. e4 e5 2. Nf3", "TimeControl", "600+5", "WhiteElo", "2800", "BlackElo", "2700"),             // rapid, 2750
+		tagged("2025.01.04", "1. d4", "TimeControl", "40/5400+30:1800+30"),                                                  // classical, unrated
+		tagged("2025.01.05", "1. d4 d5", "TimeControl", "1/86400", "WhiteElo", "1200", "BlackElo", "1200"),                  // correspondence, 1200
+		tagged("2025.01.06", "1. c4 e5 2. Nc3 Nf6 3. g3", "TimeControl", "5400+30", "WhiteElo", "2400", "BlackElo", "2400"), // classical, 2400
+		tagged("2025.01.07", "1. c4"), // no time control
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	speeds := map[string]int{"bullet": 1, "blitz": 1, "rapid": 1, "classical": 2, "correspondence": 1}
+	for speed, want := range speeds {
+		f := store.Filter{Speed: speed, Limit: 50}
+		got, _, err := db.Search(ctx, owner, f)
+		if err != nil || len(got) != want {
+			t.Errorf("%s: got %d, want %d (%v)", speed, len(got), want, err)
+		}
+		for _, g := range got {
+			if g.Speed == nil || *g.Speed != speed {
+				t.Errorf("%s: a card says %v", speed, g.Speed)
+			}
+		}
+		if n, err := db.Count(ctx, owner, f); err != nil || n != want {
+			t.Errorf("%s: counted %d, want %d (%v)", speed, n, want, err)
+		}
+	}
+	if n, err := db.Count(ctx, owner, store.Filter{}); err != nil || n != 7 {
+		t.Errorf("all: counted %d (%v)", n, err)
+	}
+
+	// Each order, read two cards a page, gives every game once in its order.
+	orders := map[string]string{
+		"newest":   "01-07 01-06 01-05 01-04 01-03 01-02 01-01",
+		"oldest":   "01-01 01-02 01-03 01-04 01-05 01-06 01-07",
+		"rating":   "01-03 01-06 01-02 01-01 01-05 01-07 01-04", // unrated last, newest first among them
+		"longest":  "01-06 01-03 01-05 01-02 01-07 01-04 01-01",
+		"shortest": "01-01 01-04 01-07 01-02 01-05 01-03 01-06",
+	}
+	for sort, want := range orders {
+		var got []string
+		cursor := ""
+		for page := 0; page < 10; page++ {
+			list, next, err := db.Search(ctx, owner, store.Filter{Sort: sort, Limit: 2, Cursor: cursor})
+			if err != nil {
+				t.Fatalf("%s: %v", sort, err)
+			}
+			for _, g := range list {
+				got = append(got, g.PlayedAt.Format("01-02"))
+			}
+			if cursor = next; cursor == "" {
+				break
+			}
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s: got %v, want %s", sort, got, want)
+		}
+	}
+	// A cursor belongs to its order.
+	_, next, err := db.Search(ctx, owner, store.Filter{Sort: "rating", Limit: 2})
+	if err != nil || next == "" {
+		t.Fatal(err)
+	}
+	if _, _, err := db.Search(ctx, owner, store.Filter{Sort: "oldest", Limit: 2, Cursor: next}); !errors.Is(err, store.ErrBadCursor) {
+		t.Errorf("a rating cursor with oldest: %v", err)
 	}
 }

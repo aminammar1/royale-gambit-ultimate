@@ -92,7 +92,7 @@ paths:
         "413": { $ref: "#/components/responses/Problem" }
     get:
       operationId: searchGames
-      summary: Search the owner's games, newest first
+      summary: Search the owner's games, newest first unless `sort` says otherwise
       parameters:
         - { name: q, in: query, description: "Words to find in the players' names, the opening or the event", schema: { type: string, maxLength: 100 } }
         - { name: player, in: query, description: "A player's exact name (case ignored), White or Black", schema: { type: string, maxLength: 60 } }
@@ -100,10 +100,12 @@ paths:
         - { name: result, in: query, description: "From `player`'s side; needs `player`", schema: { type: string, enum: [win, loss, draw] } }
         - { name: eco, in: query, description: "ECO code, or its first letters (`C`, `C9`, `C95`)", schema: { type: string, pattern: "^[A-E][0-9]{0,2}$" } }
         - { name: source, in: query, schema: { $ref: "#/components/schemas/Source" } }
+        - { name: speed, in: query, description: "How fast the game was played, read from its time control", schema: { $ref: "#/components/schemas/Speed" } }
         - { name: from, in: query, description: "Played on or after (UTC date)", schema: { type: string, format: date } }
         - { name: to, in: query, description: "Played on or before (UTC date)", schema: { type: string, format: date } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
-        - { name: cursor, in: query, description: "`next_cursor` of the page before", schema: { type: string, maxLength: 200 } }
+        - { name: sort, in: query, description: "newest or oldest played first; rating: the highest average rating first (unrated last); longest or shortest game first", schema: { type: string, enum: [newest, oldest, rating, longest, shortest], default: newest } }
+        - { name: cursor, in: query, description: "`next_cursor` of the page before, with the same `sort`", schema: { type: string, maxLength: 200 } }
       responses:
         "200":
           description: One page of games
@@ -353,6 +355,10 @@ components:
         detail: { type: string }
         instance: { type: string }
         trace_id: { type: string }
+    Speed:
+      type: string
+      enum: [bullet, blitz, rapid, classical, correspondence]
+      description: "Lichess's speeds, from the time control's estimated length (base + 40 × increment): bullet under 3 minutes, blitz under 8, rapid under 25, classical from 25; correspondence for days a move"
     Source:
       type: string
       enum: [lichess, chesscom, otb, pgn]
@@ -396,6 +402,9 @@ components:
         played_at: { type: [string, "null"], format: date-time, description: "When it was played, when known" }
         event: { type: [string, "null"] }
         time_control: { type: [string, "null"], description: "As the PGN gives it, e.g. 300+3" }
+        speed:
+          oneOf: [{ $ref: "#/components/schemas/Speed" }, { type: "null" }]
+          description: Read from the time control; null when it has none
         eco: { type: [string, "null"], pattern: "^[A-E][0-9]{2}$" }
         opening: { type: [string, "null"] }
         ply_count: { type: integer, minimum: 0 }
@@ -530,8 +539,9 @@ components:
             credit: { type: [string, "null"], description: "Who took it; show it next to the photo" }
     GamePage:
       type: object
-      required: [items]
+      required: [items, total]
       properties:
+        total: { type: integer, minimum: 0, description: "How many games match the search, on every page" }
         items:
           type: array
           items: { $ref: "#/components/schemas/GameSummary" }

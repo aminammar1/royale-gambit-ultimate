@@ -278,6 +278,8 @@ var (
 	usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{2,30}$`)
 	enums           = map[string][]string{
 		"color": {"white", "black"}, "result": {"win", "loss", "draw"}, "source": {"lichess", "chesscom", "otb", "pgn"},
+		"speed": {"bullet", "blitz", "rapid", "classical", "correspondence"},
+		"sort":  {"newest", "oldest", "rating", "longest", "shortest"},
 	}
 )
 
@@ -285,7 +287,8 @@ func (s *server) searchGames(c *gin.Context) {
 	q := c.Request.URL.Query()
 	f := store.Filter{
 		Q: q.Get("q"), Player: q.Get("player"), Color: q.Get("color"), Result: q.Get("result"),
-		ECO: q.Get("eco"), Source: q.Get("source"), Cursor: q.Get("cursor"), Limit: 50,
+		ECO: q.Get("eco"), Source: q.Get("source"), Speed: q.Get("speed"), Sort: q.Get("sort"),
+		Cursor: q.Get("cursor"), Limit: 50,
 	}
 	// A typed parameter that is present must be valid; empty is not a value.
 	for name, allowed := range enums {
@@ -328,9 +331,14 @@ func (s *server) searchGames(c *gin.Context) {
 	}
 	games, next, err := s.Store.Search(c.Request.Context(), owner(c), f)
 	if errors.Is(err, store.ErrBadCursor) {
-		invalid(c, "cursor is not one this service gave")
+		invalid(c, "cursor is not one this service gave for this sort")
 		return
 	}
+	if err != nil {
+		s.internal(c, err)
+		return
+	}
+	total, err := s.Store.Count(c.Request.Context(), owner(c), f)
 	if err != nil {
 		s.internal(c, err)
 		return
@@ -339,7 +347,7 @@ func (s *server) searchGames(c *gin.Context) {
 	if next != "" {
 		nextCursor = &next
 	}
-	c.JSON(http.StatusOK, gin.H{"items": games, "next_cursor": nextCursor})
+	c.JSON(http.StatusOK, gin.H{"items": games, "next_cursor": nextCursor, "total": total})
 }
 
 // firstN is the n characters after marker in text, or "".
