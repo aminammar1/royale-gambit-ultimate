@@ -515,3 +515,15 @@ func TestBroadcastGames(t *testing.T) {
 		t.Errorf("id 0 kept: %q", g.WhiteFideID)
 	}
 }
+
+// Some broadcasts write the day with dashes, 2024-12-31, for PGN's 2024.12.31.
+func TestADateWithDashes(t *testing.T) {
+	g := one(t, "[White \"a\"]\n[Black \"b\"]\n[Result \"1-0\"]\n[Date \"2024-12-31\"]\n\n1. e4 1-0\n")
+	if want := time.Date(2024, 12, 31, 0, 0, 0, 0, time.UTC); g.PlayedAt == nil || !g.PlayedAt.Equal(want) {
+		t.Fatalf("played at %v, want %v", g.PlayedAt, want)
+	}
+	g = one(t, "[White \"a\"]\n[Black \"b\"]\n[Result \"1-0\"]\n[UTCDate \"2024-12-31\"]\n[UTCTime \"18:04:22\"]\n\n1. e4 1-0\n")
+	if want := time.Date(2024, 12, 31, 18, 4, 22, 0, time.UTC); g.PlayedAt == nil || !g.PlayedAt.Equal(want) {
+		t.Fatalf("played at %v, want %v", g.PlayedAt, want)
+	}
+}

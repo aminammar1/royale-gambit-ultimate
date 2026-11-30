@@ -808,3 +808,37 @@ func ptrValue(s *string) string {
 	}
 	return *s
 }
+
+// Migration 0008 dates games saved before dashed days were read, and leaves an impossible day.
+func TestDashedDatesAreReadForOldGames(t *testing.T) {
+	ctx := context.Background()
+	owner := uuid.Must(uuid.NewV7())
+	if _, err := db.SaveGames(ctx, owner, "pgn", nil, games(t,
+		"[White \"a\"]\n[Black \"b\"]\n[Result \"1-0\"]\n[Date \"2024-12-31\"]\n\n1. e4 1-0\n",
+		"[White \"c\"]\n[Black \"d\"]\n[Result \"1-0\"]\n[Date \"2024-02-30\"]\n\n1. d4 1-0\n",
+	)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Undate(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RunMigrationSQL(ctx, "0008_dashed_dates.up.sql"); err != nil {
+		t.Fatal(err)
+	}
+	list, _, err := db.Search(ctx, owner, store.Filter{Sort: "oldest", Limit: 10})
+	if err != nil || len(list) != 2 {
+		t.Fatalf("%d %v", len(list), err)
+	}
+	dated := 0
+	for _, g := range list {
+		if g.PlayedAt != nil {
+			dated++
+			if g.PlayedAt.Format("2006-01-02") != "2024-12-31" {
+				t.Errorf("read %v", g.PlayedAt)
+			}
+		}
+	}
+	if dated != 1 {
+		t.Errorf("%d dated, want 1", dated)
+	}
+}
