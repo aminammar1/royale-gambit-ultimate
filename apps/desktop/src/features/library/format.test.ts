@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { GameSummary, ImportJob } from "../../api";
-import { cardDate, fideName, guessPlayer, movesLabel, progressLine, resultLabel, sizeLabel } from "./format";
+import {
+  cardDate,
+  creditLine,
+  fideName,
+  guessPlayer,
+  movesLabel,
+  progressLine,
+  resultLabel,
+  sizeLabel,
+} from "./format";
 
 const card = (white: string, black: string): GameSummary =>
   ({
@@ -125,5 +134,14 @@ describe("small print", () => {
   it("turns FIDE's Surname, Given into the name people say", () => {
     expect(fideName("Carlsen, Magnus")).toBe("Magnus Carlsen");
     expect(fideName("Gukesh D")).toBe("Gukesh D");
+  });
+});
+
+describe("photo credits", () => {
+  it("keep the licence's name, not its address", () => {
+    expect(
+      creditLine("Frans Peeters, CC BY-SA 2.0 <https://creativecommons.org/licenses/by-sa/2.0>, via Wikimedia Commons"),
+    ).toBe("Frans Peeters, CC BY-SA 2.0, via Wikimedia Commons");
+    expect(creditLine("Brigham Aldrich")).toBe("Brigham Aldrich");
   });
 });

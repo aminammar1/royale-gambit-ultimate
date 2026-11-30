@@ -3,7 +3,7 @@ import { games, type FidePlayer, type ImportJob, type Site } from "../../api";
 import { toApiError } from "../../api/problem";
 import { Button } from "../../ui/Button";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
-import { SITE_NAMES, fideName, progressLine, say } from "./format";
+import { SITE_NAMES, SITE_TABS, creditLine, fideName, progressLine, say } from "./format";
 
 const MAX_PGN_BYTES = 5 << 20;
 const USERNAME = /^[A-Za-z0-9_-]{2,30}$/;
@@ -96,6 +96,8 @@ export function ImportPanel({ onFiled, suggest }: { onFiled: () => void; suggest
             type="button"
             role="radio"
             aria-checked={site === s}
+            aria-label={SITE_NAMES[s]}
+            title={SITE_NAMES[s]}
             onClick={() => {
               setSite(s);
               setJob(undefined);
@@ -103,7 +105,7 @@ export function ImportPanel({ onFiled, suggest }: { onFiled: () => void; suggest
             }}
             className={`label flex-1 border px-2 py-1.5 whitespace-nowrap ${i > 0 ? "-ml-px" : ""} ${site === s ? "relative border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
           >
-            {SITE_NAMES[s]}
+            {SITE_TABS[s]}
           </button>
         ))}
       </div>
@@ -197,12 +199,7 @@ function FideSearch({
     return (
       <div className="mt-3 border border-ink p-3">
         <div className="flex gap-3">
-          <PlayerPhoto
-            name={chosen.name}
-            of={chosen.photo ? { fide: chosen.id } : undefined}
-            credit={chosen.photo?.credit}
-            className="size-14"
-          />
+          <PlayerPhoto name={chosen.name} of={chosen.photo ? { fide: chosen.id } : undefined} className="size-14" />
           <div className="min-w-0">
             <p className="truncate font-label text-[length:var(--text-md)] font-semibold text-ink">
               {chosen.title ? <span className="font-mono text-ink-2">{chosen.title} </span> : null}
@@ -222,6 +219,11 @@ function FideSearch({
             </button>
           </div>
         </div>
+        {chosen.photo?.credit ? (
+          <p className="mt-1.5 font-mono text-[length:var(--text-xs)] text-ink-2">
+            Photo: {creditLine(chosen.photo.credit)}
+          </p>
+        ) : null}
         <p className="mt-3 font-body text-[length:var(--text-sm)] text-ink-2">
           Their finished games from the tournaments Lichess broadcasts, newest first: moves only, no engine notes.
         </p>

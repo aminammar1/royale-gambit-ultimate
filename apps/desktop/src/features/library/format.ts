@@ -17,6 +17,22 @@ export function say(error: ApiError): string {
   }
 }
 
+/** The import tabs' short names, in a narrow column; SITE_NAMES says them in full. */
+export const SITE_TABS: Record<Site, string> = { lichess: "Lichess", chesscom: "Chess.com", otb: "OTB" };
+
+/**
+ * A photo credit as printed: the licence's name stays, its web address (written "<https://…>"
+ * in the credit) goes. "Frans Peeters, CC BY-SA 2.0 <https://…>, via Wikimedia Commons" is
+ * "Frans Peeters, CC BY-SA 2.0, via Wikimedia Commons".
+ */
+export function creditLine(credit: string): string {
+  return credit
+    .replace(/\s*<[^>]*>/g, "")
+    .replace(/\s+,/g, ",")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** A size on the server, as people read it: 840 KB, 3.2 MB. */
 export function sizeLabel(bytes: number): string {
   if (bytes < 1024) return `${bytes} bytes`;
