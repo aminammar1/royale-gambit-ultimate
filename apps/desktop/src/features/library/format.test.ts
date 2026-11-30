@@ -7,7 +7,7 @@ import {
   cardDate,
   creditLine,
   fideName,
-  guessPlayer,
+  playersLike,
   movesLabel,
   progressLine,
   resultLabel,
@@ -47,24 +47,21 @@ describe("an index card's lines", () => {
   });
 });
 
-describe("whose archive a search is about", () => {
-  it("the player most of the found games name, matching the search", () => {
-    const found = [card("kingside_tal", "Guest"), card("Guest", "kingside_tal"), card("Guest", "other")];
-    expect(guessPlayer(found, "kingside")).toBe("kingside_tal");
-    expect(guessPlayer(found, "KINGSIDE_TAL")).toBe("kingside_tal");
+describe("the players a search names", () => {
+  it("those whose name holds the words, any case, most games first", () => {
+    const found = [card("kingside_tal", "Guest"), card("Guest", "kingside_tal"), card("King", "other")];
+    expect(playersLike(found, "kin")).toEqual(["kingside_tal", "King"]);
+    expect(playersLike(found, "KINGSIDE_TAL")).toEqual(["kingside_tal"]);
   });
 
-  it("with no search, the player in most games: the owner of an imported archive", () => {
-    expect(guessPlayer([card("me", "a"), card("b", "me"), card("c", "d")], "")).toBe("me");
+  it("no more than asked", () => {
+    expect(playersLike([card("ab", "abc"), card("abcd", "abcde")], "ab", 2)).toHaveLength(2);
   });
 
-  it("nobody when nothing matches or nothing was found", () => {
-    expect(guessPlayer([card("a", "b")], "zzz")).toBeUndefined();
-    expect(guessPlayer([], "")).toBeUndefined();
-  });
-
-  it("opening words name no player", () => {
-    expect(guessPlayer([card("a", "b"), card("a", "c")], "sicilian")).toBeUndefined();
+  it("nobody for no words, opening words or nothing found", () => {
+    expect(playersLike([card("a", "b")], "")).toEqual([]);
+    expect(playersLike([card("a", "b"), card("a", "c")], "sicilian")).toEqual([]);
+    expect(playersLike([], "tal")).toEqual([]);
   });
 });
 
