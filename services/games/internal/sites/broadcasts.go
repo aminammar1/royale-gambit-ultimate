@@ -18,7 +18,8 @@ import (
 // the player is looked up by FIDE id in Lichess's copy of FIDE's list, the broadcasts that name
 // their surname are searched, newest first, and in each the player's own games (the tournament's
 // player page, by FIDE id) are read one by one; a game is kept when its WhiteFideId or
-// BlackFideId is the player's. Unfinished games are left out, and so are comments and side lines:
+// BlackFideId is the player's. Unfinished games are left out, and so are games never played (a
+// knockout's placeholders, forfeits without a move), comments and side lines:
 // only the moves are kept.
 type Broadcasts struct {
 	Base      string
@@ -189,11 +190,11 @@ func (b *Broadcasts) tour(ctx context.Context, c client, id, fideID, name string
 		if err != nil {
 			return sent, fmt.Errorf("reading Lichess's answer: %w", err)
 		}
-		text := strings.TrimSpace(string(raw))
-		if !theirs(text, fideID, name) {
+		text := movesOnly(strings.TrimSpace(strings.ReplaceAll(string(raw), "\r\n", "\n")))
+		if !theirs(text, fideID, name) || !played(text) {
 			continue
 		}
-		if err := emit(movesOnly(text)); err != nil {
+		if err := emit(text); err != nil {
 			return sent, err
 		}
 		sent++
@@ -220,6 +221,10 @@ func theirs(text, fideID, name string) bool {
 	default:
 		return false
 	}
+	// A knockout game never played (the match was decided) is broadcast with a move or none.
+	if strings.EqualFold(tags["Termination"], "unplayed") {
+		return false
+	}
 	// Freestyle (Chess960) events are broadcast too, some without a Variant tag but from their
 	// shuffled start (a FEN tag); the archive keeps standard chess.
 	switch strings.ToLower(tags["Variant"]) {
@@ -244,17 +249,34 @@ func theirs(text, fideID, name string) bool {
 	return false
 }
 
+// played says whether a game, its comments gone, has a move: one with nothing but its result is
+// a forfeit or a placeholder, no game.
+func played(text string) bool {
+	i := strings.Index(text, "\n\n")
+	if i < 0 {
+		return false
+	}
+	for _, f := range strings.Fields(text[i+2:]) {
+		switch f {
+		case "1-0", "0-1", "1/2-1/2", "*":
+		default:
+			return true
+		}
+	}
+	return false
+}
+
 // movesOnly drops from a game's move text what is not the game: comments (engine evaluations,
-// clocks, notes), {...}, which may run over lines, and ";" to the end of its line; and side
-// lines, (...), which may nest (the engine's suggestions). Line breaks are kept, and the tags
-// are left as they are.
+// clocks, notes), {...}, which may run over lines and do not nest (a "{" inside one is text), and
+// ";" to the end of its line; and side lines, (...), which may nest (the engine's suggestions).
+// Line breaks are kept, and the tags are left as they are.
 func movesOnly(text string) string {
 	i := strings.Index(text, "\n\n")
 	if i < 0 {
 		return text
 	}
 	var b strings.Builder
-	depth, side, line := 0, 0, false // inside {...}, inside (...), inside a ";" comment
+	comment, line, side := false, false, 0 // inside {...}, inside a ";" comment, inside (...)
 	for _, c := range text[i+2:] {
 		switch {
 		case line:
@@ -262,14 +284,15 @@ func movesOnly(text string) string {
 				line = false
 				b.WriteRune(c)
 			}
-		case depth == 0 && c == ';':
+		case comment:
+			if c == '}' {
+				comment = false
+			}
+		case c == ';':
 			line = true
 		case c == '{':
-			depth++
+			comment = true
 			b.WriteByte(' ')
-		case c == '}' && depth > 0:
-			depth--
-		case depth > 0:
 		case c == '(':
 			side++
 			b.WriteByte(' ')

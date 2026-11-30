@@ -400,3 +400,50 @@ func TestBroadcastCommentsNeverCutOrSwallowMoves(t *testing.T) {
 		t.Errorf("second game: %q", got[1])
 	}
 }
+
+// Knockout games never played (the match was decided) are broadcast as "1. d4 1-0" with
+// Termination "Unplayed", and some forfeits with no move at all: neither is a game.
+func TestBroadcastsLeaveOutUnplayedGames(t *testing.T) {
+	unplayed := strings.Replace(otb("Artemiev, Vladislav", "24101605", "Carlsen, Magnus", "1503014", "1-0", "1. d4"),
+		"[Result", "[Termination \"Unplayed\"]\n[Result", 1)
+	srv := broadcasts(t, map[string]string{
+		"newerTou": unplayed +
+			otb("Carlsen, Magnus", "1503014", "Nepomniachtchi, Ian", "4168119", "1/2-1/2", "") + // no move
+			otb("Carlsen, Magnus", "1503014", "Caruana, Fabiano", "2020009", "1-0", "1. e4 e5"),
+	})
+	defer srv.Close()
+	got, err := collect(t, &sites.Broadcasts{Base: srv.URL, UserAgent: ua, Wait: noWait}, "1503014", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "Caruana") {
+		t.Fatalf("got %d games: %q", len(got), got)
+	}
+}
+
+// Brace comments do not nest: a "{" inside one is plain text, and the comment ends at the first "}".
+func TestBroadcastBraceInsideACommentIsText(t *testing.T) {
+	srv := broadcasts(t, map[string]string{
+		"newerTou": otb("Carlsen, Magnus", "1503014", "B", "2", "1-0", "1. e4 { see {here } e5 2. Nf3"),
+	})
+	defer srv.Close()
+	got, err := collect(t, &sites.Broadcasts{Base: srv.URL, UserAgent: ua, Wait: noWait}, "1503014", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !strings.HasSuffix(got[0], "\n\n1. e4 e5 2. Nf3 1-0\n") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// A game written with Windows line ends is read as any other.
+func TestBroadcastsReadCRLFGames(t *testing.T) {
+	srv := broadcasts(t, map[string]string{
+		"newerTou": strings.ReplaceAll(otb("Carlsen, Magnus", "1503014", "B", "2", "1-0", "1. e4 { x } e5"), "\n", "\r\n"),
+	})
+	defer srv.Close()
+	got, err := collect(t, &sites.Broadcasts{Base: srv.URL, UserAgent: ua, Wait: noWait}, "1503014", 10)
+	if err != nil || len(got) != 1 || !strings.HasSuffix(got[0], "\n\n1. e4 e5 1-0\n") {
+		t.Fatalf("%v %q", err, got)
+	}
+}
