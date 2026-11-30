@@ -37,8 +37,11 @@ type Worker struct {
 	Store *store.Store
 	Sites map[string]sites.Fetcher
 	Log   *slog.Logger
-	// Batch is how many games are saved per transaction (and per progress update).
+	// Batch is how many games are saved per transaction (and per progress update) at most.
 	Batch int
+	// Every is how long games may wait to be saved (and counted) when they come slowly, one
+	// request each; 2 seconds when 0.
+	Every time.Duration
 
 	// siteLocks keeps to one fetch at a time per site, whatever the number of workers: Lichess
 	// asks API clients for one request at a time, and Chess.com limits parallel ones.
@@ -140,7 +143,13 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 	batch := max(w.Batch, 1)
 	var pending []*pgn.Game
 	fetched, saved, duplicates := 0, 0, 0
+	every := w.Every
+	if every <= 0 {
+		every = 2 * time.Second
+	}
+	flushed := time.Now()
 	flush := func() error {
+		flushed = time.Now()
 		if len(pending) > 0 {
 			res, err := w.Store.SaveGames(ctx, job.Owner, job.Site, &jobID, pending)
 			if err != nil {
@@ -191,6 +200,23 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 			}
 		}
 	})
+	// An over-the-board import does not read again the games the archive has: they count as read
+	// and already here.
+	if job.Site == "otb" {
+		have, err := w.Store.Hashes(ctx, job.Owner, "broadcast:")
+		if err != nil {
+			return err
+		}
+		fctx = sites.WithKnown(fctx, func(hash string) bool {
+			if !have[hash] {
+				return false
+			}
+			fetched++
+			duplicates++
+			stillLive()
+			return true
+		})
+	}
 	if job.FromYear != nil || job.ToYear != nil {
 		from, to := 0, 0
 		if job.FromYear != nil {
@@ -210,7 +236,7 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 		} else {
 			pending = append(pending, g)
 		}
-		if len(pending) >= batch {
+		if len(pending) >= batch || time.Since(flushed) >= every {
 			saveErr = flush()
 			return saveErr
 		}

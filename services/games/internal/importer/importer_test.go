@@ -395,3 +395,80 @@ func TestAnImportWithItsTurnDoesNotSayItWaits(t *testing.T) {
 		t.Fatal("a running import still said it was waiting")
 	}
 }
+
+// otbSite hands out broadcast games, passing over those the archive knows, as Broadcasts does.
+type otbSite struct {
+	ids   []string
+	pause time.Duration
+	// seen is called after each game is handed out.
+	seen func()
+}
+
+func (s otbSite) Fetch(ctx context.Context, _ string, max int, emit func(string) error) error {
+	for _, id := range s.ids {
+		if sites.Known(ctx, "broadcast:"+id) {
+			continue
+		}
+		g := fmt.Sprintf("[White \"Carlsen, Magnus\"]\n[Black \"B\"]\n[Result \"1-0\"]\n"+
+			"[GameURL \"https://lichess.org/broadcast/t/r/abcdefgh/%s\"]\n\n1. e4 1-0\n", id)
+		if err := emit(g); err != nil {
+			return err
+		}
+		if s.seen != nil {
+			s.seen()
+		}
+		time.Sleep(s.pause)
+	}
+	return nil
+}
+
+func TestAnOverTheBoardImportPassesOverGamesAlreadyFiled(t *testing.T) {
+	ctx := context.Background()
+	owner := uuid.Must(uuid.NewV7())
+	first, _, err := db.CreateImport(ctx, owner, "otb", "1503014", "Carlsen, Magnus", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := worker(nil)
+	w.Sites = map[string]sites.Fetcher{"otb": otbSite{ids: []string{"aaaaaaaa", "bbbbbbbb"}}}
+	if err := w.Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: first.ID}); err != nil {
+		t.Fatal(err)
+	}
+	again, _, err := db.CreateImport(ctx, owner, "otb", "1503014", "Carlsen, Magnus", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Sites = map[string]sites.Fetcher{"otb": otbSite{ids: []string{"cccccccc", "aaaaaaaa", "bbbbbbbb"}}}
+	if err := w.Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: again.ID}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := db.GetImport(ctx, owner, again.ID)
+	// Three found: one new, two already here and never read again.
+	if err != nil || got.Status != "done" || got.Fetched != 3 || got.Saved != 1 || got.Duplicates != 2 {
+		t.Fatalf("job %+v %v", got, err)
+	}
+}
+
+func TestASlowImportSavesAsItGoes(t *testing.T) {
+	ctx := context.Background()
+	owner := uuid.Must(uuid.NewV7())
+	job, _, err := db.CreateImport(ctx, owner, "otb", "1503014", "Carlsen, Magnus", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := worker(nil)
+	w.Batch, w.Every = 100, 10*time.Millisecond
+	var shown []int
+	w.Sites = map[string]sites.Fetcher{"otb": otbSite{ids: []string{"aaaaaaaa", "bbbbbbbb", "cccccccc"}, pause: 20 * time.Millisecond,
+		seen: func() {
+			j, _ := db.GetImport(ctx, owner, job.ID)
+			shown = append(shown, j.Saved)
+		}}}
+	if err := w.Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: job.ID}); err != nil {
+		t.Fatal(err)
+	}
+	// Far from a batch of 100, each game is saved once its time is up: by the third, two are.
+	if len(shown) != 3 || shown[2] < 2 {
+		t.Fatalf("saved as the games came: %v", shown)
+	}
+}

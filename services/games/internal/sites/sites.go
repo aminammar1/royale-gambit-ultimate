@@ -44,6 +44,22 @@ func reportStep(ctx context.Context, done, total int) {
 	}
 }
 
+type knownKey struct{}
+
+// WithKnown tells a fetcher which games the archive already has, by the hash the pgn package
+// gives them ("broadcast:<id>"), so a fetcher that knows a game's id before reading it (the
+// broadcasts) need not read it again. known is called once for each game passed over this way,
+// so the caller may count it.
+func WithKnown(ctx context.Context, known func(hash string) bool) context.Context {
+	return context.WithValue(ctx, knownKey{}, known)
+}
+
+// Known says whether the archive already has the game with this hash; false when ctx does not say.
+func Known(ctx context.Context, hash string) bool {
+	known, ok := ctx.Value(knownKey{}).(func(string) bool)
+	return ok && known(hash)
+}
+
 type yearsKey struct{}
 
 // WithYears limits an over-the-board import to tournaments played from one year to another,
