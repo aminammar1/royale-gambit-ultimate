@@ -563,6 +563,8 @@ func result(tagged string, cg *chess.Game) string {
 // playedAt is the UTC date and time when both are known, the day at midnight when only the
 // day is, else nothing (a PGN date like 1858.??.?? is no date).
 func playedAt(utcDate, utcTime, date string) *time.Time {
+	// Some broadcasts write 2024-12-31 for PGN's 2024.12.31.
+	utcDate, date = strings.ReplaceAll(utcDate, "-", "."), strings.ReplaceAll(date, "-", ".")
 	if t, err := time.Parse("2006.01.02 15:04:05", utcDate+" "+utcTime); err == nil {
 		return &t
 	}

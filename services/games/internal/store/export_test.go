@@ -49,3 +49,19 @@ func (s *Store) SpeedOf(ctx context.Context, tc *string, source string) (*string
 	err := s.pool.QueryRow(ctx, `SELECT game_speed($1, $2)`, tc, source).Scan(&speed)
 	return speed, err
 }
+
+// Undate forgets owner's games' days, as games saved before dashed days were read.
+func (s *Store) Undate(ctx context.Context, owner uuid.UUID) error {
+	_, err := s.pool.Exec(ctx, `UPDATE games SET played_at = NULL WHERE owner_id = $1`, owner)
+	return err
+}
+
+// RunMigrationSQL runs one migration file again, as a data fix is tested.
+func (s *Store) RunMigrationSQL(ctx context.Context, name string) error {
+	text, err := migrations.ReadFile("migrations/" + name)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, string(text))
+	return err
+}
