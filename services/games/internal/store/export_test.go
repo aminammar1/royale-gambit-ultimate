@@ -42,3 +42,10 @@ func (s *Store) Unindex(ctx context.Context, owner uuid.UUID) error {
 	_, err := s.pool.Exec(ctx, `UPDATE games SET indexed = false WHERE owner_id = $1`, owner)
 	return err
 }
+
+// SpeedOf is the speed the database reads from a time control.
+func (s *Store) SpeedOf(ctx context.Context, tc *string, source string) (*string, error) {
+	var speed *string
+	err := s.pool.QueryRow(ctx, `SELECT game_speed($1, $2)`, tc, source).Scan(&speed)
+	return speed, err
+}

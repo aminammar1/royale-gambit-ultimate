@@ -762,3 +762,49 @@ func TestSearchBySpeedSortedAndCounted(t *testing.T) {
 		t.Errorf("a rating cursor with oldest: %v", err)
 	}
 }
+
+// Broadcasts write their time controls for people: minutes, then seconds a move.
+func TestSpeedFromTimeControls(t *testing.T) {
+	ctx := context.Background()
+	for tc, want := range map[string]string{
+		"60+0": "bullet", "180+2": "blitz", "600+5": "rapid", "1500": "classical", "5400+30": "classical",
+		"40/5400+30:1800+30": "classical", "1/86400": "correspondence", "-": "correspondence",
+		"3 mins +2 secs increment":   "blitz",
+		"15 mins + 10 sec increment": "rapid",
+		"15 min + 10 s":              "rapid",
+		"15 + 10":                    "rapid",
+		`15' + 10" per move`:         "rapid",
+		"25 minutes":                 "classical",
+		"90 minutes for 40 moves + 30 minutes for the rest of the game + 30 seconds per move from move one.": "classical",
+		"G/90": "", "?": "", "": "",
+	} {
+		got, err := db.SpeedOf(ctx, &tc, "lichess")
+		if err != nil {
+			t.Fatalf("%q: %v", tc, err)
+		}
+		if g := ptrValue(got); g != want {
+			t.Errorf("%q: got %q, want %q", tc, g, want)
+		}
+	}
+	if got, err := db.SpeedOf(ctx, nil, "lichess"); err != nil || got != nil {
+		t.Errorf("no time control: %v %v", got, err)
+	}
+	// Over the board a small base is minutes: 3+2 is blitz there, 15+0 an ultrabullet on Lichess.
+	for _, c := range []struct{ tc, source, want string }{
+		{"3+2", "otb", "blitz"}, {"10+5", "otb", "rapid"}, {"90+30", "otb", "classical"},
+		{"60+1", "otb", "bullet"}, {"180+2", "otb", "blitz"}, {"600", "otb", "rapid"},
+		{"15+0", "lichess", "bullet"}, {"90+30", "lichess", "rapid"},
+	} {
+		got, err := db.SpeedOf(ctx, &c.tc, c.source)
+		if err != nil || ptrValue(got) != c.want {
+			t.Errorf("%s from %s: got %q, want %q (%v)", c.tc, c.source, ptrValue(got), c.want, err)
+		}
+	}
+}
+
+func ptrValue(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
