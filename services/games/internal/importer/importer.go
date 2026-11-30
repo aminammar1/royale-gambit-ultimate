@@ -155,7 +155,7 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 	// A failure to save (the database) is retried; a failure of the site ends the job.
 	var saveErr error
 	lock := w.siteLock(hosts[job.Site])
-	if err := w.waitTurn(ctx, lock, jobID); err != nil {
+	if err := w.waitTurn(ctx, lock, jobID, job.Waiting); err != nil {
 		return err
 	}
 	defer lock.Unlock()
@@ -248,8 +248,15 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 
 // waitTurn takes the site's lock. While another import holds it, the job says it is waiting, and
 // says so again every half minute so a long wait is not taken for a stalled import.
-func (w *Worker) waitTurn(ctx context.Context, lock *sync.Mutex, jobID uuid.UUID) error {
+// waiting is what the job said before (a job taken up again after a restart may still say so).
+func (w *Worker) waitTurn(ctx context.Context, lock *sync.Mutex, jobID uuid.UUID, waiting bool) error {
 	if lock.TryLock() {
+		if waiting {
+			if err := w.Store.ImportWaiting(ctx, jobID, false); err != nil {
+				lock.Unlock()
+				return err
+			}
+		}
 		return nil
 	}
 	if err := w.Store.ImportWaiting(ctx, jobID, true); err != nil {
