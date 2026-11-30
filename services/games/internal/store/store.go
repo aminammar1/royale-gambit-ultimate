@@ -728,11 +728,14 @@ type PlayerStats struct {
 	AsWhite  Record         `json:"as_white"`
 	AsBlack  Record         `json:"as_black"`
 	Openings []OpeningStats `json:"openings"`
+	// To prepare against a player: what they open with each colour.
+	OpeningsWhite []OpeningStats `json:"openings_white"`
+	OpeningsBlack []OpeningStats `json:"openings_black"`
 }
 
 // PlayerStats scores player (case ignored) in owner's games, from the player's side.
 func (s *Store) PlayerStats(ctx context.Context, owner uuid.UUID, player string) (PlayerStats, error) {
-	st := PlayerStats{Player: player, Openings: []OpeningStats{}}
+	st := PlayerStats{Player: player, Openings: []OpeningStats{}, OpeningsWhite: []OpeningStats{}, OpeningsBlack: []OpeningStats{}}
 	const theirs = `FROM games WHERE owner_id = $1 AND (lower(white) = lower($2) OR lower(black) = lower($2))`
 	// Win, draw, loss and unfinished from the player's side, as SQL over one game's row.
 	const score = `
@@ -779,18 +782,33 @@ func (s *Store) PlayerStats(ctx context.Context, owner uuid.UUID, player string)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return st, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT eco, opening, count(*), `+score+` `+theirs+`
-		GROUP BY eco, opening ORDER BY count(*) DESC, eco NULLS LAST LIMIT 5`, owner, player)
-	if err != nil {
-		return st, err
+	for _, o := range []struct {
+		where string
+		dst   *[]OpeningStats
+	}{
+		{theirs, &st.Openings},
+		{`FROM games WHERE owner_id = $1 AND lower(white) = lower($2)`, &st.OpeningsWhite},
+		{`FROM games WHERE owner_id = $1 AND lower(black) = lower($2)`, &st.OpeningsBlack},
+	} {
+		if *o.dst, err = s.openings(ctx, `SELECT eco, opening, count(*), `+score+` `+o.where+`
+			GROUP BY eco, opening ORDER BY count(*) DESC, eco NULLS LAST LIMIT 5`, owner, player); err != nil {
+			return st, err
+		}
 	}
-	st.Openings, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (OpeningStats, error) {
+	return st, nil
+}
+
+func (s *Store) openings(ctx context.Context, sql string, owner uuid.UUID, player string) ([]OpeningStats, error) {
+	rows, err := s.pool.Query(ctx, sql, owner, player)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (OpeningStats, error) {
 		var o OpeningStats
 		var unfinished int
 		err := r.Scan(&o.ECO, &o.Opening, &o.Games, &o.Wins, &o.Draws, &o.Losses, &unfinished)
 		return o, err
 	})
-	return st, err
 }
 
 // Years narrows an over-the-board import: tournaments from one year to another, both included;

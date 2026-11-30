@@ -485,7 +485,7 @@ components:
         unfinished: { type: integer, minimum: 0 }
     PlayerStats:
       type: object
-      required: [player, games, rating, fide_id, chesscom, as_white, as_black, openings]
+      required: [player, games, rating, fide_id, chesscom, as_white, as_black, openings, openings_white, openings_black]
       properties:
         player: { type: string, description: "The name as the newest game writes it" }
         games: { type: integer, minimum: 0 }
@@ -498,16 +498,28 @@ components:
           type: array
           maxItems: 5
           description: The player's most played openings, most first
-          items:
-            type: object
-            required: [eco, opening, games, wins, draws, losses]
-            properties:
-              eco: { type: [string, "null"] }
-              opening: { type: [string, "null"] }
-              games: { type: integer, minimum: 1 }
-              wins: { type: integer, minimum: 0 }
-              draws: { type: integer, minimum: 0 }
-              losses: { type: integer, minimum: 0 }
+          items: { $ref: "#/components/schemas/OpeningStats" }
+        openings_white:
+          type: array
+          maxItems: 5
+          description: The openings the player plays most with White, most first (to prepare against them)
+          items: { $ref: "#/components/schemas/OpeningStats" }
+        openings_black:
+          type: array
+          maxItems: 5
+          description: The openings the player plays most with Black, most first
+          items: { $ref: "#/components/schemas/OpeningStats" }
+    OpeningStats:
+      type: object
+      description: One opening a player plays, scored from their side
+      required: [eco, opening, games, wins, draws, losses]
+      properties:
+        eco: { type: [string, "null"] }
+        opening: { type: [string, "null"] }
+        games: { type: integer, minimum: 1 }
+        wins: { type: integer, minimum: 0 }
+        draws: { type: integer, minimum: 0 }
+        losses: { type: integer, minimum: 0 }
     Deleted:
       type: object
       required: [deleted]
