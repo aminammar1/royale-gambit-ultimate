@@ -237,11 +237,38 @@ func (d *Directory) image(ctx context.Context, key, src string) (Image, error) {
 	return Image{Type: kind, Bytes: body}, nil
 }
 
+// allowedHost says whether u is one of the sites or their image hosts.
+func (d *Directory) allowedHost(u *url.URL) bool {
+	hosts := d.ImageHosts
+	if hosts == nil {
+		hosts = defaultImageHosts
+	}
+	if hosts[u.Host] {
+		return true
+	}
+	for _, base := range []string{d.Lichess, d.ChessCom} {
+		if b, err := url.Parse(base); err == nil && b.Host == u.Host {
+			return true
+		}
+	}
+	return false
+}
+
 func (d *Directory) fetch(ctx context.Context, rawURL, accept string, limit int64) ([]byte, string, error) {
 	hc := d.HTTP
 	if hc == nil {
 		hc = &http.Client{Timeout: 10 * time.Second}
 	}
+	// A redirect is followed only to the sites themselves or their image hosts.
+	allowed := d.allowedHost
+	c := *hc
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 3 || !allowed(req.URL) {
+			return fmt.Errorf("%w: redirected off the sites", ErrUnavailable)
+		}
+		return nil
+	}
+	hc = &c
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, "", err
