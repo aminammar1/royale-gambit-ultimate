@@ -368,3 +368,30 @@ func TestAnImportEndedWhileItWaitsIsNotRead(t *testing.T) {
 		t.Fatalf("ended import %+v", got)
 	}
 }
+
+// An import taken up again after a restart may still say it waits; once it has its site, it does not.
+func TestAnImportWithItsTurnDoesNotSayItWaits(t *testing.T) {
+	ctx := context.Background()
+	g := gate{open: make(chan struct{})}
+	owner := uuid.Must(uuid.NewV7())
+	job, _, _ := db.CreateImport(ctx, owner, "lichess", "again", "", 10)
+	if err := db.ImportWaiting(ctx, job.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = worker(g).Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: job.ID})
+	}()
+	cleared := false
+	for i := 0; i < 40 && !cleared; i++ {
+		time.Sleep(50 * time.Millisecond)
+		got, _ := db.GetImport(ctx, owner, job.ID)
+		cleared = got.Status == "running" && !got.Waiting
+	}
+	close(g.open)
+	<-done
+	if !cleared {
+		t.Fatal("a running import still said it was waiting")
+	}
+}

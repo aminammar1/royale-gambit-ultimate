@@ -203,6 +203,8 @@ func (b *Broadcasts) tour(ctx context.Context, c client, id, fideID, name string
 
 var gameID = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
 
+const standardStart = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
 var tagLine = regexp.MustCompile(`^\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*$`)
 
 // theirs says whether a game is the player's, finished, and standard chess.
@@ -218,10 +220,14 @@ func theirs(text, fideID, name string) bool {
 	default:
 		return false
 	}
-	// Freestyle (Chess960) events are broadcast too; the archive keeps standard chess.
+	// Freestyle (Chess960) events are broadcast too, some without a Variant tag but from their
+	// shuffled start (a FEN tag); the archive keeps standard chess.
 	switch strings.ToLower(tags["Variant"]) {
-	case "", "standard", "from position":
+	case "", "standard":
 	default:
+		return false
+	}
+	if fen := tags["FEN"]; fen != "" && fen != standardStart {
 		return false
 	}
 	for _, side := range []string{"White", "Black"} {
