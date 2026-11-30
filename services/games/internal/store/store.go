@@ -95,12 +95,14 @@ type Summary struct {
 	PlayedAt    *time.Time `json:"played_at"`
 	Event       *string    `json:"event"`
 	TimeControl *string    `json:"time_control"`
+	Speed       *string    `json:"speed"`
 	ECO         *string    `json:"eco"`
 	Opening     *string    `json:"opening"`
 	PlyCount    int        `json:"ply_count"`
 	FirstMoves  string     `json:"first_moves"`
 	CreatedAt   time.Time  `json:"created_at"`
 	sortAt      time.Time
+	rating      *int
 }
 
 // Game is one game with its PGN (contract: Game).
@@ -110,12 +112,13 @@ type Game struct {
 }
 
 const summaryCols = `id, source, site_url, white, black, white_elo, black_elo, result, played_at, event,
-	time_control, eco, opening, ply_count, first_moves, created_at, sort_at`
+	time_control, speed, eco, opening, ply_count, first_moves, created_at, sort_at, rating`
 
 func scanSummary(row pgx.Row, extra ...any) (Summary, error) {
 	var g Summary
 	dst := append([]any{&g.ID, &g.Source, &g.SiteURL, &g.White, &g.Black, &g.WhiteElo, &g.BlackElo, &g.Result,
-		&g.PlayedAt, &g.Event, &g.TimeControl, &g.ECO, &g.Opening, &g.PlyCount, &g.FirstMoves, &g.CreatedAt, &g.sortAt},
+		&g.PlayedAt, &g.Event, &g.TimeControl, &g.Speed, &g.ECO, &g.Opening, &g.PlyCount, &g.FirstMoves, &g.CreatedAt,
+		&g.sortAt, &g.rating},
 		extra...)
 	err := row.Scan(dst...)
 	return g, err
@@ -380,74 +383,129 @@ type Filter struct {
 	Result string // win, loss or draw, from Player's side
 	ECO    string // a code or its first letters
 	Source string
+	Speed  string // bullet, blitz, rapid, classical or correspondence
 	From   *time.Time
 	To     *time.Time // a day, inclusive
+	// Sort is newest (when empty), oldest, rating, longest or shortest.
+	Sort   string
 	Limit  int
 	Cursor string
 }
 
-type cursor struct {
-	T  time.Time `json:"t"`
-	ID uuid.UUID `json:"id"`
+// An order of the search: its key before sort_at and id (none for newest and oldest), and its
+// direction, the same for every column so a page can start after a (key, sort_at, id) tuple.
+type order struct {
+	key  string
+	desc bool
 }
 
-// Search lists owner's games newest first; next is empty on the last page.
+var orders = map[string]order{
+	"":         {"", true},
+	"newest":   {"", true},
+	"oldest":   {"", false},
+	"rating":   {"coalesce(rating, -1)", true}, // unrated last
+	"longest":  {"ply_count", true},
+	"shortest": {"ply_count", false},
+}
+
+// keyOf is a game's value of an order's key.
+func keyOf(sort string, g Summary) int {
+	switch sort {
+	case "rating":
+		if g.rating == nil {
+			return -1
+		}
+		return *g.rating
+	case "longest", "shortest":
+		return g.PlyCount
+	}
+	return 0
+}
+
+type cursor struct {
+	Sort string    `json:"s,omitempty"`
+	N    int       `json:"n,omitempty"`
+	T    time.Time `json:"t"`
+	ID   uuid.UUID `json:"id"`
+}
+
+// query is a search's conditions as SQL, with their arguments ($1 is the owner).
+type query struct {
+	where []string
+	args  []any
+}
+
+func (q *query) arg(v any) string {
+	q.args = append(q.args, v)
+	return fmt.Sprintf("$%d", len(q.args))
+}
+
+// Hashes are owner's game hashes that start with prefix ("broadcast:"), to pass over the games an
+// import would read again.
+func (s *Store) Hashes(ctx context.Context, owner uuid.UUID, prefix string) (map[string]bool, error) {
+	rows, err := s.pool.Query(ctx, `SELECT game_hash FROM games WHERE owner_id = $1 AND game_hash LIKE $2`,
+		owner, escapeLike(prefix)+"%")
+	if err != nil {
+		return nil, err
+	}
+	hashes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	have := make(map[string]bool, len(hashes))
+	for _, h := range hashes {
+		have[h] = true
+	}
+	return have, err
+}
+
+// Count says how many of owner's games match f (its sort, limit and cursor aside).
+func (s *Store) Count(ctx context.Context, owner uuid.UUID, f Filter) (int, error) {
+	q := filterQuery(owner, f)
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM games WHERE `+strings.Join(q.where, " AND "), q.args...).Scan(&n)
+	return n, err
+}
+
+// Search lists owner's games in f's order (newest first by default); next is empty on the last
+// page. A cursor carries its order: given with another, it is ErrBadCursor.
 func (s *Store) Search(ctx context.Context, owner uuid.UUID, f Filter) (games []Summary, next string, err error) {
-	where := []string{"owner_id = $1"}
-	args := []any{owner}
-	arg := func(v any) string {
-		args = append(args, v)
-		return fmt.Sprintf("$%d", len(args))
+	o, ok := orders[f.Sort]
+	if !ok {
+		return nil, "", fmt.Errorf("no such order %q", f.Sort)
 	}
-	for _, word := range strings.Fields(strings.ToLower(f.Q)) {
-		where = append(where, "search_text LIKE "+arg("%"+escapeLike(word)+"%"))
+	sortName := f.Sort
+	if sortName == "newest" {
+		sortName = ""
 	}
-	if f.Player != "" {
-		p := arg(strings.ToLower(f.Player))
-		isWhite, isBlack := "lower(white) = "+p, "lower(black) = "+p
-		switch f.Color {
-		case "white":
-			where = append(where, isWhite)
-		case "black":
-			where = append(where, isBlack)
-		default:
-			where = append(where, "("+isWhite+" OR "+isBlack+")")
-		}
-		switch f.Result {
-		case "win":
-			where = append(where, "(("+isWhite+" AND result = '1-0') OR ("+isBlack+" AND result = '0-1'))")
-		case "loss":
-			where = append(where, "(("+isWhite+" AND result = '0-1') OR ("+isBlack+" AND result = '1-0'))")
-		case "draw":
-			where = append(where, "result = '1/2-1/2'")
-		}
+	q := filterQuery(owner, f)
+	cols, dir := []string{"sort_at", "id"}, " ASC"
+	if o.key != "" {
+		cols = append([]string{o.key}, cols...)
 	}
-	if f.ECO != "" {
-		where = append(where, "eco LIKE "+arg(escapeLike(f.ECO)+"%"))
-	}
-	if f.Source != "" {
-		where = append(where, "source = "+arg(f.Source))
-	}
-	if f.From != nil {
-		where = append(where, "played_at >= "+arg(*f.From))
-	}
-	if f.To != nil {
-		where = append(where, "played_at < "+arg(f.To.Add(24*time.Hour)))
+	if o.desc {
+		dir = " DESC"
 	}
 	if f.Cursor != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(f.Cursor)
 		var c cursor
-		if err != nil || json.Unmarshal(raw, &c) != nil || c.ID == uuid.Nil {
+		if err != nil || json.Unmarshal(raw, &c) != nil || c.ID == uuid.Nil || c.Sort != sortName {
 			return nil, "", ErrBadCursor
 		}
-		where = append(where, "(sort_at, id) < ("+arg(c.T)+", "+arg(c.ID)+")")
+		after := q.arg(c.T) + ", " + q.arg(c.ID)
+		if o.key != "" {
+			after = q.arg(c.N) + ", " + after
+		}
+		cmp := ">"
+		if o.desc {
+			cmp = "<"
+		}
+		q.where = append(q.where, "("+strings.Join(cols, ", ")+") "+cmp+" ("+after+")")
 	}
 	limit := f.Limit
 	if limit < 1 || limit > 100 {
 		limit = 50
 	}
-	rows, err := s.pool.Query(ctx, `SELECT `+summaryCols+` FROM games WHERE `+strings.Join(where, " AND ")+
-		` ORDER BY sort_at DESC, id DESC LIMIT `+arg(limit+1), args...)
+	orderBy := strings.Join(cols, dir+", ") + dir
+	rows, err := s.pool.Query(ctx, `SELECT `+summaryCols+` FROM games WHERE `+strings.Join(q.where, " AND ")+
+		` ORDER BY `+orderBy+` LIMIT `+q.arg(limit+1), q.args...)
 	if err != nil {
 		return nil, "", err
 	}
@@ -465,13 +523,58 @@ func (s *Store) Search(ctx context.Context, owner uuid.UUID, f Filter) (games []
 	if len(games) > limit {
 		games = games[:limit]
 		last := games[limit-1]
-		raw, _ := json.Marshal(cursor{T: last.sortAt, ID: last.ID})
+		raw, _ := json.Marshal(cursor{Sort: sortName, N: keyOf(sortName, last), T: last.sortAt, ID: last.ID})
 		next = base64.RawURLEncoding.EncodeToString(raw)
 	}
 	if games == nil {
 		games = []Summary{}
 	}
 	return games, next, nil
+}
+
+// filterQuery turns f's filters into SQL conditions on owner's games.
+func filterQuery(owner uuid.UUID, f Filter) *query {
+	q := &query{where: []string{"owner_id = $1"}, args: []any{owner}}
+	where, arg := &q.where, q.arg
+	for _, word := range strings.Fields(strings.ToLower(f.Q)) {
+		*where = append(*where, "search_text LIKE "+arg("%"+escapeLike(word)+"%"))
+	}
+	if f.Player != "" {
+		p := arg(strings.ToLower(f.Player))
+		isWhite, isBlack := "lower(white) = "+p, "lower(black) = "+p
+		switch f.Color {
+		case "white":
+			*where = append(*where, isWhite)
+		case "black":
+			*where = append(*where, isBlack)
+		default:
+			*where = append(*where, "("+isWhite+" OR "+isBlack+")")
+		}
+		switch f.Result {
+		case "win":
+			*where = append(*where, "(("+isWhite+" AND result = '1-0') OR ("+isBlack+" AND result = '0-1'))")
+		case "loss":
+			*where = append(*where, "(("+isWhite+" AND result = '0-1') OR ("+isBlack+" AND result = '1-0'))")
+		case "draw":
+			*where = append(*where, "result = '1/2-1/2'")
+		}
+	}
+	if f.ECO != "" {
+		*where = append(*where, "eco LIKE "+arg(escapeLike(f.ECO)+"%"))
+	}
+	if f.Source != "" {
+		*where = append(*where, "source = "+arg(f.Source))
+	}
+	if f.From != nil {
+		*where = append(*where, "played_at >= "+arg(*f.From))
+	}
+	if f.To != nil {
+		*where = append(*where, "played_at < "+arg(f.To.Add(24*time.Hour)))
+	}
+	if f.Speed != "" {
+		*where = append(*where, "speed = "+arg(f.Speed))
+	}
+	return q
 }
 
 func escapeLike(s string) string {

@@ -19,10 +19,10 @@ func (s *Store) Backdate(ctx context.Context, id uuid.UUID, ago time.Duration) e
 func (s *Store) Seed(ctx context.Context, owner uuid.UUID, n int) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO games (id, owner_id, game_hash, source, white, black, white_elo, black_elo, result,
-			played_at, event, eco, opening, ply_count, first_moves, pgn)
+			played_at, event, time_control, eco, opening, ply_count, first_moves, pgn)
 		SELECT gen_random_uuid(), $1, 'seed:' || i, 'lichess', 'player' || (i % 50), 'rival' || (i % 37),
 			1500 + i % 400, 1500 + i % 300, (ARRAY['1-0', '0-1', '1/2-1/2'])[1 + i % 3],
-			now() - (i || ' minutes')::interval, 'Rated blitz game',
+			now() - (i || ' minutes')::interval, 'Rated blitz game', (ARRAY['60+0', '180+2', '600+5', '5400+30'])[1 + i % 4],
 			(ARRAY['C65', 'B90', 'D37', 'B12', 'C18', 'A28'])[1 + i % 6],
 			(ARRAY['Ruy Lopez: Berlin Defense', 'Sicilian Defense: Najdorf Variation', 'Queen''s Gambit Declined',
 				'Caro-Kann Defense: Advance Variation', 'French Defense: Winawer Variation', 'English Opening: Four Knights'])[1 + i % 6],

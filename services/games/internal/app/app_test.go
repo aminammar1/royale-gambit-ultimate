@@ -273,10 +273,13 @@ func TestSaveSearchGet(t *testing.T) {
 
 	code, body, _ = call(t, "GET", "/v1/games?player=ME&result=win", me, nil)
 	items := body["items"].([]any)
-	if code != 200 || len(items) != 2 || body["next_cursor"] != nil {
+	if code != 200 || len(items) != 2 || body["next_cursor"] != nil || body["total"] != float64(2) {
 		t.Fatalf("%d %v", code, body)
 	}
 	first := items[0].(map[string]any)
+	if _, ok := first["speed"]; !ok {
+		t.Fatalf("a card names its speed, null or not: %v", first)
+	}
 	if first["first_moves"] == "" || first["source"] != "pgn" {
 		t.Fatalf("summary %v", first)
 	}
@@ -289,10 +292,18 @@ func TestSaveSearchGet(t *testing.T) {
 	if code, _, _ := call(t, "GET", "/v1/games/"+id, uuid.Must(uuid.NewV7()), nil); code != 404 {
 		t.Fatalf("other owner: %d", code)
 	}
-	// Pages of one.
+	// Pages of one; the total is every match, on every page.
 	code, body, _ = call(t, "GET", "/v1/games?limit=1", me, nil)
-	if code != 200 || len(body["items"].([]any)) != 1 || body["next_cursor"] == nil {
+	if code != 200 || len(body["items"].([]any)) != 1 || body["next_cursor"] == nil || body["total"] != float64(2) {
 		t.Fatalf("page %d %v", code, body)
+	}
+	// A cursor is for its own sort.
+	code, body, _ = call(t, "GET", "/v1/games?limit=1&sort=longest", me, nil)
+	if code != 200 || body["next_cursor"] == nil {
+		t.Fatalf("longest %d %v", code, body)
+	}
+	if code, _, _ = call(t, "GET", "/v1/games?sort=oldest&cursor="+body["next_cursor"].(string), me, nil); code != 400 {
+		t.Fatalf("a longest cursor with oldest: %d", code)
 	}
 }
 
@@ -306,6 +317,8 @@ func TestInvalidRequests(t *testing.T) {
 		{"GET", "/v1/games?color=white", nil, 400},           // color needs player
 		{"GET", "/v1/games?player=x&result=maybe", nil, 400}, // not an enum value
 		{"GET", "/v1/games?eco=Z99", nil, 400},
+		{"GET", "/v1/games?speed=lightning", nil, 400},
+		{"GET", "/v1/games?sort=random", nil, 400},
 		{"GET", "/v1/games?from=yesterday", nil, 400},
 		{"GET", "/v1/games?limit=500", nil, 400},
 		{"GET", "/v1/games?cursor=nonsense", nil, 400},
