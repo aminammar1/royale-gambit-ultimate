@@ -644,6 +644,22 @@ func TestOverTheBoardImportNeedsAFideID(t *testing.T) {
 	if code != 202 || job["player"] != "Carlsen, Magnus" || job["site"] != "otb" {
 		t.Fatalf("%d %v", code, job)
 	}
+	// Years: for otb only, from 1990 to 2100, in order.
+	for _, body := range []map[string]any{
+		{"site": "otb", "username": "1503014", "from_year": 2025, "to_year": 2020},
+		{"site": "otb", "username": "1503014", "from_year": 1800},
+		{"site": "otb", "username": "1503014", "to_year": nil},
+		{"site": "lichess", "username": "someone", "from_year": 2022},
+	} {
+		if code, out, _ := call(t, "POST", "/v1/imports", me, body); code != 400 {
+			t.Errorf("%v: %d %v", body, code, out)
+		}
+	}
+	other := uuid.Must(uuid.NewV7())
+	code, job, _ = call(t, "POST", "/v1/imports", other, map[string]any{"site": "otb", "username": "1503014", "from_year": 2022, "to_year": 2024})
+	if code != 202 || job["from_year"] != float64(2022) || job["to_year"] != float64(2024) {
+		t.Fatalf("years: %d %v", code, job)
+	}
 	// Every source the contract names is a filter.
 	for _, src := range []string{"lichess", "chesscom", "otb", "pgn"} {
 		if code, body, _ := call(t, "GET", "/v1/games?source="+src, me, nil); code != 200 {

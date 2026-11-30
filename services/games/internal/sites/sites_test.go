@@ -210,9 +210,26 @@ func TestChessComWithoutAnArchiveList(t *testing.T) {
 	}
 }
 
+// gamesOf splits a tournament's PGN at its [Event tags.
+func gamesOf(text string) []string {
+	var out []string
+	for _, g := range strings.Split(text, "[Event ") {
+		if strings.TrimSpace(g) != "" {
+			out = append(out, "[Event "+g)
+		}
+	}
+	return out
+}
+
+// broadcasts stands in for Lichess: FIDE's list, the broadcast search (olderTou ended in 2021,
+// newerTou in 2025), each tournament's player page (the games naming the FIDE id, by round) and
+// each game's own PGN (/api/study/<tournament>/g<index>.pgn here).
 func broadcasts(t *testing.T, pgnOf map[string]string) *httptest.Server {
 	t.Helper()
+	y2021 := time.Date(2021, 6, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
+	y2025 := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 		switch {
 		case r.URL.Path == "/api/fide/player/1503014":
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": 1503014, "name": "Carlsen, Magnus"})
@@ -228,16 +245,34 @@ func broadcasts(t *testing.T, pgnOf map[string]string) *httptest.Server {
 				return map[string]any{"tour": map[string]any{"id": id, "dates": []int64{last - 1000, last}}}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"nextPage": 2, "currentPageResults": []any{
-				tour("olderTou", 1000), tour("newerTou", 5000), tour("../../x", 9000), tour("newerTou", 5000),
+				tour("olderTou", y2021), tour("newerTou", y2025), tour("../../x", y2025), tour("newerTou", y2025),
 			}})
-		case strings.HasPrefix(r.URL.Path, "/api/broadcast/") && strings.HasSuffix(r.URL.Path, ".pgn"):
-			id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/broadcast/"), ".pgn")
-			if text, ok := pgnOf[id]; ok {
-				_, _ = io.WriteString(w, text)
+		case len(parts) == 4 && parts[0] == "broadcast" && parts[2] == "players":
+			text, ok := pgnOf[parts[1]]
+			if !ok || parts[3] != "1503014" {
+				http.NotFound(w, r)
 				return
 			}
+			var list []map[string]string
+			for k, g := range gamesOf(text) {
+				if strings.Contains(g, `FideId "1503014"`) {
+					list = append(list, map[string]string{"round": parts[1], "id": fmt.Sprintf("g%07d", k)})
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"games": list})
+		case len(parts) == 4 && parts[0] == "api" && parts[1] == "study":
+			var k int
+			if _, err := fmt.Sscanf(parts[3], "g%07d.pgn", &k); err == nil {
+				if g := gamesOf(pgnOf[parts[2]]); k < len(g) {
+					_, _ = io.WriteString(w, g[k])
+					return
+				}
+			}
 			http.NotFound(w, r)
+		case strings.HasPrefix(r.URL.Path, "/api/fide/player/"):
+			http.NotFound(w, r) // no such FIDE id
 		default:
+			t.Errorf("asked %s", r.URL.Path) // never a whole tournament's PGN
 			http.NotFound(w, r)
 		}
 	}))
@@ -256,10 +291,10 @@ func otb(white, wid, black, bid, result, moves string) string {
 
 func TestBroadcastsKeepTheirFinishedGamesWithoutComments(t *testing.T) {
 	srv := broadcasts(t, map[string]string{
-		"newerTou": otb("Carlsen, Magnus", "1503014", "Caruana, Fabiano", "2020009", "1-0", "1. e4 { [%eval 0.3] [%clk 1:59:00] } 1... e5 2. Nf3") +
+		"newerTou": otb("Carlsen, Magnus", "1503014", "Caruana, Fabiano", "2020009", "1-0", "1. e4 { [%eval 0.3] [%clk 1:59:00] } (1. d4 d5 (1... Nf6)) 1... e5 2. Nf3") +
 			otb("So, Wesley", "5202213", "Caruana, Fabiano", "2020009", "0-1", "1. d4 d5") + // not his
 			otb("Gukesh D", "46616543", "Carlsen, Magnus", "1503014", "*", "1. c4"), // unfinished
-		"olderTou": otb("Carlsen, Magnus", "0", "Anand, Viswanathan", "5000017", "1/2-1/2", "1. Nf3 Nf6"), // no id: by name
+		"olderTou": otb("Carlsen, Magnus", "1503014", "Anand, Viswanathan", "5000017", "1/2-1/2", "1. Nf3 Nf6"),
 	})
 	defer srv.Close()
 	var steps []string
@@ -280,11 +315,33 @@ func TestBroadcastsKeepTheirFinishedGamesWithoutComments(t *testing.T) {
 	if strings.Join(steps, " ") != "0/2 1/2 2/2 2/2" {
 		t.Errorf("steps %v", steps)
 	}
-	if !strings.Contains(got[0], "Caruana") || strings.Contains(got[0], "%eval") || !strings.Contains(got[0], "1. e4 1... e5 2. Nf3 1-0") {
-		t.Errorf("first (newest tournament) %q", got[0])
+	if !strings.Contains(got[0], "Caruana") || !strings.HasSuffix(got[0], "\n\n1. e4 1... e5 2. Nf3 1-0\n") {
+		t.Errorf("first (newest tournament), comments and side lines gone: %q", got[0])
 	}
 	if !strings.Contains(got[1], "Anand") {
 		t.Errorf("second %q", got[1])
+	}
+}
+
+func TestBroadcastsBetweenYears(t *testing.T) {
+	srv := broadcasts(t, map[string]string{
+		"newerTou": otb("Carlsen, Magnus", "1503014", "A", "1", "1-0", "1. e4"),
+		"olderTou": otb("Carlsen, Magnus", "1503014", "B", "2", "1-0", "1. d4"),
+	})
+	defer srv.Close()
+	for _, c := range []struct {
+		from, to int
+		want     string
+	}{{2024, 2026, `"A"`}, {2020, 2022, `"B"`}} {
+		ctx := sites.WithYears(context.Background(), c.from, c.to)
+		var got []string
+		err := (&sites.Broadcasts{Base: srv.URL, UserAgent: ua, Wait: noWait}).Fetch(ctx, "1503014", 10, func(p string) error {
+			got = append(got, p)
+			return nil
+		})
+		if err != nil || len(got) != 1 || !strings.Contains(got[0], c.want) {
+			t.Errorf("%d-%d: %v %q", c.from, c.to, err, got)
+		}
 	}
 }
 
@@ -326,6 +383,8 @@ func TestBroadcastCommentsNeverCutOrSwallowMoves(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("got %d games: %q", len(got), got)
 	}
+	// Newest round first: the second game comes first.
+	got[0], got[1] = got[1], got[0]
 	if !strings.HasSuffix(got[0], "\n\n1. e4\ne5 2. Nf3 Nc6 1-0\n") {
 		t.Errorf("first game's moves: %q", got[0])
 	}

@@ -683,6 +683,8 @@ func (s *server) startImport(c *gin.Context) {
 		Site     string          `json:"site"`
 		Username string          `json:"username"`
 		MaxGames json.RawMessage `json:"max_games"`
+		FromYear json.RawMessage `json:"from_year"`
+		ToYear   json.RawMessage `json:"to_year"`
 	}
 	if !decode(c, 4096, &req) {
 		return
@@ -708,6 +710,30 @@ func (s *server) startImport(c *gin.Context) {
 	case req.Site == "otb" && !fideIDPattern.MatchString(req.Username):
 		invalid(c, "for otb, username is the player's FIDE id, digits only")
 		return
+	}
+	// Years: whole numbers from 1990 to 2100, for otb only, the first not after the last.
+	var years store.Years
+	for _, y := range []struct {
+		raw json.RawMessage
+		dst **int
+	}{{req.FromYear, &years.From}, {req.ToYear, &years.To}} {
+		if y.raw == nil {
+			continue
+		}
+		var n int
+		if err := json.Unmarshal(y.raw, &n); err != nil || string(y.raw) == "null" || n < 1990 || n > 2100 {
+			invalid(c, "from_year and to_year are years from 1990 to 2100")
+			return
+		}
+		*y.dst = &n
+	}
+	switch {
+	case (years.From != nil || years.To != nil) && req.Site != "otb":
+		invalid(c, "from_year and to_year are for otb imports only")
+		return
+	case years.From != nil && years.To != nil && *years.From > *years.To:
+		invalid(c, "from_year is not after to_year")
+		return
 	case maxGames != nil && (*maxGames < 1 || *maxGames > 2000):
 		invalid(c, "max_games is from 1 to 2000")
 		return
@@ -725,7 +751,7 @@ func (s *server) startImport(c *gin.Context) {
 		}
 		player = p.Name
 	}
-	job, created, err := s.Store.CreateImport(c.Request.Context(), owner(c), req.Site, req.Username, player, limit)
+	job, created, err := s.Store.CreateImport(c.Request.Context(), owner(c), req.Site, req.Username, player, limit, years)
 	if errors.Is(err, store.ErrTooManyImports) {
 		httpx.Abort(c, httpx.NewProblem(c, http.StatusTooManyRequests, "too-many-imports", "Too many imports",
 			fmt.Sprintf("%d imports are already queued or running; wait for one to end", store.MaxLiveImports)))

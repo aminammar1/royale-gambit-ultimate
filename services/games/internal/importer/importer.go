@@ -169,6 +169,16 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 			}
 		}
 	})
+	if job.FromYear != nil || job.ToYear != nil {
+		from, to := 0, 0
+		if job.FromYear != nil {
+			from = *job.FromYear
+		}
+		if job.ToYear != nil {
+			to = *job.ToYear
+		}
+		fctx = sites.WithYears(fctx, from, to)
+	}
 	fetchErr := fetcher.Fetch(fctx, job.Username, job.MaxGames, func(text string) error {
 		fetched++
 		g, err := pgn.One(text)
