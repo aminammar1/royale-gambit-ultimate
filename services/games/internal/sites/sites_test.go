@@ -447,3 +447,27 @@ func TestBroadcastsReadCRLFGames(t *testing.T) {
 		t.Fatalf("%v %q", err, got)
 	}
 }
+
+// A game the archive already has is passed over before it is read: Lichess is asked less.
+func TestBroadcastsPassOverKnownGames(t *testing.T) {
+	var asked []string
+	srv := broadcasts(t, map[string]string{
+		"newerTou": otb("Carlsen, Magnus", "1503014", "A", "1", "1-0", "1. e4") + otb("B", "2", "Carlsen, Magnus", "1503014", "0-1", "1. d4"),
+	})
+	defer srv.Close()
+	ctx := sites.WithKnown(context.Background(), func(hash string) bool {
+		asked = append(asked, hash)
+		return hash == "broadcast:g0000000"
+	})
+	var got []string
+	err := (&sites.Broadcasts{Base: srv.URL, UserAgent: ua, Wait: noWait}).Fetch(ctx, "1503014", 10, func(p string) error {
+		got = append(got, p)
+		return nil
+	})
+	if err != nil || len(got) != 1 || !strings.Contains(got[0], `"B"`) {
+		t.Fatalf("%v %q", err, got)
+	}
+	if strings.Join(asked, " ") != "broadcast:g0000001 broadcast:g0000000" {
+		t.Errorf("asked about %v", asked)
+	}
+}

@@ -17,7 +17,7 @@ import (
 // Broadcasts reads a FIDE player's over-the-board games from the tournaments Lichess broadcasts:
 // the player is looked up by FIDE id in Lichess's copy of FIDE's list, the broadcasts that name
 // their surname are searched, newest first, and in each the player's own games (the tournament's
-// player page, by FIDE id) are read one by one; a game is kept when its WhiteFideId or
+// player page, by FIDE id) are read one by one, but for those the archive has (WithKnown); a game is kept when its WhiteFideId or
 // BlackFideId is the player's. Unfinished games are left out, and so are games never played (a
 // knockout's placeholders, forfeits without a move), comments and side lines:
 // only the moves are kept.
@@ -176,6 +176,10 @@ func (b *Broadcasts) tour(ctx context.Context, c client, id, fideID, name string
 	for k := len(entry.Games) - 1; k >= 0 && sent < max; k-- {
 		g := entry.Games[k]
 		if !gameID.MatchString(g.Round) || !gameID.MatchString(g.ID) {
+			continue
+		}
+		// Filed already (its hash is its id, as pgn names a broadcast game): not read again.
+		if Known(ctx, "broadcast:"+g.ID) {
 			continue
 		}
 		resp, err := c.get(ctx, b.Base+"/api/study/"+g.Round+"/"+g.ID+".pgn", "application/x-chess-pgn")
