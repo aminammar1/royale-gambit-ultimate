@@ -638,4 +638,10 @@ func TestOverTheBoardImportNeedsAFideID(t *testing.T) {
 	if code != 202 || job["player"] != "Carlsen, Magnus" || job["site"] != "otb" {
 		t.Fatalf("%d %v", code, job)
 	}
+	// Every source the contract names is a filter.
+	for _, src := range []string{"lichess", "chesscom", "otb", "pgn"} {
+		if code, body, _ := call(t, "GET", "/v1/games?source="+src, me, nil); code != 200 {
+			t.Errorf("source=%s: %d %v", src, code, body)
+		}
+	}
 }

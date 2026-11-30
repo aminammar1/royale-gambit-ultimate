@@ -277,7 +277,7 @@ var (
 	ecoPattern      = regexp.MustCompile(`^[A-E][0-9]{0,2}$`)
 	usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{2,30}$`)
 	enums           = map[string][]string{
-		"color": {"white", "black"}, "result": {"win", "loss", "draw"}, "source": {"lichess", "chesscom", "pgn"},
+		"color": {"white", "black"}, "result": {"win", "loss", "draw"}, "source": {"lichess", "chesscom", "otb", "pgn"},
 	}
 )
 
