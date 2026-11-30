@@ -1,6 +1,35 @@
 import type { GameSummary, ImportJob, Site } from "../../api";
+import type { ApiError } from "../../api/problem";
 
-export const SITE_NAMES: Record<Site, string> = { lichess: "Lichess", chesscom: "Chess.com" };
+export const SITE_NAMES: Record<Site, string> = { lichess: "Lichess", chesscom: "Chess.com", otb: "Over the board" };
+
+/** A failure in the archive's words. */
+export function say(error: ApiError): string {
+  switch (error.kind) {
+    case "offline":
+      return "The server cannot be reached. Your archive is safe there; try again when it is back.";
+    case "signedOut":
+      return "Your session has ended. Sign in again to open your archive.";
+    case "problem":
+      return error.detail ?? error.title;
+    default:
+      return "Something went wrong. Try again.";
+  }
+}
+
+/** A size on the server, as people read it: 840 KB, 3.2 MB. */
+export function sizeLabel(bytes: number): string {
+  if (bytes < 1024) return `${bytes} bytes`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  const mb = bytes / (1024 * 1024);
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+}
+
+/** A FIDE name as people say it: "Carlsen, Magnus" is Magnus Carlsen; "Gukesh D" stays. */
+export function fideName(name: string): string {
+  const i = name.indexOf(",");
+  return i > 0 ? `${name.slice(i + 1).trim()} ${name.slice(0, i).trim()}` : name;
+}
 
 // The Library's small print: what an index card says, and whose archive a search is about.
 
@@ -53,7 +82,10 @@ export function guessPlayer(found: readonly GameSummary[], search: string): stri
 
 /** An import as one line, from queued to its end. */
 export function progressLine(job: ImportJob): string {
-  const from = `${job.username} on ${SITE_NAMES[job.site]}`;
+  const from =
+    job.site === "otb"
+      ? `${job.player ? fideName(job.player) : `FIDE player ${job.username}`}'s tournament games`
+      : `${job.username} on ${SITE_NAMES[job.site]}`;
   const counts = `${job.fetched} read, ${job.saved} new${job.duplicates ? `, ${job.duplicates} already here` : ""}`;
   switch (job.status) {
     case "queued":
@@ -61,6 +93,11 @@ export function progressLine(job: ImportJob): string {
     case "running":
       return `Reading ${from}: ${counts}…`;
     case "done":
+      if (job.fetched === 0) {
+        return job.site === "otb"
+          ? `No finished games of ${job.player ? fideName(job.player) : `FIDE player ${job.username}`} in the tournaments Lichess broadcasts.`
+          : `${SITE_NAMES[job.site]} has no games for ${job.username}.`;
+      }
       return job.saved
         ? `Filed ${job.saved} new ${job.saved === 1 ? "game" : "games"} from ${from}${job.duplicates ? ` (${job.duplicates} already here)` : ""}.`
         : `Nothing new from ${from}: all ${job.duplicates} ${job.duplicates === 1 ? "game is" : "games are"} already here.`;

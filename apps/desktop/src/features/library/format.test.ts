@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameSummary, ImportJob } from "../../api";
-import { cardDate, guessPlayer, movesLabel, progressLine, resultLabel } from "./format";
+import { cardDate, fideName, guessPlayer, movesLabel, progressLine, resultLabel, sizeLabel } from "./format";
 
 const card = (white: string, black: string): GameSummary =>
   ({
@@ -82,5 +82,48 @@ describe("an import in one line", () => {
     expect(progressLine(job("failed", 0, 0, "No player named DrNykterstein on Lichess."))).toBe(
       "No player named DrNykterstein on Lichess.",
     );
+  });
+});
+
+describe("an import that found nothing, and one over the board", () => {
+  const base: ImportJob = {
+    id: "j",
+    site: "lichess",
+    username: "MagnusCarlsen",
+    max_games: 2000,
+    status: "done",
+    fetched: 0,
+    saved: 0,
+    duplicates: 0,
+    created_at: "2026-11-30T10:00:00Z",
+  };
+
+  it("says the site has no games, not that they are all here", () => {
+    expect(progressLine(base)).toBe("Lichess has no games for MagnusCarlsen.");
+  });
+
+  it("names the FIDE player", () => {
+    const otb: ImportJob = { ...base, site: "otb", username: "1503014", player: "Carlsen, Magnus" };
+    expect(progressLine({ ...otb, status: "running", fetched: 12, saved: 12 })).toBe(
+      "Reading Magnus Carlsen's tournament games: 12 read, 12 new…",
+    );
+    expect(progressLine(otb)).toBe("No finished games of Magnus Carlsen in the tournaments Lichess broadcasts.");
+    expect(progressLine({ ...otb, player: null, status: "queued" })).toBe(
+      "Waiting to read FIDE player 1503014's tournament games…",
+    );
+  });
+});
+
+describe("small print", () => {
+  it("prints sizes as people read them", () => {
+    expect(sizeLabel(512)).toBe("512 bytes");
+    expect(sizeLabel(840 * 1024)).toBe("840 KB");
+    expect(sizeLabel(3.24 * 1024 * 1024)).toBe("3.2 MB");
+    expect(sizeLabel(42 * 1024 * 1024)).toBe("42 MB");
+  });
+
+  it("turns FIDE's Surname, Given into the name people say", () => {
+    expect(fideName("Carlsen, Magnus")).toBe("Magnus Carlsen");
+    expect(fideName("Gukesh D")).toBe("Gukesh D");
   });
 });

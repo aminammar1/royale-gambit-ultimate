@@ -12,6 +12,8 @@ export type ImportJob = components["schemas"]["ImportJob"];
 export type PlayerStats = components["schemas"]["PlayerStats"];
 export type SaveResult = components["schemas"]["SaveResult"];
 export type Site = ImportJob["site"];
+export type Storage = components["schemas"]["Storage"];
+export type FidePlayer = components["schemas"]["FidePlayer"];
 
 /** A search, as the Library sets it; empty values are left out. */
 export type Search = {
@@ -49,6 +51,15 @@ export function searchQuery(s: Search): string {
   return text ? `?${text}` : "";
 }
 
+/** Whose picture: a FIDE player by id, or a Chess.com account. */
+export type Picture = { fide: string; size?: "small" | "medium" } | { chesscom: string };
+
+export function picturePath(of: Picture): string {
+  return "fide" in of
+    ? `/v1/players/fide/${encodeURIComponent(of.fide)}/photo?size=${of.size ?? "small"}`
+    : `/v1/players/chesscom/${encodeURIComponent(of.chesscom)}/avatar`;
+}
+
 export function createGamesApi(api: ApiClient) {
   return {
     search: (s: Search) => api.get<GamePage>(`/v1/games${searchQuery(s)}`),
@@ -56,6 +67,24 @@ export function createGamesApi(api: ApiClient) {
     /** Saves one or many games from PGN; bad ones come back in `rejected`. */
     save: (pgn: string) => api.post<SaveResult>("/v1/games", { pgn }),
     stats: (player: string) => api.get<PlayerStats>(`/v1/games/stats?player=${encodeURIComponent(player)}`),
+    /** How many games the archive holds, and the space they take on the server. */
+    storage: () => api.get<Storage>("/v1/games/storage"),
+    /** Deletes one game. */
+    remove: async (id: string) => {
+      await api.del(`/v1/games/${encodeURIComponent(id)}`);
+    },
+    /** Deletes every game of one player (either colour); how many went. */
+    removePlayer: async (player: string) =>
+      (await api.del<{ deleted: number }>(`/v1/games?player=${encodeURIComponent(player)}`))?.deleted ?? 0,
+    /** Deletes the whole archive; how many games went. */
+    removeAll: async () => (await api.del<{ deleted: number }>("/v1/games?all=true"))?.deleted ?? 0,
+    /** FIDE-rated players whose name holds `q` (3 letters or more), for an over-the-board import. */
+    searchFide: async (q: string) =>
+      (await api.get<{ items: FidePlayer[] }>(`/v1/players/fide?q=${encodeURIComponent(q)}`)).items,
+    /** One FIDE-rated player, with their photo's credit. */
+    fide: (id: string) => api.get<FidePlayer>(`/v1/players/fide/${encodeURIComponent(id)}`),
+    /** A picture, through the server: a FIDE player's photo or a Chess.com account's avatar. */
+    picture: (of: Picture, signal?: AbortSignal) => api.blob(picturePath(of), signal),
     /** Queues an import, or gives back the same one already running. */
     startImport: (site: Site, username: string) => api.post<ImportJob>("/v1/imports", { site, username }),
     /** The import as it goes: each step, then the finished job. Abort `signal` to stop following. */

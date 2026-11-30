@@ -1,23 +1,26 @@
-import { Search as SearchIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { Search as SearchIcon, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   explorer,
   games,
+  type FidePlayer,
   type GameSummary,
-  type ImportJob,
   type PlayerStats,
   type PopularGame,
   type Search,
-  type Site,
+  type Storage,
 } from "../../api";
 import { useSession } from "../../api/auth/session";
-import { toApiError, type ApiError } from "../../api/problem";
+import { toApiError } from "../../api/problem";
 import { useEdition } from "../../app/edition";
 import { editionDate } from "../../app/editionDate";
 import { Button } from "../../ui/Button";
 import { Masthead } from "../../ui/Masthead";
-import { SITE_NAMES, cardDate, guessPlayer, movesLabel, progressLine, resultLabel } from "./format";
+import { PlayerPhoto } from "../../ui/PlayerPhoto";
+import { ConfirmButton } from "./ConfirmButton";
+import { ImportPanel } from "./ImportPanel";
+import { cardDate, fideName, guessPlayer, movesLabel, resultLabel, say, sizeLabel } from "./format";
 
 /** The opening chips under the search box: each adds its words to the search. */
 const OPENINGS = [
@@ -38,21 +41,6 @@ const RESULTS = [
 type ResultFilter = (typeof RESULTS)[number][0];
 
 const PAGE = 30;
-const MAX_PGN_BYTES = 5 << 20;
-
-/** A failure in the archive's words. */
-function say(error: ApiError): string {
-  switch (error.kind) {
-    case "offline":
-      return "The server cannot be reached. Your archive is safe there; try again when it is back.";
-    case "signedOut":
-      return "Your session has ended. Sign in again to open your archive.";
-    case "problem":
-      return error.detail ?? error.title;
-    default:
-      return "Something went wrong. Try again.";
-  }
-}
 
 function useDebounced<T>(value: T, ms: number): T {
   const [settled, setSettled] = useState(value);
@@ -124,8 +112,10 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   // Which search the cards on show answer, and what went wrong with it: loading is a search not
   // answered yet.
   const [answered, setAnswered] = useState<{ search: string; error?: string }>();
-  // Bumped when an import or a file adds games, to search again.
+  // Bumped when an import or a file adds games, or games are deleted, to search again.
   const [filed, setFiled] = useState(0);
+  // Bumped when a card is taken out: the cards on show stay, the counts are read again.
+  const [changed, setChanged] = useState(0);
 
   const q = useDebounced([text, chip].filter(Boolean).join(" "), 250);
   const search: Search = {
@@ -177,6 +167,19 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
 
   // More cards as the catalogue's end scrolls into view.
   const end = useRef<HTMLDivElement>(null);
+
+  // A card taken out goes at once; the player card and the archive's size are read again.
+  const [removeError, setRemoveError] = useState<string>();
+  async function remove(g: GameSummary) {
+    setRemoveError(undefined);
+    try {
+      await games.remove(g.id);
+      setItems((list) => list.filter((x) => x.id !== g.id));
+      setChanged((n) => n + 1);
+    } catch (e) {
+      setRemoveError(say(toApiError(e)));
+    }
+  }
   useEffect(() => {
     const el = end.current;
     if (!el || !next) return;
@@ -228,6 +231,11 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
         </div>
 
         {error ? <p className="mt-6 font-body text-[length:var(--text-lg)] text-ink">{error}</p> : null}
+        {removeError ? (
+          <p className="mt-6 font-body text-[length:var(--text-md)] text-ink" role="alert">
+            {removeError}
+          </p>
+        ) : null}
         {!loading && !error && items.length === 0 ? (
           <p className="mt-6 font-body text-[length:var(--text-lg)] text-ink-2">
             {q || from || to || result !== "any"
@@ -239,7 +247,11 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
         <ul className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-5">
           {items.map((g) => (
             <li key={g.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_19rem]">
-              <IndexCard game={g} onOpen={() => void navigate(`/analyze?game=${g.id}`)} />
+              <IndexCard
+                game={g}
+                onOpen={() => void navigate(`/analyze?game=${g.id}`)}
+                onRemove={() => void remove(g)}
+              />
             </li>
           ))}
         </ul>
@@ -254,7 +266,14 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
       </section>
 
       <aside className="border-l border-rule pl-7 max-[1279px]:border-l-0 max-[1279px]:pl-0">
-        <PlayerPanel player={player} filed={filed} />
+        <PlayerPanel
+          player={player}
+          filed={filed + changed}
+          onDeleted={() => {
+            setPlayer(undefined);
+            setFiled((n) => n + 1);
+          }}
+        />
 
         <h3 className="label mt-8 border-b border-ink pb-2 text-ink-2">Result</h3>
         <div role="radiogroup" aria-label="Result" className="mt-3 grid grid-cols-4 gap-1.5">
@@ -307,51 +326,63 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
         <PopularPanel onOpen={(g) => void navigate(`/analyze?top=${g.db}:${g.id}`)} />
 
         <ImportPanel onFiled={() => setFiled((n) => n + 1)} suggest={player} />
+
+        <StoragePanel changed={filed + changed} onEmptied={() => setFiled((n) => n + 1)} />
       </aside>
     </div>
   );
 }
 
-/** One game as an index card (board: Card catalogue). */
-function IndexCard({ game: g, onOpen }: { game: GameSummary; onOpen: () => void }) {
+/** One game as an index card (board: Card catalogue), with a corner to take it out of the archive. */
+function IndexCard({ game: g, onOpen, onRemove }: { game: GameSummary; onOpen: () => void; onRemove: () => void }) {
   const ruled = "border-b border-rule px-5 py-2";
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={`${g.white} against ${g.black}, ${resultLabel(g.result)}${g.opening ? `, ${g.opening}` : ""}. Open in Analysis`}
-      className="group block w-full border border-ink bg-paper text-left transition-colors duration-150 hover:bg-paper-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-    >
-      <div className="flex items-baseline justify-between gap-3 px-5 pt-3.5 pb-2.5">
-        <span
-          title={`${g.white} – ${g.black}`}
-          className="min-w-0 truncate font-label text-[length:var(--text-md)] font-semibold text-ink"
-        >
-          {g.white} – {g.black}
-        </span>
-        <span className="shrink-0 font-label text-[length:var(--text-md)] font-semibold tabular-nums">
-          {resultLabel(g.result)}
-        </span>
-      </div>
-      <div className="rule-double" />
-      <p className={`${ruled} label text-ink-2`}>
-        {g.eco ? `${g.eco} · ` : ""}
-        {cardDate(g.played_at)}
-      </p>
-      <p className={`${ruled} truncate font-label text-[length:var(--text-md)] text-ink`}>
-        {g.opening ?? "Opening not named"}
-      </p>
-      <p className={`${ruled} truncate font-mono text-[length:var(--text-sm)] text-ink-2`}>{g.first_moves || "—"}</p>
-      <p className={`${ruled} font-mono text-[length:var(--text-sm)] text-ink-2`}>{movesLabel(g.ply_count)}</p>
-      <div className={`${ruled} h-9`} />
-      <div className="flex justify-center py-3">
-        <span aria-hidden className="size-3.5 rounded-full border border-ink-2" />
-      </div>
-    </button>
+    <div className="group relative">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`${g.white} against ${g.black}, ${resultLabel(g.result)}${g.opening ? `, ${g.opening}` : ""}. Open in Analysis`}
+        className="group block w-full border border-ink bg-paper text-left transition-colors duration-150 hover:bg-paper-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      >
+        <div className="flex items-baseline justify-between gap-3 px-5 pt-3.5 pb-2.5">
+          <span
+            title={`${g.white} – ${g.black}`}
+            className="min-w-0 truncate font-label text-[length:var(--text-md)] font-semibold text-ink"
+          >
+            {g.white} – {g.black}
+          </span>
+          <span className="shrink-0 font-label text-[length:var(--text-md)] font-semibold tabular-nums">
+            {resultLabel(g.result)}
+          </span>
+        </div>
+        <div className="rule-double" />
+        <p className={`${ruled} label text-ink-2`}>
+          {g.eco ? `${g.eco} · ` : ""}
+          {cardDate(g.played_at)}
+        </p>
+        <p className={`${ruled} truncate font-label text-[length:var(--text-md)] text-ink`}>
+          {g.opening ?? "Opening not named"}
+        </p>
+        <p className={`${ruled} truncate font-mono text-[length:var(--text-sm)] text-ink-2`}>{g.first_moves || "—"}</p>
+        <p className={`${ruled} font-mono text-[length:var(--text-sm)] text-ink-2`}>{movesLabel(g.ply_count)}</p>
+        <div className={`${ruled} h-9`} />
+        <div className="flex justify-center py-3">
+          <span aria-hidden className="size-3.5 rounded-full border border-ink-2" />
+        </div>
+      </button>
+      <ConfirmButton
+        onConfirm={onRemove}
+        label={`Remove ${g.white} – ${g.black} from the archive`}
+        armedLabel="Remove?"
+        className="absolute right-2 bottom-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[armed=true]:opacity-100"
+      >
+        <X aria-hidden className="size-4" strokeWidth={1.75} />
+      </ConfirmButton>
+    </div>
   );
 }
 
-function PlayerPanel({ player, filed }: { player?: string; filed: number }) {
+function PlayerPanel({ player, filed, onDeleted }: { player?: string; filed: number; onDeleted: () => void }) {
   // The record answers one player at one moment of the archive; another shows as loading.
   const asked = `${player}#${filed}`;
   const [answer, setAnswer] = useState<{ asked: string; stats: PlayerStats }>();
@@ -368,22 +399,69 @@ function PlayerPanel({ player, filed }: { player?: string; filed: number }) {
     };
   }, [player, filed]);
 
+  // A FIDE player's card (title, federation, the photo's credit), when their games name them.
+  const fideId = stats?.fide_id ?? undefined;
+  const [fide, setFide] = useState<FidePlayer>();
+  useEffect(() => {
+    if (!fideId) return;
+    let live = true;
+    games
+      .fide(fideId)
+      .then((p) => live && setFide(p))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [fideId]);
+  const card = fide && fide.id === fideId ? fide : undefined;
+  const picture = fideId
+    ? card?.photo
+      ? { fide: fideId, size: "medium" as const }
+      : undefined
+    : stats?.chesscom
+      ? { chesscom: stats.chesscom }
+      : undefined;
+
+  const [deleting, setDeleting] = useState<string>();
+  async function deleteTheirs(name: string) {
+    setDeleting(undefined);
+    try {
+      const n = await games.removePlayer(name);
+      setDeleting(`${n} ${n === 1 ? "game" : "games"} deleted.`);
+      onDeleted();
+    } catch (e) {
+      setDeleting(say(toApiError(e)));
+    }
+  }
+
   return (
     <>
       <h3 className="label border-b border-ink pb-2 text-ink-2">Player</h3>
       <div className="mt-3 border-[3px] border-double border-ink p-1">
         <div className="border border-ink px-4 py-3">
           {player ? (
-            <>
-              <p className="truncate font-masthead text-[length:var(--text-2xl)] font-bold">
-                {stats?.player ?? player}
-              </p>
-              <p className="mt-1 font-mono text-[length:var(--text-sm)] text-ink-2">
-                {stats
-                  ? `${stats.games} ${stats.games === 1 ? "game" : "games"}${stats.rating ? ` · ${stats.rating}` : ""}`
-                  : "…"}
-              </p>
-            </>
+            <div className="flex items-start gap-3">
+              {stats && stats.games > 0 ? (
+                <PlayerPhoto name={stats.player} of={picture} credit={card?.photo?.credit} className="size-16" />
+              ) : null}
+              <div className="min-w-0">
+                <p className="truncate font-masthead text-[length:var(--text-2xl)] font-bold">
+                  {card ? fideName(card.name) : (stats?.player ?? player)}
+                </p>
+                <p className="mt-1 font-mono text-[length:var(--text-sm)] text-ink-2">
+                  {stats
+                    ? [
+                        card?.title,
+                        card?.federation,
+                        `${stats.games} ${stats.games === 1 ? "game" : "games"}`,
+                        stats.rating ? String(stats.rating) : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "…"}
+                </p>
+              </div>
+            </div>
           ) : (
             <p className="font-body text-[length:var(--text-md)] text-ink-2">Search a name to see a player's record.</p>
           )}
@@ -435,7 +513,83 @@ function PlayerPanel({ player, filed }: { player?: string; filed: number }) {
           </ul>
         </>
       ) : null}
+      {stats && stats.games > 0 ? (
+        <div className="mt-4">
+          <ConfirmButton
+            onConfirm={() => void deleteTheirs(stats.player)}
+            label={`Delete all ${stats.games} of ${stats.player}'s games`}
+            armedLabel={`Delete ${stats.games} ${stats.games === 1 ? "game" : "games"}? Click again`}
+            className="label text-ink-2 underline-offset-4 hover:text-ink hover:underline"
+          >
+            Delete {stats.player}'s games
+          </ConfirmButton>
+        </div>
+      ) : null}
+      {deleting ? (
+        <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2" role="status">
+          {deleting}
+        </p>
+      ) : null}
     </>
+  );
+}
+
+/**
+ * Where the archive lives and what it takes: games are kept on the server under the account,
+ * not on this computer; a few kilobytes each. Everything can be deleted at once.
+ */
+function StoragePanel({ changed, onEmptied }: { changed: number; onEmptied: () => void }) {
+  const [size, setSize] = useState<{ asked: number; storage: Storage }>();
+  const [line, setLine] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    games
+      .storage()
+      .then((st) => live && setSize({ asked: changed, storage: st }))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [changed]);
+  const st = size?.storage;
+
+  async function deleteAll() {
+    setLine(undefined);
+    try {
+      const n = await games.removeAll();
+      setLine(`${n} ${n === 1 ? "game" : "games"} deleted. The archive is empty.`);
+      onEmptied();
+    } catch (e) {
+      setLine(say(toApiError(e)));
+    }
+  }
+
+  return (
+    <section aria-labelledby="archive-size" className="mt-10">
+      <h3 id="archive-size" className="label border-b border-ink pb-2 text-ink-2">
+        Your archive
+      </h3>
+      <p className="mt-3 font-body text-[length:var(--text-md)] text-ink-2">
+        {st
+          ? `${st.games} ${st.games === 1 ? "game" : "games"}, ${sizeLabel(st.bytes)} on the server. Nothing is stored on this computer.`
+          : "Kept on the server, under your account. Nothing is stored on this computer."}
+      </p>
+      {st && st.games > 0 ? (
+        <ConfirmButton
+          onConfirm={() => void deleteAll()}
+          label="Delete every game in the archive"
+          armedLabel={`Delete all ${st.games} games? Click again`}
+          className="label mt-3 text-ink-2 underline-offset-4 hover:text-ink hover:underline"
+        >
+          Delete every game
+        </ConfirmButton>
+      ) : null}
+      {line ? (
+        <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2" role="status">
+          {line}
+        </p>
+      ) : null}
+    </section>
   );
 }
 
@@ -483,127 +637,6 @@ function PopularPanel({ onOpen }: { onOpen: (g: PopularGame) => void }) {
           ))}
         </ol>
       )}
-    </section>
-  );
-}
-
-/** Import from a site by username, followed live; or a PGN file. */
-function ImportPanel({ onFiled, suggest }: { onFiled: () => void; suggest?: string }) {
-  const [site, setSite] = useState<Site>("lichess");
-  const [username, setUsername] = useState("");
-  const [job, setJob] = useState<ImportJob>();
-  const [line, setLine] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
-  const follow = useRef<AbortController>(undefined);
-  useEffect(() => () => follow.current?.abort(), []);
-
-  const valid = /^[A-Za-z0-9_-]{2,30}$/.test(username);
-
-  async function start() {
-    if (!valid) return;
-    setBusy(true);
-    setLine(undefined);
-    follow.current?.abort();
-    const stop = new AbortController();
-    follow.current = stop;
-    try {
-      let current = await games.startImport(site, username);
-      setJob(current);
-      for await (const step of games.follow(current.id, stop.signal)) {
-        current = step;
-        setJob(step);
-      }
-      if (current.status === "done") onFiled();
-    } catch (e) {
-      const err = toApiError(e);
-      if (err.kind !== "cancelled") setLine(say(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function readFile(e: ChangeEvent<HTMLInputElement>) {
-    const chosen = e.target.files?.[0];
-    e.target.value = "";
-    if (!chosen) return;
-    if (chosen.size > MAX_PGN_BYTES) {
-      setLine("That file is over 5 MB. Split it, or import from the site instead.");
-      return;
-    }
-    setBusy(true);
-    setJob(undefined);
-    setLine(`Reading ${chosen.name}…`);
-    try {
-      const res = await games.save(await chosen.text());
-      const parts = [`${res.saved} ${res.saved === 1 ? "game" : "games"} filed`];
-      if (res.duplicates) parts.push(`${res.duplicates} already here`);
-      if (res.rejected.length) parts.push(`${res.rejected.length} could not be read`);
-      setLine(`${parts.join(", ")}.`);
-      if (res.saved) onFiled();
-    } catch (err) {
-      setLine(say(toApiError(err)));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section aria-labelledby="import-games" className="mt-10">
-      <h3 id="import-games" className="label border-b border-ink pb-2 text-ink-2">
-        Import games
-      </h3>
-      <div role="radiogroup" aria-label="From" className="mt-3 flex">
-        {(Object.keys(SITE_NAMES) as Site[]).map((s, i) => (
-          <button
-            key={s}
-            type="button"
-            role="radio"
-            aria-checked={site === s}
-            onClick={() => setSite(s)}
-            className={`label flex-1 border px-3 py-1.5 ${i > 0 ? "-ml-px" : ""} ${site === s ? "relative border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
-          >
-            {SITE_NAMES[s]}
-          </button>
-        ))}
-      </div>
-      <form
-        className="mt-3 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void start();
-        }}
-      >
-        <input
-          aria-label={`${SITE_NAMES[site]} username`}
-          value={username}
-          onChange={(e) => setUsername(e.target.value.trim())}
-          placeholder={suggest && /^[A-Za-z0-9_-]{2,30}$/.test(suggest) ? suggest : "Username"}
-          maxLength={30}
-          className="min-w-0 flex-1 border border-ink-2 bg-paper px-3 py-2 font-mono text-[length:var(--text-sm)] text-ink focus:border-ink focus:outline-none"
-        />
-        <Button type="submit" variant="primary" disabled={!valid || busy}>
-          Import
-        </Button>
-      </form>
-      <p className="mt-3 min-h-10 font-body text-[length:var(--text-md)] text-ink-2" role="status" aria-live="polite">
-        {job ? progressLine(job) : line}
-      </p>
-      <input
-        ref={file}
-        type="file"
-        accept=".pgn,application/x-chess-pgn,text/plain"
-        hidden
-        onChange={(e) => void readFile(e)}
-      />
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => file.current?.click()}
-        className="label text-ink underline-offset-4 hover:underline disabled:opacity-50"
-      >
-        Or file a PGN →
-      </button>
     </section>
   );
 }

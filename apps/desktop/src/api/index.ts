@@ -53,7 +53,18 @@ export async function getMyProfile(): Promise<Profile | undefined> {
 /** Creates or replaces the account's card; the server keeps the newest edit (contract: putMyProfile). */
 export const putMyProfile = (write: ProfileWrite) => api.put<Profile>("/v1/profile", write);
 
-export type { Game, GameSummary, ImportJob, PlayerStats, SaveResult, Search, Site } from "./games";
+export type {
+  FidePlayer,
+  Game,
+  GameSummary,
+  ImportJob,
+  Picture,
+  PlayerStats,
+  SaveResult,
+  Search,
+  Site,
+  Storage,
+} from "./games";
 
 /** The signed-in player's games: the Library's search, imports and the player card. */
 export const games = createGamesApi(api);

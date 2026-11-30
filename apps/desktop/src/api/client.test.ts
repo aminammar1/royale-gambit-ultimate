@@ -178,3 +178,25 @@ describe("stream", () => {
     await expect(run()).rejects.toMatchObject({ kind: "problem", status: 404 });
   });
 });
+
+describe("del", () => {
+  it("sends a DELETE with the token; a 204 has no answer, a 200 its JSON", async () => {
+    const { fetch, calls } = fakeFetch([new Response(null, { status: 204 }), json({ deleted: 3 })]);
+    const { api } = client(fetch, "t1");
+    await expect(api.del("/v1/games/x")).resolves.toBeUndefined();
+    await expect(api.del<{ deleted: number }>("/v1/games?all=true")).resolves.toEqual({ deleted: 3 });
+    expect(fetch.mock.calls[0]?.[1]?.method).toBe("DELETE");
+    expect(calls[0]?.authorization).toBe("Bearer t1");
+  });
+});
+
+describe("blob", () => {
+  it("reads a picture with the token", async () => {
+    const { fetch, calls } = fakeFetch([new Response(new Blob(["RIFF"], { type: "image/webp" }))]);
+    const { api } = client(fetch, "t1");
+    const b = await api.blob("/v1/players/fide/1/photo");
+    expect(await b.text()).toBe("RIFF");
+    expect(calls[0]?.authorization).toBe("Bearer t1");
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("accept")).toBe("image/*");
+  });
+});
