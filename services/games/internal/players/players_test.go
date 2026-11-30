@@ -139,3 +139,29 @@ func TestChessComAvatar(t *testing.T) {
 		t.Errorf("bad name: %v", err)
 	}
 }
+
+func TestAPictureIsNotFetchedFromWhereARedirectPoints(t *testing.T) {
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("followed a redirect off the sites")
+		_, _ = w.Write(webp)
+	}))
+	defer elsewhere.Close()
+	calls := 0
+	srv, d := sites(t, &calls)
+	defer srv.Close()
+	redirecting := httptest.NewServer(http.RedirectHandler(elsewhere.URL+"/x.webp", http.StatusFound))
+	defer redirecting.Close()
+	u, _ := url.Parse(redirecting.URL)
+	d.ImageHosts[u.Host] = true
+	if _, err := d.ChessComAvatar(context.Background(), "hikaru"); err != nil {
+		t.Fatal(err) // the account's own picture, for comparison
+	}
+	if _, err := d.FidePhoto(context.Background(), "1503014", "small"); err != nil {
+		t.Fatal(err)
+	}
+	d2 := *d
+	d2.Lichess = redirecting.URL // the directory itself answers with a redirect off the sites
+	if _, err := d2.Fide(context.Background(), "99"); !errors.Is(err, players.ErrUnavailable) {
+		t.Fatalf("want ErrUnavailable, got %v", err)
+	}
+}

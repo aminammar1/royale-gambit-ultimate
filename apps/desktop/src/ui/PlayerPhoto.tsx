@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { games, type Picture } from "../api";
 import { picturePath } from "../api/games";
+import { toApiError } from "../api/problem";
 
 /**
  * Pictures already fetched, by path: an object URL, or null when the player has none. Kept for the
@@ -14,9 +15,10 @@ function pictureOf(of: Picture): Promise<string | null> {
   if (!found) {
     found = games.picture(of).then(
       (blob) => URL.createObjectURL(blob),
-      () => {
-        // A missing picture stays missing; a failure may be asked again next time.
-        pictures.delete(path);
+      (e: unknown) => {
+        // A missing picture (404) stays missing; any other failure may be asked again next time.
+        const err = toApiError(e);
+        if (!(err.kind === "problem" && err.status === 404)) pictures.delete(path);
         return null;
       },
     );
