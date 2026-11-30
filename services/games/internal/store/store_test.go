@@ -418,8 +418,21 @@ func TestPlayerStats(t *testing.T) {
 		st.Openings[0].Wins != 1 || st.Openings[0].Losses != 1 {
 		t.Fatalf("openings %+v", st.Openings)
 	}
+	// With White Tal played only the Caro-Kann's B12 (twice); with Black the English and 1. d4 Nf6.
+	if len(st.OpeningsWhite) != 1 || st.OpeningsWhite[0].Games != 2 || *st.OpeningsWhite[0].ECO != "B12" {
+		t.Fatalf("openings with white %+v", st.OpeningsWhite)
+	}
+	if len(st.OpeningsBlack) != 2 || st.OpeningsBlack[0].Games != 1 || st.OpeningsBlack[1].Games != 1 {
+		t.Fatalf("openings with black %+v", st.OpeningsBlack)
+	}
+	for _, o := range st.OpeningsBlack {
+		if *o.ECO == "B12" {
+			t.Fatalf("a white opening among black's: %+v", st.OpeningsBlack)
+		}
+	}
 	none, err := db.PlayerStats(ctx, owner, "Fischer")
-	if err != nil || none.Games != 0 || none.Player != "Fischer" || len(none.Openings) != 0 {
+	if err != nil || none.Games != 0 || none.Player != "Fischer" || len(none.Openings) != 0 ||
+		none.OpeningsWhite == nil || none.OpeningsBlack == nil {
 		t.Fatalf("no games: %+v %v", none, err)
 	}
 }

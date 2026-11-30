@@ -401,14 +401,20 @@ export interface components {
             as_white: components["schemas"]["Record"];
             as_black: components["schemas"]["Record"];
             /** @description The player's most played openings, most first */
-            openings: {
-                eco: string | null;
-                opening: string | null;
-                games: number;
-                wins: number;
-                draws: number;
-                losses: number;
-            }[];
+            openings: components["schemas"]["OpeningStats"][];
+            /** @description The openings the player plays most with White, most first (to prepare against them) */
+            openings_white: components["schemas"]["OpeningStats"][];
+            /** @description The openings the player plays most with Black, most first */
+            openings_black: components["schemas"]["OpeningStats"][];
+        };
+        /** @description One opening a player plays, scored from their side */
+        OpeningStats: {
+            eco: string | null;
+            opening: string | null;
+            games: number;
+            wins: number;
+            draws: number;
+            losses: number;
         };
         Deleted: {
             /** @description Games deleted */
