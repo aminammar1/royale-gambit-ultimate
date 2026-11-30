@@ -806,7 +806,7 @@ func expireStale(ctx context.Context, tx pgx.Tx, where string, arg any) error {
 // each with its game.imported event.
 func expireStaleCount(ctx context.Context, tx pgx.Tx, where string, arg any) (int, error) {
 	rows, err := tx.Query(ctx, `UPDATE import_jobs
-		SET status = 'failed', error = $2, finished_at = now(), updated_at = now()
+		SET status = 'failed', error = $2, waiting = false, finished_at = now(), updated_at = now()
 		WHERE `+where+` AND status IN ('queued', 'running') AND updated_at < now() - $3::interval
 		RETURNING `+jobCols, arg, staleReason, StaleAfter.String())
 	if err != nil {
@@ -851,21 +851,31 @@ func (s *Store) StartImport(ctx context.Context, id uuid.UUID) (bool, error) {
 // ImportProgress records the counts so far.
 func (s *Store) ImportProgress(ctx context.Context, id uuid.UUID, fetched, saved, duplicates int) error {
 	_, err := s.pool.Exec(ctx, `UPDATE import_jobs SET fetched = $2, saved = $3, duplicates = $4, updated_at = now()
-		WHERE id = $1`, id, fetched, saved, duplicates)
+		WHERE id = $1 AND status IN ('queued', 'running')`, id, fetched, saved, duplicates)
 	return err
 }
 
 // ImportWaiting records that an import waits for its site (true) or has its turn (false); it also
 // shows the import is alive, so a long wait is not ended as stalled.
 func (s *Store) ImportWaiting(ctx context.Context, id uuid.UUID, waiting bool) error {
-	_, err := s.pool.Exec(ctx, `UPDATE import_jobs SET waiting = $2, updated_at = now() WHERE id = $1`, id, waiting)
+	_, err := s.pool.Exec(ctx, `UPDATE import_jobs SET waiting = $2, updated_at = now()
+		WHERE id = $1 AND status IN ('queued', 'running')`, id, waiting)
 	return err
+}
+
+// ImportLive says whether an import is still queued or running (not ended, by its worker or as
+// stalled).
+func (s *Store) ImportLive(ctx context.Context, id uuid.UUID) (bool, error) {
+	var live bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM import_jobs WHERE id = $1 AND status IN ('queued', 'running'))`,
+		id).Scan(&live)
+	return live, err
 }
 
 // ImportSearch records an over-the-board import's tournaments: read so far, of those found.
 func (s *Store) ImportSearch(ctx context.Context, id uuid.UUID, searched, toSearch int) error {
-	_, err := s.pool.Exec(ctx, `UPDATE import_jobs SET searched = $2, to_search = $3, updated_at = now() WHERE id = $1`,
-		id, searched, toSearch)
+	_, err := s.pool.Exec(ctx, `UPDATE import_jobs SET searched = $2, to_search = $3, updated_at = now()
+		WHERE id = $1 AND status IN ('queued', 'running')`, id, searched, toSearch)
 	return err
 }
 
@@ -873,7 +883,7 @@ func (s *Store) ImportSearch(ctx context.Context, id uuid.UUID, searched, toSear
 func (s *Store) FinishImport(ctx context.Context, id uuid.UUID, status, reason string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		j, err := scanJob(tx.QueryRow(ctx, `UPDATE import_jobs
-			SET status = $2, error = $3, finished_at = now(), updated_at = now()
+			SET status = $2, error = $3, waiting = false, finished_at = now(), updated_at = now()
 			WHERE id = $1 AND status IN ('queued', 'running') RETURNING `+jobCols, id, status, nullable(reason)))
 		if errors.Is(err, ErrNotFound) {
 			return nil // already finished: a redelivered event

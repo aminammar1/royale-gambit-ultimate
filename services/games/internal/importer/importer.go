@@ -159,9 +159,31 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 		return err
 	}
 	defer lock.Unlock()
+	// Ended while it waited (stalled, or by hand): nothing to read.
+	if live, err := w.Store.ImportLive(ctx, jobID); err != nil || !live {
+		if err != nil {
+			return err
+		}
+		_, err := w.Store.MarkProcessed(ctx, eventID)
+		return err
+	}
+	// Ended while it reads: the reading stops (checked at most every five seconds).
+	readCtx, stopReading := context.WithCancel(ctx)
+	defer stopReading()
+	var checked time.Time
+	stillLive := func() {
+		if time.Since(checked) < 5*time.Second {
+			return
+		}
+		checked = time.Now()
+		if live, err := w.Store.ImportLive(ctx, jobID); err == nil && !live {
+			stopReading()
+		}
+	}
 	// The tournaments an over-the-board import reads between games, at most once a second.
 	var stepped time.Time
-	fctx := sites.WithSteps(ctx, func(done, total int) {
+	fctx := sites.WithSteps(readCtx, func(done, total int) {
+		stillLive()
 		if done == total || time.Since(stepped) >= time.Second {
 			stepped = time.Now()
 			if err := w.Store.ImportSearch(ctx, jobID, done, total); err != nil {
@@ -180,6 +202,7 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 		fctx = sites.WithYears(fctx, from, to)
 	}
 	fetchErr := fetcher.Fetch(fctx, job.Username, job.MaxGames, func(text string) error {
+		stillLive()
 		fetched++
 		g, err := pgn.One(text)
 		if err != nil {
@@ -193,6 +216,11 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 		}
 		return nil
 	})
+	if readCtx.Err() != nil && ctx.Err() == nil {
+		// The import was ended while it read: what was saved stays; nothing more to do.
+		_, err := w.Store.MarkProcessed(ctx, eventID)
+		return err
+	}
 	if saveErr != nil {
 		return saveErr
 	}
