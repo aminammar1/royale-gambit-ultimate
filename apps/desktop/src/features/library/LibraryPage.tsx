@@ -20,7 +20,7 @@ import { Masthead } from "../../ui/Masthead";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { ConfirmButton } from "./ConfirmButton";
 import { ImportPanel } from "./ImportPanel";
-import { cardDate, fideName, guessPlayer, movesLabel, resultLabel, say, sizeLabel } from "./format";
+import { cardDate, creditLine, fideName, guessPlayer, movesLabel, resultLabel, say, sizeLabel } from "./format";
 
 /** The opening chips under the search box: each adds its words to the search. */
 const OPENINGS = [
@@ -441,11 +441,9 @@ function PlayerPanel({ player, filed, onDeleted }: { player?: string; filed: num
         <div className="border border-ink px-4 py-3">
           {player ? (
             <div className="flex items-start gap-3">
-              {stats && stats.games > 0 ? (
-                <PlayerPhoto name={stats.player} of={picture} credit={card?.photo?.credit} className="size-16" />
-              ) : null}
+              {stats && stats.games > 0 ? <PlayerPhoto name={stats.player} of={picture} className="size-16" /> : null}
               <div className="min-w-0">
-                <p className="truncate font-masthead text-[length:var(--text-2xl)] font-bold">
+                <p className="font-masthead text-[length:var(--text-xl)] leading-tight font-bold [overflow-wrap:anywhere]">
                   {card ? fideName(card.name) : (stats?.player ?? player)}
                 </p>
                 <p className="mt-1 font-mono text-[length:var(--text-sm)] text-ink-2">
@@ -467,6 +465,11 @@ function PlayerPanel({ player, filed, onDeleted }: { player?: string; filed: num
           )}
         </div>
       </div>
+      {card?.photo?.credit && picture && "fide" in picture ? (
+        <p className="mt-1.5 font-mono text-[length:var(--text-xs)] text-ink-2">
+          Photo: {creditLine(card.photo.credit)}
+        </p>
+      ) : null}
       {stats && stats.games > 0 ? (
         <table className="mt-4 w-full font-mono text-[length:var(--text-sm)]">
           <caption className="sr-only">Results by colour</caption>
