@@ -25,7 +25,8 @@
 }
 
 /* Night follows the neutral dark of chess sites players already use (endgame.ai): true greys
-   with no warm cast, near-white text, borders as white at about a fifth. The board stays as Day. */
+   with no warm cast, near-white text, borders as white at about a fifth. The board keeps its Day
+   colours under a light shade (--board-shade, at the end of this file). */
 [data-edition="night"] {
   --paper: #121212;
   --paper-2: #1f1f1f;
@@ -57,6 +58,9 @@
   /* The board's material, laid over the squares under the pieces: wood grain on the wood
      themes (an SVG noise stretched along the grain, in the theme's own brown), none on print. */
   --board-texture: none;
+  /* Laid over the squares, under the pieces: nothing by day; at night a shade, so a light board
+     does not glare on the dark page while the pieces keep their full contrast. */
+  --board-shade: transparent;
   /* Square highlights (Board & pieces): --board-highlight is each theme's own (the default), the
      others the player can pick instead: the picked piece and last move, and
      squares marked with the right button. Laid over the square at a set strength, so the
@@ -112,7 +116,7 @@
 [data-board="newsprint"] {
   --board-highlight: #d6c25c;
   --board-light: #e8e2d4;
-  --board-dark: #9c9483;
+  --board-dark: #8f8775;
   --board-light-image: repeating-linear-gradient(to bottom, transparent 0 3px, rgb(27 26 23 / 8%) 3px 4px);
   --board-mark-dark: #1b1a17;
   --board-coord-dark: #1b1a17;
@@ -131,9 +135,9 @@
 }
 [data-board="wood"] {
   --board-highlight: #f2d45c;
-  --board-texture: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800' preserveAspectRatio='none'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.004 0.12' numOctaves='4' seed='7'/><feColorMatrix values='0 0 0 0 0.24  0 0 0 0 0.15  0 0 0 0 0.08  0.9 0 0 0 -0.32'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
+  --board-texture: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800' preserveAspectRatio='none'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.004 0.12' numOctaves='4' seed='7'/><feColorMatrix values='0 0 0 0 0.24  0 0 0 0 0.15  0 0 0 0 0.08  0.7 0 0 0 -0.32'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
   --board-light: #e2c9a1;
-  --board-dark: #a77b52;
+  --board-dark: #9c6f47;
   --board-light-image: none;
   --board-mark-dark: #1b1a17;
   --board-coord-dark: #e2c9a1;
@@ -143,12 +147,13 @@
 [data-board="contrast"] {
   --board-highlight: #f7ec59;
   --board-light: #ffffff;
-  --board-dark: #4f4f4f;
+  --board-dark: #6b6b6b;
   --board-light-image: none;
   --board-mark-dark: #ffffff;
   --board-coord-dark: #ffffff;
   --board-arrow: #1b1a17;
-  --board-piece-filter: none;
+  --board-piece-filter: drop-shadow(1px 0 0 #ffffff) drop-shadow(-1px 0 0 #ffffff) drop-shadow(0 1px 0 #ffffff)
+    drop-shadow(0 -1px 0 #ffffff);
 }
 
 /* More themes (Amine, 2026-11-26): original palettes in the spirit of what chess sites offer. */
@@ -174,18 +179,18 @@
 }
 [data-board="walnut"] {
   --board-highlight: #e9c64c;
-  --board-texture: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800' preserveAspectRatio='none'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.004 0.12' numOctaves='4' seed='7'/><feColorMatrix values='0 0 0 0 0.24  0 0 0 0 0.15  0 0 0 0 0.08  1.0 0 0 0 -0.32'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
-  --board-light: #ddb88c;
-  --board-dark: #7a5136;
+  --board-texture: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800' preserveAspectRatio='none'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.004 0.12' numOctaves='4' seed='7'/><feColorMatrix values='0 0 0 0 0.24  0 0 0 0 0.15  0 0 0 0 0.08  0.8 0 0 0 -0.32'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
+  --board-light: #dfbd94;
+  --board-dark: #946642;
   --board-light-image: none;
   --board-mark-dark: #f1e2cc;
-  --board-coord-dark: #ddb88c;
+  --board-coord-dark: #dfbd94;
   --board-arrow: #1b1a17;
   --board-piece-filter: none;
 }
 [data-board="champion"] {
   --board-highlight: #f0d65e;
-  --board-texture: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800' preserveAspectRatio='none'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.004 0.12' numOctaves='4' seed='7'/><feColorMatrix values='0 0 0 0 0.24  0 0 0 0 0.15  0 0 0 0 0.08  0.7 0 0 0 -0.32'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
+  --board-texture: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800' preserveAspectRatio='none'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.004 0.12' numOctaves='4' seed='7'/><feColorMatrix values='0 0 0 0 0.24  0 0 0 0 0.15  0 0 0 0 0.08  0.55 0 0 0 -0.32'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
   --board-light: #f4ebd0;
   --board-dark: #b0894c;
   --board-light-image: none;
@@ -197,7 +202,7 @@
 [data-board="freestyle"] {
   --board-highlight: #8cc8da;
   --board-light: #e9e6df;
-  --board-dark: #3e5c76;
+  --board-dark: #5b7d99;
   --board-light-image: none;
   --board-mark-dark: #e9e6df;
   --board-coord-dark: #e9e6df;
@@ -205,22 +210,28 @@
   --board-piece-filter: none;
 }
 [data-board="arcade"] {
-  --board-highlight: #1fb8a8;
-  --board-light: #b9f3e4;
-  --board-dark: #9a7fd1;
+  --board-highlight: #f2c94c;
+  --board-light: #c9efe3;
+  --board-dark: #937bcc;
   --board-light-image: none;
   --board-mark-dark: #ffffff;
-  --board-coord-dark: #b9f3e4;
+  --board-coord-dark: #c9efe3;
   --board-arrow: #1b1a17;
   --board-piece-filter: none;
 }
 [data-board="sakura"] {
   --board-highlight: #f5cf72;
-  --board-light: #fde8ec;
-  --board-dark: #e5a3b4;
+  --board-light: #fbe6ea;
+  --board-dark: #d07a92;
   --board-light-image: none;
   --board-mark-dark: #1b1a17;
-  --board-coord-dark: #fde8ec;
+  --board-coord-dark: #fbe6ea;
   --board-arrow: #1b1a17;
   --board-piece-filter: none;
+}
+
+/* Night: the board's squares under a shade (pieces above it keep their contrast). Last, so it
+   wins over :root's transparent default. */
+[data-edition="night"] {
+  --board-shade: rgb(0 0 0 / 14%);
 }

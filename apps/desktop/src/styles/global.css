@@ -130,6 +130,11 @@
   mix-blend-mode: multiply;
 }
 
+/* Board: the night shade (tokens.css, --board-shade) over the squares, under the pieces. */
+.board-shade {
+  background: var(--board-shade);
+}
+
 /* Search fields: no browser clear button (WebKit draws it in its own blue, a hue the paper does not print). */
 input[type="search"]::-webkit-search-cancel-button,
 input[type="search"]::-webkit-search-decoration {

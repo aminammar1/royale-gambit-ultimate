@@ -432,6 +432,8 @@ export function ThemedBoard({
 
         {/* The theme's material over the squares (wood grain), under the pieces. */}
         <div aria-hidden className="board-texture pointer-events-none absolute inset-0" />
+        {/* At night, a shade over the squares, so a light board does not glare; the pieces stay bright. */}
+        <div aria-hidden className="board-shade pointer-events-none absolute inset-0" />
 
         {/* While dragging, the square beneath the piece is outlined, as on chess sites. */}
         {hoverOutline && hover ? (
