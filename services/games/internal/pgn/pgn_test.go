@@ -474,3 +474,44 @@ func TestImpossibleCastlingRightsAreDropped(t *testing.T) {
 		t.Fatalf("all four rights: %q", full)
 	}
 }
+
+const broadcastGame = `[Event "2026 Norway Chess Open"]
+[Site "Oslo, NO"]
+[Date "2026.05.24"]
+[Round "1"]
+[White "Gukesh D"]
+[Black "Keymer, Vincent"]
+[Result "1/2-1/2"]
+[WhiteElo "2732"]
+[WhiteFideId "46616543"]
+[BlackElo "2759"]
+[BlackFideId "12940690"]
+[GameURL "https://lichess.org/broadcast/norway-chess-2026-open/round-1/iDiHg5m7/j9X5QwNr"]
+
+1. d4 { [%eval 0.15] [%clk 1:59:56] } 1... Nf6 2. c4 e6 1/2-1/2
+`
+
+func TestBroadcastGames(t *testing.T) {
+	g := one(t, broadcastGame)
+	if g.Hash != "broadcast:j9X5QwNr" {
+		t.Errorf("hash %q", g.Hash)
+	}
+	if g.SiteURL != "https://lichess.org/broadcast/norway-chess-2026-open/round-1/iDiHg5m7/j9X5QwNr" {
+		t.Errorf("site %q", g.SiteURL)
+	}
+	if g.WhiteFideID != "46616543" || g.BlackFideID != "12940690" {
+		t.Errorf("fide ids %q %q", g.WhiteFideID, g.BlackFideID)
+	}
+	// A broadcast's round page, or a game URL off Lichess, is no game id.
+	for _, u := range []string{"https://lichess.org/broadcast/norway-chess-2026-open/round-1/iDiHg5m7", "https://example.org/broadcast/a/b/iDiHg5m7/j9X5QwNr"} {
+		g := one(t, strings.Replace(broadcastGame, "https://lichess.org/broadcast/norway-chess-2026-open/round-1/iDiHg5m7/j9X5QwNr", u, 1))
+		if !strings.HasPrefix(g.Hash, "moves:") {
+			t.Errorf("%s: hash %q", u, g.Hash)
+		}
+	}
+	// FIDE id 0 (written by some exports for "none") is no id.
+	g = one(t, strings.Replace(broadcastGame, `"46616543"`, `"0"`, 1))
+	if g.WhiteFideID != "" {
+		t.Errorf("id 0 kept: %q", g.WhiteFideID)
+	}
+}

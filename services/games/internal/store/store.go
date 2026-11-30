@@ -144,13 +144,13 @@ func (s *Store) SaveGames(ctx context.Context, owner uuid.UUID, source string, j
 			row := tx.QueryRow(ctx, `
 				INSERT INTO games (id, owner_id, game_hash, source, import_job_id, site_url, white, black,
 					white_elo, black_elo, result, played_at, event, time_control, eco, opening, ply_count,
-					first_moves, pgn, indexed)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, true)
+					first_moves, pgn, indexed, white_fide_id, black_fide_id)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, true, $20, $21)
 				ON CONFLICT (owner_id, game_hash) DO NOTHING
 				RETURNING `+summaryCols,
 				id, owner, g.Hash, source, jobID, nullable(g.SiteURL), g.White, g.Black, g.WhiteElo, g.BlackElo,
 				g.Result, g.PlayedAt, nullable(g.Event), nullable(g.TimeControl), nullable(g.ECO), nullable(g.Opening),
-				g.PlyCount, g.FirstMoves, g.Raw)
+				g.PlyCount, g.FirstMoves, g.Raw, nullable(g.WhiteFideID), nullable(g.BlackFideID))
 			saved, err := scanSummary(row)
 			if errors.Is(err, pgx.ErrNoRows) {
 				res.Duplicates++
@@ -490,6 +490,113 @@ func (s *Store) Get(ctx context.Context, owner, id uuid.UUID) (Game, error) {
 	return g, err
 }
 
+// deleteBatch is how many games one delete transaction (and its games.deleted event) takes.
+const deleteBatch = 1000
+
+// Delete deletes one of owner's games; ErrNotFound when owner has no such game.
+func (s *Store) Delete(ctx context.Context, owner, id uuid.UUID) error {
+	n, err := s.deleteWhere(ctx, owner, `id = $2`, id)
+	if err == nil && n == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// DeleteGames deletes every game of player (case ignored, either colour) from owner's library,
+// or every game when player is empty; it answers how many.
+func (s *Store) DeleteGames(ctx context.Context, owner uuid.UUID, player string) (int, error) {
+	if player == "" {
+		return s.deleteWhere(ctx, owner, `$2::text IS NULL`, nil)
+	}
+	return s.deleteWhere(ctx, owner, `(lower(white) = lower($2) OR lower(black) = lower($2))`, player)
+}
+
+// deleteWhere deletes owner's games matching where ($2 is arg), a batch a transaction, each
+// with its games.deleted event. Each game's results come off the owner's explorer counts first:
+// game_positions holds exactly the (position, move) pairs indexGame counted for it.
+func (s *Store) deleteWhere(ctx context.Context, owner uuid.UUID, where string, arg any) (int, error) {
+	total := 0
+	for {
+		n := 0
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			rows, err := tx.Query(ctx, `SELECT id FROM games WHERE owner_id = $1 AND `+where+`
+				ORDER BY id LIMIT `+fmt.Sprint(deleteBatch)+` FOR UPDATE`, owner, arg)
+			if err != nil {
+				return err
+			}
+			ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+			if err != nil || len(ids) == 0 {
+				return err
+			}
+			// The counts these games added, by (position, move). Their rows are locked in
+			// (position, move) order, as indexGame writes them, so a save running at the same
+			// time cannot deadlock with this.
+			if _, err := tx.Exec(ctx, `CREATE TEMP TABLE gone (position text, uci text, w int, d int, b int)
+				ON COMMIT DROP`); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO gone
+				SELECT p.position, p.uci,
+					count(*) FILTER (WHERE g.result = '1-0') AS w,
+					count(*) FILTER (WHERE g.result = '1/2-1/2') AS d,
+					count(*) FILTER (WHERE g.result = '0-1') AS b
+				FROM game_positions p JOIN games g ON g.id = p.game_id
+				WHERE p.owner_id = $1 AND p.game_id = ANY($2) AND g.indexed AND g.result <> '*'
+				GROUP BY p.position, p.uci`, owner, ids); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `SELECT 1 FROM position_moves m JOIN gone USING (position, uci)
+				WHERE m.owner_id = $1 ORDER BY m.position, m.uci FOR UPDATE OF m`, owner); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE position_moves m
+				SET white = m.white - gone.w, draws = m.draws - gone.d, black = m.black - gone.b
+				FROM gone WHERE m.owner_id = $1 AND m.position = gone.position AND m.uci = gone.uci`, owner); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM position_moves m USING gone
+				WHERE m.owner_id = $1 AND m.position = gone.position AND m.uci = gone.uci
+				AND m.white + m.draws + m.black <= 0`, owner); err != nil {
+				return err
+			}
+			// game_positions goes with its games (ON DELETE CASCADE).
+			if _, err := tx.Exec(ctx, `DELETE FROM games WHERE owner_id = $1 AND id = ANY($2)`, owner, ids); err != nil {
+				return err
+			}
+			n = len(ids)
+			return addEvent(ctx, tx, "games.deleted", map[string]any{
+				"user_id": owner, "game_ids": ids, "deleted_at": time.Now().UTC(),
+			})
+		})
+		if err != nil {
+			return total, err
+		}
+		total += n
+		if n < deleteBatch {
+			return total, nil
+		}
+	}
+}
+
+// Storage is the size of an owner's library (contract: Storage).
+type Storage struct {
+	Games int   `json:"games"`
+	Bytes int64 `json:"bytes"`
+}
+
+// Storage measures owner's games and their explorer index, row by row (indexes not counted).
+func (s *Store) Storage(ctx context.Context, owner uuid.UUID) (Storage, error) {
+	var st Storage
+	err := s.pool.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM games WHERE owner_id = $1),
+		(SELECT coalesce(sum(pg_column_size(g.*)), 0) FROM games g WHERE owner_id = $1)
+		+ (SELECT coalesce(sum(pg_column_size(p.*)), 0) FROM game_positions p WHERE owner_id = $1)
+		+ (SELECT coalesce(sum(pg_column_size(m.*)), 0) FROM position_moves m WHERE owner_id = $1)`,
+		owner).Scan(&st.Games, &st.Bytes)
+	return st, err
+}
+
 // Record is a player's results with one colour (contract: Record).
 type Record struct {
 	Wins       int `json:"wins"`
@@ -513,6 +620,8 @@ type PlayerStats struct {
 	Player   string         `json:"player"`
 	Games    int            `json:"games"`
 	Rating   *int           `json:"rating"`
+	FideID   *string        `json:"fide_id"`
+	ChessCom *string        `json:"chesscom"`
 	AsWhite  Record         `json:"as_white"`
 	AsBlack  Record         `json:"as_black"`
 	Openings []OpeningStats `json:"openings"`
@@ -555,6 +664,18 @@ func (s *Store) PlayerStats(ctx context.Context, owner uuid.UUID, player string)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return st, err
 	}
+	err = s.pool.QueryRow(ctx, `SELECT CASE WHEN lower(white) = lower($2) THEN white_fide_id ELSE black_fide_id END `+theirs+`
+		AND CASE WHEN lower(white) = lower($2) THEN white_fide_id ELSE black_fide_id END IS NOT NULL
+		ORDER BY sort_at DESC, id DESC LIMIT 1`, owner, player).Scan(&st.FideID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return st, err
+	}
+	// Chess.com writes the username in White and Black: a game from there names the account.
+	err = s.pool.QueryRow(ctx, `SELECT CASE WHEN lower(white) = lower($2) THEN white ELSE black END `+theirs+`
+		AND source = 'chesscom' ORDER BY sort_at DESC, id DESC LIMIT 1`, owner, player).Scan(&st.ChessCom)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return st, err
+	}
 	rows, err := s.pool.Query(ctx, `SELECT eco, opening, count(*), `+score+` `+theirs+`
 		GROUP BY eco, opening ORDER BY count(*) DESC, eco NULLS LAST LIMIT 5`, owner, player)
 	if err != nil {
@@ -575,6 +696,7 @@ type Job struct {
 	Owner      uuid.UUID  `json:"-"`
 	Site       string     `json:"site"`
 	Username   string     `json:"username"`
+	Player     *string    `json:"player"`
 	MaxGames   int        `json:"max_games"`
 	Status     string     `json:"status"`
 	Fetched    int        `json:"fetched"`
@@ -585,11 +707,11 @@ type Job struct {
 	FinishedAt *time.Time `json:"finished_at"`
 }
 
-const jobCols = `id, owner_id, site, username, max_games, status, fetched, saved, duplicates, error, created_at, finished_at`
+const jobCols = `id, owner_id, site, username, player, max_games, status, fetched, saved, duplicates, error, created_at, finished_at`
 
 func scanJob(row pgx.Row) (Job, error) {
 	var j Job
-	err := row.Scan(&j.ID, &j.Owner, &j.Site, &j.Username, &j.MaxGames, &j.Status, &j.Fetched, &j.Saved,
+	err := row.Scan(&j.ID, &j.Owner, &j.Site, &j.Username, &j.Player, &j.MaxGames, &j.Status, &j.Fetched, &j.Saved,
 		&j.Duplicates, &j.Error, &j.CreatedAt, &j.FinishedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Job{}, ErrNotFound
@@ -599,8 +721,9 @@ func scanJob(row pgx.Row) (Job, error) {
 
 // CreateImport queues an import with its import.requested event, or, when the same owner already
 // has one live for this site and username, returns that one (created false). The owner's stale
-// imports are ended first; beyond MaxLiveImports live ones it is ErrTooManyImports.
-func (s *Store) CreateImport(ctx context.Context, owner uuid.UUID, site, username string, max int) (Job, bool, error) {
+// imports are ended first; beyond MaxLiveImports live ones it is ErrTooManyImports. player is
+// the name to show for an over-the-board import (username is then a FIDE id), else empty.
+func (s *Store) CreateImport(ctx context.Context, owner uuid.UUID, site, username, player string, max int) (Job, bool, error) {
 	for attempt := 0; attempt < 3; attempt++ {
 		var job Job
 		created := false
@@ -627,10 +750,10 @@ func (s *Store) CreateImport(ctx context.Context, owner uuid.UUID, site, usernam
 				return ErrTooManyImports
 			}
 			j, err := scanJob(tx.QueryRow(ctx, `
-				INSERT INTO import_jobs (id, owner_id, site, username, max_games, status)
-				VALUES ($1, $2, $3, $4, $5, 'queued')
+				INSERT INTO import_jobs (id, owner_id, site, username, max_games, status, player)
+				VALUES ($1, $2, $3, $4, $5, 'queued', $6)
 				ON CONFLICT (owner_id, site, lower(username)) WHERE status IN ('queued', 'running') DO NOTHING
-				RETURNING `+jobCols, uuid.Must(uuid.NewV7()), owner, site, username, max))
+				RETURNING `+jobCols, uuid.Must(uuid.NewV7()), owner, site, username, max, nullable(player)))
 			if err != nil {
 				return err // ErrNotFound: another request created it a moment ago; try again
 			}
