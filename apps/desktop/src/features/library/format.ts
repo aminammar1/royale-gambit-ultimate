@@ -1,4 +1,4 @@
-import type { GameSummary, ImportJob, Site } from "../../api";
+import type { GameSummary, ImportJob, Site, Speed } from "../../api";
 import type { ApiError } from "../../api/problem";
 
 export const SITE_NAMES: Record<Site, string> = { lichess: "Lichess", chesscom: "Chess.com", otb: "Over the board" };
@@ -47,7 +47,9 @@ function yearsLabel(job: ImportJob): string {
 export function importShare(job: ImportJob): number | undefined {
   if (job.status === "done" || job.status === "failed") return 1;
   if (job.waiting) return undefined;
-  return job.site === "otb" && job.to_search ? (job.searched ?? 0) / job.to_search : undefined;
+  // All the tournaments found are read, but more may be found: the bar says it goes on.
+  if (job.site !== "otb" || !job.to_search || (job.searched ?? 0) >= job.to_search) return undefined;
+  return (job.searched ?? 0) / job.to_search;
 }
 
 /** A size on the server, as people read it: 840 KB, 3.2 MB. */
@@ -78,6 +80,26 @@ export function cardDate(iso: string | null | undefined, now = new Date()): stri
 }
 
 /** Moves, not half-moves: 81 plies is 41 moves. */
+export const SPEED_NAMES: Record<Speed, string> = {
+  bullet: "Bullet",
+  blitz: "Blitz",
+  rapid: "Rapid",
+  classical: "Classical",
+  correspondence: "Correspondence",
+};
+
+/** The catalogue's count: every match when all are shown, else how many of them: "30 of 1,284 cards". */
+export function countLabel(shown: number, total: number): string {
+  const cards = `${total.toLocaleString("en-GB")} ${total === 1 ? "card" : "cards"}`;
+  return shown < total ? `${shown.toLocaleString("en-GB")} of ${cards}` : cards;
+}
+
+/** The players' ratings as the card prints them, White's first: "2882 – 2805"; "" when neither is known. */
+export function ratingsLabel(g: Pick<GameSummary, "white_elo" | "black_elo">): string {
+  if (g.white_elo == null && g.black_elo == null) return "";
+  return `${g.white_elo ?? "?"} – ${g.black_elo ?? "?"}`;
+}
+
 export function movesLabel(plies: number): string {
   const moves = Math.ceil(plies / 2);
   if (moves === 0) return "No moves";
@@ -119,7 +141,7 @@ export function progressLine(job: ImportJob): string {
     job.site === "otb"
       ? `${job.player ? fideName(job.player) : `FIDE player ${job.username}`}'s tournament games`
       : `${job.username} on ${SITE_NAMES[job.site]}`;
-  const counts = `${job.fetched} read, ${job.saved} new${job.duplicates ? `, ${job.duplicates} already here` : ""}`;
+  const counts = `${job.fetched} ${job.fetched === 1 ? "game" : "games"} read (${job.saved} new${job.duplicates ? `, ${job.duplicates} already here` : ""})`;
   const host = job.site === "chesscom" ? "Chess.com" : "Lichess";
   switch (job.status) {
     case "queued":
@@ -127,7 +149,10 @@ export function progressLine(job: ImportJob): string {
     case "running":
       if (job.waiting) return `Waiting for another ${host} import to finish, then ${from}…`;
       if (job.site === "otb" && job.to_search) {
-        return `Reading ${from}: ${job.searched ?? 0} of ${job.to_search} tournaments searched, ${job.saved} ${job.saved === 1 ? "game" : "games"} found…`;
+        const searched = job.searched ?? 0;
+        return searched < job.to_search
+          ? `Reading ${from}: ${searched} of ${job.to_search} tournaments found so far, ${counts}…`
+          : `Reading ${from}: ${job.to_search} tournaments read, looking for more; ${counts}…`;
       }
       return `Reading ${from}: ${counts}…`;
     case "done":
