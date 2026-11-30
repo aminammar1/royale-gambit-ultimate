@@ -1,7 +1,6 @@
 package sites
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -17,16 +16,16 @@ import (
 
 // Broadcasts reads a FIDE player's over-the-board games from the tournaments Lichess broadcasts:
 // the player is looked up by FIDE id in Lichess's copy of FIDE's list, the broadcasts that name
-// their surname are searched, newest first, and each tournament's PGN is kept only for the games
-// whose WhiteFideId or BlackFideId is the player's (or, in a game without ids, whose name is
-// theirs). Unfinished games are left out, and so are engine and clock comments: only the moves
-// are kept.
+// their surname are searched, newest first, and in each the player's own games (the tournament's
+// player page, by FIDE id) are read one by one; a game is kept when its WhiteFideId or
+// BlackFideId is the player's. Unfinished games are left out, and so are comments and side lines:
+// only the moves are kept.
 type Broadcasts struct {
 	Base      string
 	UserAgent string
 	HTTP      *http.Client
 	Wait      func(context.Context, time.Duration) error
-	// Pages is how many pages of search results (24 tournaments each) are read; 10 when 0.
+	// Pages is how many pages of search results (24 tournaments each) are read; 20 when 0.
 	Pages int
 }
 
@@ -62,8 +61,9 @@ func (b *Broadcasts) Fetch(ctx context.Context, fideID string, max int, emit fun
 	c := b.client()
 	pages := b.Pages
 	if pages <= 0 {
-		pages = 10
+		pages = 20
 	}
+	from, to := yearsOf(ctx)
 	seen := map[string]bool{}
 	sent, read, found := 0, 0, 0
 	for page := 1; page <= pages && sent < max; page++ {
@@ -85,7 +85,7 @@ func (b *Broadcasts) Fetch(ctx context.Context, fideID string, max int, emit fun
 		sort.SliceStable(tours, func(i, j int) bool { return lastDate(tours[i].Tour.Dates) > lastDate(tours[j].Tour.Dates) })
 		var todo []string
 		for _, t := range tours {
-			if tourID.MatchString(t.Tour.ID) && !seen[t.Tour.ID] {
+			if tourID.MatchString(t.Tour.ID) && !seen[t.Tour.ID] && within(t.Tour.Dates, from, to) {
 				seen[t.Tour.ID] = true
 				todo = append(todo, t.Tour.ID)
 			}
@@ -112,6 +112,17 @@ func (b *Broadcasts) Fetch(ctx context.Context, fideID string, max int, emit fun
 }
 
 var tourID = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
+
+// within says whether a tournament (its days, Unix milliseconds) was played between the years
+// from and to, both included; 0 leaves an end open, and a tournament without dates is kept.
+func within(dates []int64, from, to int) bool {
+	if len(dates) == 0 || (from == 0 && to == 0) {
+		return true
+	}
+	first := time.UnixMilli(dates[0]).UTC().Year()
+	last := time.UnixMilli(dates[len(dates)-1]).UTC().Year()
+	return (from == 0 || last >= from) && (to == 0 || first <= to)
+}
 
 func lastDate(d []int64) int64 {
 	if len(d) == 0 {
@@ -143,39 +154,54 @@ func sameName(a, b string) bool {
 	return words(a) != "" && words(a) == words(b)
 }
 
-// tour reads one tournament's PGN and emits the player's finished games, at most max; it answers
-// how many it emitted.
+// tour emits the player's finished games in one tournament, newest round first, at most max; it
+// answers how many it emitted. The tournament's player page lists their games; each is read on
+// its own (a whole tournament's PGN is large and Lichess limits how often it is read).
 func (b *Broadcasts) tour(ctx context.Context, c client, id, fideID, name string, max int, emit func(string) error) (int, error) {
-	resp, err := c.get(ctx, b.Base+"/api/broadcast/"+id+".pgn", "application/x-chess-pgn")
+	var entry struct {
+		Games []struct {
+			Round string `json:"round"`
+			ID    string `json:"id"`
+		} `json:"games"`
+	}
+	err := c.getJSON(ctx, b.Base+"/broadcast/"+id+"/players/"+url.PathEscape(fideID), &entry)
+	if errors.Is(err, ErrNoSuchPlayer) {
+		return 0, nil // not in this tournament (or it is gone)
+	}
 	if err != nil {
-		if errors.Is(err, ErrNoSuchPlayer) {
-			return 0, nil // the tournament is gone: nothing to read
-		}
 		return 0, err
 	}
-	defer resp.Body.Close()
 	sent := 0
-	err = eachGame(io.LimitReader(resp.Body, 64<<20), func(text string) error {
-		if sent >= max {
-			return errEnough
+	for k := len(entry.Games) - 1; k >= 0 && sent < max; k-- {
+		g := entry.Games[k]
+		if !gameID.MatchString(g.Round) || !gameID.MatchString(g.ID) {
+			continue
 		}
+		resp, err := c.get(ctx, b.Base+"/api/study/"+g.Round+"/"+g.ID+".pgn", "application/x-chess-pgn")
+		if errors.Is(err, ErrNoSuchPlayer) {
+			continue // the game is gone
+		}
+		if err != nil {
+			return sent, err
+		}
+		raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		_ = resp.Body.Close()
+		if err != nil {
+			return sent, fmt.Errorf("reading Lichess's answer: %w", err)
+		}
+		text := strings.TrimSpace(string(raw))
 		if !theirs(text, fideID, name) {
-			return nil
+			continue
 		}
 		if err := emit(movesOnly(text)); err != nil {
-			return err
+			return sent, err
 		}
 		sent++
-		return nil
-	})
-	if errors.Is(err, errEnough) {
-		err = nil
 	}
-	return sent, err
+	return sent, nil
 }
 
-// errEnough stops reading a tournament once it gave all the games wanted.
-var errEnough = errors.New("enough games")
+var gameID = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
 
 var tagLine = regexp.MustCompile(`^\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*$`)
 
@@ -206,71 +232,17 @@ func theirs(text, fideID, name string) bool {
 	return false
 }
 
-// eachGame splits a PGN text into games: a game starts at a tag line that follows move text,
-// outside any comment ({...} may run over several lines and hold lines that start with "[",
-// such as "[%clk 1:00:00]"; a ";" comment runs to the end of its line).
-func eachGame(r io.Reader, fn func(string) error) error {
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
-	var cur strings.Builder
-	moves := false
-	depth := 0 // inside how many {...} comments the text is
-	flush := func() error {
-		text := strings.TrimSpace(cur.String())
-		cur.Reset()
-		moves = false
-		if text == "" {
-			return nil
-		}
-		return fn(text)
-	}
-	for sc.Scan() {
-		line := sc.Text()
-		trimmed := strings.TrimSpace(line)
-		isTag := depth == 0 && tagLine.MatchString(trimmed)
-		if isTag && moves {
-			if err := flush(); err != nil {
-				return err
-			}
-		}
-		if !isTag && trimmed != "" {
-			moves = true
-			depth = commentDepth(line, depth)
-		}
-		cur.WriteString(line)
-		cur.WriteByte('\n')
-	}
-	if err := sc.Err(); err != nil {
-		return fmt.Errorf("reading Lichess's answer: %w", err)
-	}
-	return flush()
-}
-
-// commentDepth follows the {...} comments through one line of move text, from depth.
-func commentDepth(line string, depth int) int {
-	for _, c := range line {
-		switch {
-		case depth == 0 && c == ';':
-			return 0 // the rest of the line is a comment
-		case c == '{':
-			depth++
-		case c == '}' && depth > 0:
-			depth--
-		}
-	}
-	return depth
-}
-
-// movesOnly drops the comments from a game's move text (engine evaluations, clocks, notes):
-// {...}, which may run over lines, and ";" to the end of its line. Line breaks are kept, and
-// the tags are left as they are.
+// movesOnly drops from a game's move text what is not the game: comments (engine evaluations,
+// clocks, notes), {...}, which may run over lines, and ";" to the end of its line; and side
+// lines, (...), which may nest (the engine's suggestions). Line breaks are kept, and the tags
+// are left as they are.
 func movesOnly(text string) string {
 	i := strings.Index(text, "\n\n")
 	if i < 0 {
 		return text
 	}
 	var b strings.Builder
-	depth, line := 0, false
+	depth, side, line := 0, 0, false // inside {...}, inside (...), inside a ";" comment
 	for _, c := range text[i+2:] {
 		switch {
 		case line:
@@ -286,6 +258,15 @@ func movesOnly(text string) string {
 		case c == '}' && depth > 0:
 			depth--
 		case depth > 0:
+		case c == '(':
+			side++
+			b.WriteByte(' ')
+		case c == ')' && side > 0:
+			side--
+		case side > 0:
+			if c == '\n' {
+				b.WriteRune(c)
+			}
 		default:
 			b.WriteRune(c)
 		}

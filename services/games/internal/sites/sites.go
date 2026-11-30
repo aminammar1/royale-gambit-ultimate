@@ -44,6 +44,19 @@ func reportStep(ctx context.Context, done, total int) {
 	}
 }
 
+type yearsKey struct{}
+
+// WithYears limits an over-the-board import to tournaments played from one year to another,
+// both included; 0 leaves that end open.
+func WithYears(ctx context.Context, from, to int) context.Context {
+	return context.WithValue(ctx, yearsKey{}, [2]int{from, to})
+}
+
+func yearsOf(ctx context.Context) (from, to int) {
+	y, _ := ctx.Value(yearsKey{}).([2]int)
+	return y[0], y[1]
+}
+
 // retries is how many times a request refused with 429 is tried again.
 const retries = 3
 

@@ -27,7 +27,9 @@ info:
 
     **Over the board.** `site: otb` imports a FIDE-rated player's classical, rapid and blitz games
     from the tournaments Lichess broadcasts (most strong events since 2020); `username` is then
-    the player's FIDE id, found with `GET /v1/players/fide?q=`. Engine and clock comments are
+    the player's FIDE id, found with `GET /v1/players/fide?q=`, and `from_year` / `to_year` may narrow
+    it to the tournaments of those years. Lichess has broadcast most strong events only since about
+    2020: older games are not there (a PGN file brings them). Engine and clock comments are
     dropped, so only the moves are kept. Chess.com accounts whose archive list is missing (some
     titled players) are read month by month back to when the account was opened.
 
@@ -541,6 +543,8 @@ components:
       properties:
         site: { type: string, enum: [lichess, chesscom, otb] }
         username: { type: string, pattern: "^[A-Za-z0-9_-]{2,30}$", description: "The account; for `otb`, the player's FIDE id (digits only)" }
+        from_year: { type: integer, minimum: 1990, maximum: 2100, description: "For `otb` only: tournaments played this year or later" }
+        to_year: { type: integer, minimum: 1990, maximum: 2100, description: "For `otb` only: tournaments played this year or earlier; not before from_year" }
         max_games: { type: integer, minimum: 1, maximum: 2000, default: 2000 }
     ImportJob:
       type: object
@@ -550,6 +554,8 @@ components:
         site: { type: string, enum: [lichess, chesscom, otb] }
         username: { type: string }
         player: { type: [string, "null"], description: "For `otb`, the player's name in FIDE's list" }
+        from_year: { type: [integer, "null"], description: "For `otb`, the first year asked for" }
+        to_year: { type: [integer, "null"], description: "For `otb`, the last year asked for" }
         waiting: { type: boolean, description: "Waiting for another import from the same site to finish first (one at a time per site)" }
         searched: { type: [integer, "null"], minimum: 0, description: "For `otb`, the tournaments read so far" }
         to_search: { type: [integer, "null"], minimum: 0, description: "For `otb`, the tournaments found to read so far (grows as the search goes on)" }

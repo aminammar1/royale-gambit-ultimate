@@ -690,6 +690,10 @@ func (s *Store) PlayerStats(ctx context.Context, owner uuid.UUID, player string)
 	return st, err
 }
 
+// Years narrows an over-the-board import: tournaments from one year to another, both included;
+// nil leaves that end open.
+type Years struct{ From, To *int }
+
 // Job is an import (contract: ImportJob).
 type Job struct {
 	ID         uuid.UUID  `json:"id"`
@@ -698,6 +702,8 @@ type Job struct {
 	Username   string     `json:"username"`
 	Player     *string    `json:"player"`
 	MaxGames   int        `json:"max_games"`
+	FromYear   *int       `json:"from_year"`
+	ToYear     *int       `json:"to_year"`
 	Waiting    bool       `json:"waiting"`
 	Searched   *int       `json:"searched"`
 	ToSearch   *int       `json:"to_search"`
@@ -710,11 +716,11 @@ type Job struct {
 	FinishedAt *time.Time `json:"finished_at"`
 }
 
-const jobCols = `id, owner_id, site, username, player, max_games, waiting, searched, to_search, status, fetched, saved, duplicates, error, created_at, finished_at`
+const jobCols = `id, owner_id, site, username, player, max_games, from_year, to_year, waiting, searched, to_search, status, fetched, saved, duplicates, error, created_at, finished_at`
 
 func scanJob(row pgx.Row) (Job, error) {
 	var j Job
-	err := row.Scan(&j.ID, &j.Owner, &j.Site, &j.Username, &j.Player, &j.MaxGames, &j.Waiting, &j.Searched, &j.ToSearch, &j.Status, &j.Fetched, &j.Saved,
+	err := row.Scan(&j.ID, &j.Owner, &j.Site, &j.Username, &j.Player, &j.MaxGames, &j.FromYear, &j.ToYear, &j.Waiting, &j.Searched, &j.ToSearch, &j.Status, &j.Fetched, &j.Saved,
 		&j.Duplicates, &j.Error, &j.CreatedAt, &j.FinishedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Job{}, ErrNotFound
@@ -725,8 +731,13 @@ func scanJob(row pgx.Row) (Job, error) {
 // CreateImport queues an import with its import.requested event, or, when the same owner already
 // has one live for this site and username, returns that one (created false). The owner's stale
 // imports are ended first; beyond MaxLiveImports live ones it is ErrTooManyImports. player is
-// the name to show for an over-the-board import (username is then a FIDE id), else empty.
-func (s *Store) CreateImport(ctx context.Context, owner uuid.UUID, site, username, player string, max int) (Job, bool, error) {
+// the name to show for an over-the-board import (username is then a FIDE id), else empty; years
+// may narrow an over-the-board import to the tournaments of some years.
+func (s *Store) CreateImport(ctx context.Context, owner uuid.UUID, site, username, player string, max int, years ...Years) (Job, bool, error) {
+	var y Years
+	if len(years) > 0 {
+		y = years[0]
+	}
 	for attempt := 0; attempt < 3; attempt++ {
 		var job Job
 		created := false
@@ -753,10 +764,10 @@ func (s *Store) CreateImport(ctx context.Context, owner uuid.UUID, site, usernam
 				return ErrTooManyImports
 			}
 			j, err := scanJob(tx.QueryRow(ctx, `
-				INSERT INTO import_jobs (id, owner_id, site, username, max_games, status, player)
-				VALUES ($1, $2, $3, $4, $5, 'queued', $6)
+				INSERT INTO import_jobs (id, owner_id, site, username, max_games, status, player, from_year, to_year)
+				VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7, $8)
 				ON CONFLICT (owner_id, site, lower(username)) WHERE status IN ('queued', 'running') DO NOTHING
-				RETURNING `+jobCols, uuid.Must(uuid.NewV7()), owner, site, username, max, nullable(player)))
+				RETURNING `+jobCols, uuid.Must(uuid.NewV7()), owner, site, username, max, nullable(player), y.From, y.To))
 			if err != nil {
 				return err // ErrNotFound: another request created it a moment ago; try again
 			}
