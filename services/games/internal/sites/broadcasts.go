@@ -67,7 +67,7 @@ func (b *Broadcasts) Fetch(ctx context.Context, fideID string, max int, emit fun
 	seen := map[string]bool{}
 	sent, read, found := 0, 0, 0
 	for page := 1; page <= pages && sent < max; page++ {
-		var found struct {
+		var answer struct {
 			NextPage *int `json:"nextPage"`
 			Results  []struct {
 				Tour struct {
@@ -77,11 +77,11 @@ func (b *Broadcasts) Fetch(ctx context.Context, fideID string, max int, emit fun
 			} `json:"currentPageResults"`
 		}
 		q := url.Values{"q": {surname(player.Name)}, "page": {strconv.Itoa(page)}}
-		if err := c.getJSON(ctx, b.Base+"/api/broadcast/search?"+q.Encode(), &found); err != nil {
+		if err := c.getJSON(ctx, b.Base+"/api/broadcast/search?"+q.Encode(), &answer); err != nil {
 			return err
 		}
 		// Newest tournament first, whatever order the search gives.
-		tours := found.Results
+		tours := answer.Results
 		sort.SliceStable(tours, func(i, j int) bool { return lastDate(tours[i].Tour.Dates) > lastDate(tours[j].Tour.Dates) })
 		var todo []string
 		for _, t := range tours {
@@ -104,7 +104,7 @@ func (b *Broadcasts) Fetch(ctx context.Context, fideID string, max int, emit fun
 			read++
 			reportStep(ctx, read, found)
 		}
-		if found.NextPage == nil {
+		if answer.NextPage == nil {
 			break
 		}
 	}
