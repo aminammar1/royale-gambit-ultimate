@@ -30,6 +30,20 @@ var (
 	ErrRateLimited = errors.New("the site is limiting our requests; try again later")
 )
 
+type stepsKey struct{}
+
+// WithSteps gives ctx a reporter for the steps between games: an over-the-board import calls it
+// with the tournaments read so far and those found so far.
+func WithSteps(ctx context.Context, step func(done, total int)) context.Context {
+	return context.WithValue(ctx, stepsKey{}, step)
+}
+
+func reportStep(ctx context.Context, done, total int) {
+	if step, ok := ctx.Value(stepsKey{}).(func(done, total int)); ok {
+		step(done, total)
+	}
+}
+
 // retries is how many times a request refused with 429 is tried again.
 const retries = 3
 

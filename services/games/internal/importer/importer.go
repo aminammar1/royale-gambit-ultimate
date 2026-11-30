@@ -155,9 +155,21 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 	// A failure to save (the database) is retried; a failure of the site ends the job.
 	var saveErr error
 	lock := w.siteLock(hosts[job.Site])
-	lock.Lock()
+	if err := w.waitTurn(ctx, lock, jobID); err != nil {
+		return err
+	}
 	defer lock.Unlock()
-	fetchErr := fetcher.Fetch(ctx, job.Username, job.MaxGames, func(text string) error {
+	// The tournaments an over-the-board import reads between games, at most once a second.
+	var stepped time.Time
+	fctx := sites.WithSteps(ctx, func(done, total int) {
+		if done == total || time.Since(stepped) >= time.Second {
+			stepped = time.Now()
+			if err := w.Store.ImportSearch(ctx, jobID, done, total); err != nil {
+				log.WarnContext(ctx, "import progress", "error", err)
+			}
+		}
+	})
+	fetchErr := fetcher.Fetch(fctx, job.Username, job.MaxGames, func(text string) error {
 		fetched++
 		g, err := pgn.One(text)
 		if err != nil {
@@ -194,6 +206,36 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 	}
 	_, err = w.Store.MarkProcessed(ctx, eventID)
 	return err
+}
+
+// waitTurn takes the site's lock. While another import holds it, the job says it is waiting, and
+// says so again every half minute so a long wait is not taken for a stalled import.
+func (w *Worker) waitTurn(ctx context.Context, lock *sync.Mutex, jobID uuid.UUID) error {
+	if lock.TryLock() {
+		return nil
+	}
+	if err := w.Store.ImportWaiting(ctx, jobID, true); err != nil {
+		return err
+	}
+	alive := time.Now()
+	for !lock.TryLock() {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+		if time.Since(alive) > 30*time.Second {
+			alive = time.Now()
+			if err := w.Store.ImportWaiting(ctx, jobID, true); err != nil {
+				return err
+			}
+		}
+	}
+	if err := w.Store.ImportWaiting(ctx, jobID, false); err != nil {
+		lock.Unlock()
+		return err
+	}
+	return nil
 }
 
 // explain turns a site's error into words for the player; final is false only when this

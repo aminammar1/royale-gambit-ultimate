@@ -282,3 +282,48 @@ func TestAnEventHandledOnceIsNotHandledAgain(t *testing.T) {
 		t.Fatalf("status %s: a handled event ran again", got.Status)
 	}
 }
+
+// gate is a site that holds every fetch until it is opened.
+type gate struct{ open chan struct{} }
+
+func (g gate) Fetch(ctx context.Context, _ string, _ int, emit func(string) error) error {
+	select {
+	case <-g.open:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return emit(lichessGame("gggggggg", "1. c4 e5"))
+}
+
+func TestAnImportBehindAnotherSaysItIsWaiting(t *testing.T) {
+	ctx := context.Background()
+	g := gate{open: make(chan struct{})}
+	w := worker(g)
+	first, _, _ := db.CreateImport(ctx, uuid.Must(uuid.NewV7()), "lichess", "first", "", 10)
+	owner := uuid.Must(uuid.NewV7())
+	second, _, _ := db.CreateImport(ctx, owner, "lichess", "second", "", 10)
+	var wg sync.WaitGroup
+	for _, id := range []uuid.UUID{first.ID, second.ID} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = w.Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: id})
+		}()
+		time.Sleep(200 * time.Millisecond) // the first takes the site
+	}
+	waited := false
+	for i := 0; i < 20 && !waited; i++ {
+		got, _ := db.GetImport(ctx, owner, second.ID)
+		waited = got.Waiting
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !waited {
+		t.Fatal("the second import never said it was waiting")
+	}
+	close(g.open)
+	wg.Wait()
+	got, _ := db.GetImport(ctx, owner, second.ID)
+	if got.Status != "done" || got.Waiting {
+		t.Fatalf("after its turn: %+v", got)
+	}
+}
