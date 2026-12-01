@@ -11,14 +11,13 @@ describe("serverRequest", () => {
     });
   });
 
-  it("sends a Chess960 position as one FEN, without moves", () => {
-    const req = serverRequest("bnrkqbrn/pppppppp/8/8/8/8/PPPPPPPP/BNRKQBRN w KQkq - 0 1", [], 18, true);
-    expect(req).toEqual({
+  it("marks a Chess960 position, with its moves since the last castling", () => {
+    expect(serverRequest("bnrkqbrn/pppppppp/8/8/8/8/PPPPPPPP/BNRKQBRN w KQkq - 0 1", ["b1c3"], 18, true)).toEqual({
       fen: "bnrkqbrn/pppppppp/8/8/8/8/PPPPPPPP/BNRKQBRN w KQkq - 0 1",
+      moves: ["b1c3"],
       chess960: true,
       depth: 18,
       multipv: 3,
     });
-    expect("moves" in req).toBe(false);
   });
 });

@@ -4,11 +4,13 @@
 import { Chess, validateFen } from "chess.js";
 import {
   CHESS960_TAG,
+  isChess960Fen,
   isPromotion960,
   load960,
   outcome960,
   play960,
   pvToSan960,
+  start960,
   targets960,
   toPgn960,
 } from "./chess960";
@@ -86,6 +88,20 @@ export const ucisUpTo = (game: Game, cursor: number): string[] =>
   game.plies.slice(0, Math.max(0, cursor)).map((p) => p.uci);
 
 /**
+ * What the server needs to search the position at `cursor`: a standard game's start and every
+ * move; a Chess960 game's position after its last castling or change of castling rights, and
+ * the moves since (the server cannot replay 960 castling, and nothing before can repeat).
+ */
+export function searchFrom(game: Game, cursor: number): { fen: string; moves: string[] } {
+  if (game.variant !== "chess960") return { fen: game.startFen, moves: ucisUpTo(game, cursor) };
+  const end = Math.max(0, Math.min(cursor, game.plies.length));
+  const rights = (fen: string) => fen.split(" ")[2];
+  let from = end;
+  while (from > 0 && rights(fenAt(game, from)) === rights(fenAt(game, from - 1))) from -= 1;
+  return { fen: fenAt(game, from), moves: game.plies.slice(from, end).map((p) => p.uci) };
+}
+
+/**
  * Plays a move in the position at `cursor`. Anything after the cursor is replaced, as on a
  * score sheet where you cross out and continue. Returns undefined when the move is illegal.
  */
@@ -133,6 +149,10 @@ export function load(text: string): LoadResult {
   const input = text.trim();
   if (input === "") return { ok: false, error: "Paste a FEN or a PGN first." };
   if (/^[1-8pnbrqkPNBRQK/]+\s+[wb]\s/.test(input)) {
+    if (isChess960Fen(input)) {
+      const start = start960(input);
+      return start.ok ? { ok: true, game: { ...newGame(start.fen), variant: "chess960" } } : start;
+    }
     const start = normalizeStart(input);
     return start.ok ? { ok: true, game: newGame(start.fen) } : start;
   }
@@ -231,12 +251,16 @@ export function outcome(fen: string, variant: Variant = "standard"): "checkmate"
   return undefined;
 }
 
+/** `fen` with no castling rights: chess.js cannot read a Chess960 right named by file (Cgc), and
+ *  check, the king's square and where pieces stand do not depend on castling. */
+const boardOnly = (fen: string): string => fen.split(" ").map((f, i) => (i === 2 ? "-" : f)).join(" ");
+
 /** Whether the side to move in `fen` is in check. */
-export const inCheck = (fen: string): boolean => new Chess(fen).inCheck();
+export const inCheck = (fen: string): boolean => new Chess(boardOnly(fen)).inCheck();
 
 /** The square of the king of `side` in `fen`, for the check mark. */
 export function kingSquare(fen: string, side: "w" | "b"): string | undefined {
-  const chess = new Chess(fen);
+  const chess = new Chess(boardOnly(fen));
   for (const row of chess.board()) {
     for (const sq of row) {
       if (sq && sq.type === "k" && sq.color === side) return sq.square;
@@ -247,7 +271,7 @@ export function kingSquare(fen: string, side: "w" | "b"): string | undefined {
 
 /** Every piece on the board and its square, as `wK`, `bP`…, read by chess.js. */
 export function placement(fen: string): { square: string; piece: string }[] {
-  return new Chess(fen)
+  return new Chess(boardOnly(fen))
     .board()
     .flat()
     .flatMap((sq) => (sq ? [{ square: sq.square, piece: `${sq.color}${sq.type.toUpperCase()}` }] : []));

@@ -9,6 +9,22 @@ import type { Move } from "chessops/types";
 import { makeSquare, makeUci, parseSquare, parseUci } from "chessops/util";
 import type { Game, LoadResult, Ply } from "./game";
 
+const STANDARD_BOARD = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+// Every piece on its back rank, every pawn on its own rank: a Chess960 start.
+const SHUFFLED_START = /^[rnbqk]{8}\/p{8}\/8\/8\/8\/8\/P{8}\/[RNBQK]{8}$/;
+
+/** A FEN that can only be Chess960: castling named by file (GCgc), or a shuffled start. */
+export function isChess960Fen(fen: string): boolean {
+  const [board = "", , castling = ""] = fen.trim().split(/\s+/);
+  return /[A-Ha-h]/.test(castling) || (board !== STANDARD_BOARD && SHUFFLED_START.test(board));
+}
+
+/** A Chess960 FEN as this board writes it, or why it cannot be set up. */
+export function start960(fen: string): { ok: true; fen: string } | { ok: false; error: string } {
+  const pos = position(fen.trim().split(/\s+/).join(" "));
+  return pos ? { ok: true, fen: makeFen(pos.toSetup()) } : { ok: false, error: "That Chess960 FEN cannot be set up." };
+}
+
 /** A Variant tag that names Chess960, as the sites write it. */
 export const CHESS960_TAG = /\[Variant\s+"(?:chess\s*960|fischerandom|fischerrandom|freestyle)"\]/i;
 

@@ -242,7 +242,7 @@ func TestBadRequests(t *testing.T) {
 		"depth null":         {`{"fen":"` + startFEN + `","depth":null}`, "invalid-request"},
 		"multipv null":       {`{"fen":"` + startFEN + `","multipv":null}`, "invalid-request"},
 		"depth not a number": {`{"fen":"` + startFEN + `","depth":"deep"}`, "invalid-request"},
-		"960 with moves":     {`{"fen":"` + startFEN + `","moves":["e2e4"],"chess960":true}`, "invalid-request"},
+		"960 castling move":  {`{"fen":"4kr2/8/8/8/8/7p/7P/6KR w H - 0 1","moves":["g1h1"],"chess960":true}`, "invalid-position"},
 		"960 not a bool":     {`{"fen":"` + startFEN + `","chess960":"yes"}`, "invalid-request"},
 		"960 null":           {`{"fen":"` + startFEN + `","chess960":null}`, "invalid-request"},
 		"960 bad board":      {`{"fen":"8/8/8/8/8/8/8/4K3 w - - 0 1","chess960":true}`, "invalid-position"},
@@ -275,6 +275,11 @@ func TestChess960ReachesTheEngineAsOneFEN(t *testing.T) {
 	req := f.last.Load().(engine.Request)
 	if !req.Chess960 || req.FEN != "bnrkqbrn/pppppppp/8/8/8/8/PPPPPPPP/BNRKQBRN w GCgc - 0 1" || len(req.Moves) != 0 {
 		t.Fatalf("%+v", req)
+	}
+	// With the moves since the last castling, for repetitions.
+	_ = post(t, srv.URL+"/v1/analysis/positions", `{"fen":"`+fen+`","moves":["b1c3","b8c6"],"chess960":true,"depth":5}`, "")
+	if req := f.last.Load().(engine.Request); !req.Chess960 || len(req.Moves) != 2 || req.FEN != "bnrkqbrn/pppppppp/8/8/8/8/PPPPPPPP/BNRKQBRN w GCgc - 0 1" {
+		t.Fatalf("with moves %+v", req)
 	}
 	// A standard request is as before.
 	_ = post(t, srv.URL+"/v1/analysis/positions", `{"fen":"`+startFEN+`","moves":["e2e4"],"depth":5}`, "")

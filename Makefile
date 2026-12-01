@@ -81,7 +81,7 @@ in-toolchain:
 check-desktop:
 	@if [ -f apps/desktop/package.json ]; then cd apps/desktop && pnpm check; else echo "apps/desktop not created yet (M0): skipped"; fi
 
-## clean          free disk: the desktop's Rust build and WebKit cache, unused Docker build cache, dangling images, unnamed volumes
+## clean          free disk: the desktop's Rust build and WebKit cache, unused Docker build cache, dangling images, unnamed volumes, the Go/uv/Maven caches (rg-cache volume and build cache mounts)
 # The next `pnpm tauri:dev` rebuilds the Rust side once (about a minute). Named volumes (the
 # databases, the toolchain caches, other projects') are never touched: `docker volume prune` without
 # --all removes only unnamed volumes no container uses, which every Testcontainers database leaves.
@@ -89,8 +89,10 @@ clean:
 	cd apps/desktop/src-tauri && cargo clean
 	rm -rf apps/desktop/node_modules/.vite "$$HOME/.local/share/dev.royalegambit.ultimate/WebKitCache"
 	-docker builder prune -f
+	-docker builder prune -f --filter type=exec.cachemount
 	-docker image prune -f
 	-docker volume prune -f
+	-docker volume rm rg-cache
 	@df -h /
 
 ## smoke          start infra, templates and services in Docker, check health and the contracts, then stop
