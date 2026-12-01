@@ -182,6 +182,10 @@ func run(m *testing.M) int {
 				"photo": map[string]any{"small": people.URL + "/s.webp", "medium": people.URL + "/m.webp", "credit": "Someone"}})
 		case "/api/fide/player/503":
 			w.WriteHeader(http.StatusBadGateway)
+		case "/pub/player/hikaru":
+			_ = json.NewEncoder(w).Encode(map[string]any{"username": "hikaru", "name": "Hikaru Nakamura", "title": "GM"})
+		case "/api/player/autocomplete":
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": []map[string]any{{"id": "hikaru", "name": "Hikaru"}}})
 		case "/s.webp", "/m.webp":
 			w.Header().Set("Content-Type", "image/webp")
 			_, _ = w.Write([]byte("RIFF\x00\x00\x00\x00WEBPVP8 " + r.URL.Path))
@@ -643,6 +647,18 @@ func TestFidePlayersAndPhotos(t *testing.T) {
 	if code, _, _ := call(t, "GET", "/v1/players/chesscom/nobody/avatar", me, nil); code != 404 {
 		t.Fatalf("no avatar: %d", code)
 	}
+
+	code, found, _ = call(t, "GET", "/v1/players/accounts?q=hikaru", me, nil)
+	items, _ = found["items"].([]any)
+	if code != 200 || len(items) != 2 || items[0].(map[string]any)["name"] != "Hikaru Nakamura" ||
+		items[1].(map[string]any)["site"] != "lichess" {
+		t.Fatalf("accounts %d %v", code, found)
+	}
+	for _, q := range []string{"", "ab", "a%2Fb"} {
+		if code, _, _ := call(t, "GET", "/v1/players/accounts?q="+q, me, nil); code != 400 {
+			t.Errorf("accounts q=%q: %d", q, code)
+		}
+	}
 }
 
 func TestOverTheBoardImportNeedsAFideID(t *testing.T) {
@@ -657,12 +673,12 @@ func TestOverTheBoardImportNeedsAFideID(t *testing.T) {
 	if code != 202 || job["player"] != "Carlsen, Magnus" || job["site"] != "otb" {
 		t.Fatalf("%d %v", code, job)
 	}
-	// Years: for otb only, from 1990 to 2100, in order.
+	// Years: from 1990 to 2100, in order.
 	for _, body := range []map[string]any{
 		{"site": "otb", "username": "1503014", "from_year": 2025, "to_year": 2020},
 		{"site": "otb", "username": "1503014", "from_year": 1800},
 		{"site": "otb", "username": "1503014", "to_year": nil},
-		{"site": "lichess", "username": "someone", "from_year": 2022},
+		{"site": "lichess", "username": "someone", "from_year": 2025, "to_year": 2022},
 	} {
 		if code, out, _ := call(t, "POST", "/v1/imports", me, body); code != 400 {
 			t.Errorf("%v: %d %v", body, code, out)
@@ -672,6 +688,12 @@ func TestOverTheBoardImportNeedsAFideID(t *testing.T) {
 	code, job, _ = call(t, "POST", "/v1/imports", other, map[string]any{"site": "otb", "username": "1503014", "from_year": 2022, "to_year": 2024})
 	if code != 202 || job["from_year"] != float64(2022) || job["to_year"] != float64(2024) {
 		t.Fatalf("years: %d %v", code, job)
+	}
+	// An online import takes years too, and how many games.
+	code, job, _ = call(t, "POST", "/v1/imports", other, map[string]any{"site": "lichess", "username": "someone",
+		"from_year": 2023, "max_games": 200})
+	if code != 202 || job["from_year"] != float64(2023) || job["to_year"] != nil || job["max_games"] != float64(200) {
+		t.Fatalf("lichess years: %d %v", code, job)
 	}
 	// Every source the contract names is a filter.
 	for _, src := range []string{"lichess", "chesscom", "otb", "pgn"} {

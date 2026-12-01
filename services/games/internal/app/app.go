@@ -83,6 +83,7 @@ func New(opts Options) *gin.Engine {
 	v1.GET("/games/storage", s.storage)
 	v1.GET("/games/:id", s.getGame)
 	v1.DELETE("/games/:id", s.deleteGame)
+	v1.GET("/players/accounts", s.searchAccounts)
 	v1.GET("/players/fide", s.searchFide)
 	v1.GET("/players/fide/:id", s.fidePlayer)
 	v1.GET("/players/fide/:id/photo", s.fidePhoto)
@@ -619,6 +620,19 @@ func (s *server) playersFailed(c *gin.Context, err error) {
 
 var fideIDPattern = regexp.MustCompile(`^[0-9]{1,10}$`)
 
+func (s *server) searchAccounts(c *gin.Context) {
+	found, err := s.Players.Accounts(c.Request.Context(), c.Query("q"))
+	if errors.Is(err, players.ErrNotFound) {
+		invalid(c, "q is the start of a username: 3 to 30 letters, digits, - or _")
+		return
+	}
+	if err != nil {
+		s.playersFailed(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": found})
+}
+
 func (s *server) searchFide(c *gin.Context) {
 	q := strings.TrimSpace(c.Query("q"))
 	if utf8.RuneCountInString(q) < 3 || len(c.Query("q")) > 60 || !plainText(q) {
@@ -719,7 +733,7 @@ func (s *server) startImport(c *gin.Context) {
 		invalid(c, "for otb, username is the player's FIDE id, digits only")
 		return
 	}
-	// Years: whole numbers from 1990 to 2100, for otb only, the first not after the last.
+	// Years: whole numbers from 1990 to 2100, the first not after the last.
 	var years store.Years
 	for _, y := range []struct {
 		raw json.RawMessage
@@ -736,9 +750,6 @@ func (s *server) startImport(c *gin.Context) {
 		*y.dst = &n
 	}
 	switch {
-	case (years.From != nil || years.To != nil) && req.Site != "otb":
-		invalid(c, "from_year and to_year are for otb imports only")
-		return
 	case years.From != nil && years.To != nil && *years.From > *years.To:
 		invalid(c, "from_year is not after to_year")
 		return

@@ -15,8 +15,10 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -179,6 +181,83 @@ func (d *Directory) ChessComAvatar(ctx context.Context, name string) (Image, err
 		return Image{}, ErrNotFound
 	}
 	return d.image(ctx, "players:v1:chesscom-avatar:"+name, profile.Avatar)
+}
+
+// Account is a Lichess or Chess.com account (contract: Account).
+type Account struct {
+	Site     string  `json:"site"`
+	Username string  `json:"username"`
+	Title    *string `json:"title"`
+	Name     *string `json:"name"`
+}
+
+// Accounts previews the accounts a username may name: the Chess.com account named exactly q,
+// then at most 3 Lichess accounts whose username starts with q, the exact one first, then titled
+// ones (bots left out). A site that does not answer is left out; ErrUnavailable when neither does.
+func (d *Directory) Accounts(ctx context.Context, q string) ([]Account, error) {
+	if len(q) < 3 || !username.MatchString(q) {
+		return nil, ErrNotFound
+	}
+	lower := strings.ToLower(q)
+	var (
+		cc   struct{ Username, Name, Title string }
+		auto struct {
+			Result []struct{ Name, Title string }
+		}
+		ccErr, liErr error
+		wg           sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		ccErr = d.cachedJSON(ctx, "players:v1:chesscom:"+lower, playerTTL, d.ChessCom+"/pub/player/"+lower, &cc)
+	}()
+	go func() {
+		defer wg.Done()
+		liErr = d.cachedJSON(ctx, "players:v1:lichess-accounts:"+lower, time.Hour,
+			d.Lichess+"/api/player/autocomplete?"+url.Values{"term": {lower}, "object": {"true"}, "nb": {"12"}}.Encode(), &auto)
+	}()
+	wg.Wait()
+	failed := func(err error) bool { return err != nil && !errors.Is(err, ErrNotFound) }
+	if failed(ccErr) && failed(liErr) {
+		return nil, ccErr
+	}
+	out := []Account{}
+	if ccErr == nil && username.MatchString(cc.Username) {
+		out = append(out, Account{Site: "chesscom", Username: cc.Username, Title: nonEmpty(cc.Title), Name: nonEmpty(cc.Name)})
+	}
+	if liErr == nil {
+		li := auto.Result
+		rank := func(i int) int {
+			switch {
+			case strings.EqualFold(li[i].Name, q):
+				return 0
+			case li[i].Title != "":
+				return 1
+			}
+			return 2
+		}
+		sort.SliceStable(li, func(i, j int) bool { return rank(i) < rank(j) })
+		n := 0
+		for _, a := range li {
+			if n == 3 {
+				break
+			}
+			if a.Title == "BOT" || !username.MatchString(a.Name) {
+				continue
+			}
+			out = append(out, Account{Site: "lichess", Username: a.Name, Title: nonEmpty(a.Title)})
+			n++
+		}
+	}
+	return out, nil
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // cachedJSON reads key from the cache, or fetches rawURL and keeps its body for ttl.

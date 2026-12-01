@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -38,8 +39,11 @@ var webp = []byte("RIFF\x00\x00\x00\x00WEBPVP8 fake")
 func sites(t *testing.T, calls *int) (*httptest.Server, *players.Directory) {
 	t.Helper()
 	var srv *httptest.Server
+	var mu sync.Mutex // Accounts asks both sites at once
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
 		*calls++
+		mu.Unlock()
 		switch r.URL.Path {
 		case "/api/fide/player":
 			_ = json.NewEncoder(w).Encode([]map[string]any{
@@ -54,7 +58,20 @@ func sites(t *testing.T, calls *int) (*httptest.Server, *players.Directory) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": 7, "name": "No Photo",
 				"photo": map[string]any{"small": "https://evil.example/x.webp"}})
 		case "/pub/player/hikaru":
-			_ = json.NewEncoder(w).Encode(map[string]any{"avatar": srv.URL + "/img/h.jpg"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"avatar": srv.URL + "/img/h.jpg", "username": "hikaru",
+				"name": "Hikaru Nakamura", "title": "GM"})
+		case "/api/player/autocomplete":
+			if r.URL.Query().Get("term") != "hikaru" || r.URL.Query().Get("object") != "true" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"result": []any{}})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": []map[string]any{
+				{"id": "hikaru5", "name": "hikaru5"},
+				{"id": "hikarufan", "name": "HikaruFan", "title": "BOT"},
+				{"id": "hikarub", "name": "HikaruB", "title": "IM"},
+				{"id": "hikaru", "name": "Hikaru"},
+				{"id": "bad/name", "name": "bad/name"},
+			}})
 		case "/img/s.webp", "/img/m.webp":
 			w.Header().Set("Content-Type", "image/webp")
 			_, _ = w.Write(webp)
@@ -162,6 +179,58 @@ func TestAPictureIsNotFetchedFromWhereARedirectPoints(t *testing.T) {
 	d2 := *d
 	d2.Lichess = redirecting.URL // the directory itself answers with a redirect off the sites
 	if _, err := d2.Fide(context.Background(), "99"); !errors.Is(err, players.ErrUnavailable) {
+		t.Fatalf("want ErrUnavailable, got %v", err)
+	}
+}
+
+func TestAccountsOnBothSitesExactFirstThenTitled(t *testing.T) {
+	calls := 0
+	srv, d := sites(t, &calls)
+	defer srv.Close()
+	found, err := d.Accounts(context.Background(), "Hikaru")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, a := range found {
+		got = append(got, a.Site+":"+a.Username)
+	}
+	want := "[chesscom:hikaru lichess:Hikaru lichess:HikaruB lichess:hikaru5]"
+	if fmt.Sprint(got) != want {
+		t.Fatalf("got %v, want %s (bots and bad names left out)", got, want)
+	}
+	if found[0].Name == nil || *found[0].Name != "Hikaru Nakamura" || found[0].Title == nil || *found[0].Title != "GM" {
+		t.Errorf("chess.com account %+v", found[0])
+	}
+	if found[2].Title == nil || *found[2].Title != "IM" || found[2].Name != nil {
+		t.Errorf("lichess account %+v", found[2])
+	}
+	before := calls
+	if _, err := d.Accounts(context.Background(), "hikaru"); err != nil || calls != before {
+		t.Errorf("asked again: %d calls, %v", calls-before, err)
+	}
+}
+
+func TestAccountsLeaveOutASiteThatHasNone(t *testing.T) {
+	calls := 0
+	srv, d := sites(t, &calls)
+	defer srv.Close()
+	found, err := d.Accounts(context.Background(), "nobody")
+	if err != nil || len(found) != 0 {
+		t.Fatalf("%v %+v", err, found)
+	}
+	if _, err := d.Accounts(context.Background(), "a/b"); !errors.Is(err, players.ErrNotFound) {
+		t.Errorf("bad name: %v", err)
+	}
+}
+
+func TestAccountsUnavailableWhenNeitherSiteAnswers(t *testing.T) {
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer down.Close()
+	d := &players.Directory{Lichess: down.URL, ChessCom: down.URL, UserAgent: "test"}
+	if _, err := d.Accounts(context.Background(), "hikaru"); !errors.Is(err, players.ErrUnavailable) {
 		t.Fatalf("want ErrUnavailable, got %v", err)
 	}
 }

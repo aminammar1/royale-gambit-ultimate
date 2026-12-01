@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -59,6 +60,28 @@ func TestLichessStreamsStandardGames(t *testing.T) {
 	// Chess960 is not standard chess; a standard game from a set position is.
 	if len(got) != 3 || !strings.Contains(got[0], "w0") || !strings.Contains(got[1], "w2") || !strings.Contains(got[2], "w3") {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestLichessBetweenYears(t *testing.T) {
+	var q url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q = r.URL.Query()
+	}))
+	defer srv.Close()
+	ctx := sites.WithYears(context.Background(), 2022, 2023)
+	if err := (&sites.Lichess{Base: srv.URL, UserAgent: ua, Wait: noWait}).Fetch(ctx, "alice", 5, func(string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	since := time.Date(2022, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
+	until := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
+	if q.Get("since") != fmt.Sprint(since) || q.Get("until") != fmt.Sprint(until) {
+		t.Fatalf("since %q until %q", q.Get("since"), q.Get("until"))
+	}
+	ctx = sites.WithYears(context.Background(), 2022, 0)
+	_ = (&sites.Lichess{Base: srv.URL, UserAgent: ua, Wait: noWait}).Fetch(ctx, "alice", 5, func(string) error { return nil })
+	if q.Get("since") != fmt.Sprint(since) || q.Has("until") {
+		t.Fatalf("open end: since %q until %q", q.Get("since"), q.Get("until"))
 	}
 }
 
@@ -152,6 +175,25 @@ func TestChessComNewestMonthFirstNewestGameFirst(t *testing.T) {
 		if !strings.Contains(got[i], want[i]) {
 			t.Fatalf("game %d is %q, want %s", i, got[i], want[i])
 		}
+	}
+}
+
+func TestChessComBetweenYears(t *testing.T) {
+	srv := chessCom(t)
+	defer srv.Close()
+	got, err := collect(t, &sites.ChessCom{Base: srv.URL, UserAgent: ua, Wait: noWait}, "carol", 10)
+	if err != nil || len(got) != 4 {
+		t.Fatalf("all years: %v %q", err, got)
+	}
+	ctx := sites.WithYears(context.Background(), 0, 2024)
+	got = nil
+	err = (&sites.ChessCom{Base: srv.URL, UserAgent: ua, Wait: noWait}).Fetch(ctx, "carol", 10, func(p string) error {
+		got = append(got, p)
+		return nil
+	})
+	// Only December 2024 (5, then 4).
+	if err != nil || len(got) != 2 || !strings.Contains(got[0], "w5") || !strings.Contains(got[1], "w4") {
+		t.Fatalf("to 2024: %v %q", err, got)
 	}
 }
 
