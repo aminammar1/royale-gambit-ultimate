@@ -164,7 +164,7 @@ export function ImportStatus({ imports }: { imports: Importing }) {
   const { job, line, busy, readFile } = imports;
   const file = useRef<HTMLInputElement>(null);
   return (
-    <section aria-labelledby="import-games" className="mt-10">
+    <section aria-labelledby="import-games">
       <h3 id="import-games" className="label border-b border-ink pb-2 text-ink-2">
         Imports
       </h3>
@@ -175,7 +175,7 @@ export function ImportStatus({ imports }: { imports: Importing }) {
         {job
           ? progressLine(job)
           : (line ??
-            "Type a username in the search box to import its games from Lichess or Chess.com, or a titled player's name for their tournament games.")}
+            "Type your Lichess or Chess.com username in the search box to import your games, an opponent's to prepare against them, or a titled player's name for their tournament games.")}
       </p>
       <input
         ref={file}

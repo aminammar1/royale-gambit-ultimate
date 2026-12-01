@@ -83,6 +83,8 @@ type SettingsState = {
   pieceSpeed: PieceSpeed;
   highlight: HighlightColour;
   markColour: HighlightColour;
+  /** The player's own names in their games (Lichess and Chess.com usernames): the Library opens on them. */
+  myNames: string[];
 };
 
 export const DEFAULTS: Omit<SettingsState, "loaded"> = {
@@ -95,6 +97,7 @@ export const DEFAULTS: Omit<SettingsState, "loaded"> = {
   pieceSpeed: "fast",
   highlight: "theme",
   markColour: "red",
+  myNames: [],
 };
 
 export const useSettings = create<SettingsState>(() => ({ loaded: false, ...DEFAULTS }));
@@ -105,6 +108,25 @@ const DISPLAY_KEYS: Record<keyof BoardDisplay, string> = {
   legalMoves: "board_legal_moves",
   arrows: "board_arrows",
 };
+
+/** How many of the player's own names are kept. */
+const MY_NAMES = 4;
+
+/** A stored list of names: a JSON array of strings, anything else is none. */
+function namesOf(value: string | undefined): string[] {
+  try {
+    const list: unknown = JSON.parse(value ?? "[]");
+    return Array.isArray(list) ? list.filter((n): n is string => typeof n === "string").slice(0, MY_NAMES) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** `names` with `name` first (case ignored, once), or without it. */
+export function withMyName(names: readonly string[], name: string, mine: boolean): string[] {
+  const rest = names.filter((n) => n.toLowerCase() !== name.toLowerCase());
+  return mine ? [name, ...rest].slice(0, MY_NAMES) : rest;
+}
 
 /** Reads the stored rows over the defaults; a value this version does not know is ignored. */
 export function fromRows(rows: Record<string, string>): Omit<SettingsState, "loaded"> {
@@ -127,6 +149,7 @@ export function fromRows(rows: Record<string, string>): Omit<SettingsState, "loa
     pieceSpeed: speed && PIECE_SPEEDS.includes(speed) ? speed : DEFAULTS.pieceSpeed,
     highlight: highlightOf(rows.board_highlight, DEFAULTS.highlight),
     markColour: highlightOf(rows.board_mark_colour, DEFAULTS.markColour),
+    myNames: namesOf(rows.library_my_names),
   };
 }
 
@@ -184,6 +207,12 @@ export const settingsDb = {
   setEdition: (edition: EditionSetting) => {
     useSettings.setState({ edition });
     void save("edition", edition);
+  },
+  /** Marks `name` as one of the player's own, or no longer (Library: "This is me"). */
+  setMyName: (name: string, mine: boolean) => {
+    const myNames = withMyName(useSettings.getState().myNames, name, mine);
+    useSettings.setState({ myNames });
+    void save("library_my_names", JSON.stringify(myNames));
   },
   /** Back to the defaults, saved (Board & pieces, "Reset"). */
   resetBoard: () => {

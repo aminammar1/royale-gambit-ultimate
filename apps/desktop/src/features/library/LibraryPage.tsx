@@ -17,6 +17,7 @@ import {
 import { useSession } from "../../api/auth/session";
 import { toApiError } from "../../api/problem";
 import { useEdition } from "../../app/edition";
+import { settingsDb, useSettings } from "../../db/settings";
 import { editionDate } from "../../app/editionDate";
 import { Button } from "../../ui/Button";
 import { Masthead } from "../../ui/Masthead";
@@ -35,6 +36,7 @@ import {
   ratingsLabel,
   resultLabel,
   say,
+  sideOf,
   sizeLabel,
   SITE_NAMES,
   SPEED_NAMES,
@@ -138,8 +140,12 @@ function Notice({ status }: { status: string }) {
 function Archive({ onCount }: { onCount: (line: string) => void }) {
   const navigate = useNavigate();
   const [text, setText] = useState("");
-  // The player whose games the catalogue shows, chosen from the search box's suggestions.
-  const [player, setPlayer] = useState<string>();
+  // The player whose games the catalogue shows, chosen from the search box's suggestions: until
+  // one is chosen (undefined) the player's own, when they said which names are theirs; null is
+  // every player's games.
+  const [chosen, setChosen] = useState<string | null>();
+  const myNames = useSettings((s) => s.myNames);
+  const player = chosen === undefined ? myNames[0] : (chosen ?? undefined);
   const [result, setResult] = useState<ResultFilter>("");
   const [color, setColor] = useState<ColorFilter>("");
   // An opening's code, set from the player card's openings.
@@ -178,8 +184,8 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     setSpeed("");
     setSort("newest");
   }
-  function showPlayer(name?: string) {
-    setPlayer(name);
+  function showPlayer(name: string | null) {
+    setChosen(name);
     setText("");
     clearFilters();
   }
@@ -269,7 +275,12 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
         return;
       case "import":
         showPlayer(c.username);
-        void imports.start(c.site, c.username);
+        void (async () => {
+          // The first username filed into an empty archive is the player's own: asked before it fills.
+          const st = await games.storage().catch(() => undefined);
+          if (st?.games === 0) settingsDb.setMyName(c.username, true);
+          await imports.start(c.site, c.username);
+        })();
         return;
     }
   }
@@ -289,9 +300,30 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
           text={text}
           onText={setText}
           player={player}
-          onClearPlayer={() => showPlayer(undefined)}
+          onClearPlayer={() => showPlayer(null)}
           onChoose={choose}
+          mine={myNames}
         />
+
+        {player ? (
+          <PlayerPanel
+            player={player}
+            filed={filed + changed}
+            onLichess={items.some((g) => g.source === "lichess")}
+            updating={imports.busy}
+            onUpdate={(site, username) => void imports.start(site, username)}
+            onOpening={(side, o) => {
+              setColor(side);
+              setResult("");
+              if (o.eco) setEco(o.eco);
+              else if (o.opening) setText(o.opening);
+            }}
+            onDeleted={() => {
+              showPlayer(null);
+              setFiled((n) => n + 1);
+            }}
+          />
+        ) : null}
 
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
           {player ? (
@@ -370,6 +402,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
             <li key={g.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_19rem]">
               <IndexCard
                 game={g}
+                player={player}
                 onOpen={() => void navigate(`/analyze?game=${g.id}`)}
                 onRemove={() => void remove(g)}
                 removing={removing.has(g.id)}
@@ -388,24 +421,6 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
       </section>
 
       <aside className="border-l border-rule pl-7 max-[1279px]:border-l-0 max-[1279px]:pl-0">
-        <PlayerPanel
-          player={player}
-          filed={filed + changed}
-          onLichess={items.some((g) => g.source === "lichess")}
-          updating={imports.busy}
-          onUpdate={(site, username) => void imports.start(site, username)}
-          onOpening={(side, o) => {
-            setColor(side);
-            setResult("");
-            if (o.eco) setEco(o.eco);
-            else if (o.opening) setText(o.opening);
-          }}
-          onDeleted={() => {
-            showPlayer(undefined);
-            setFiled((n) => n + 1);
-          }}
-        />
-
         <ImportStatus imports={imports} />
 
         <PopularPanel onOpen={(g) => void navigate(`/analyze?top=${g.db}:${g.id}`)} />
@@ -449,16 +464,21 @@ function Pick<T extends string>({
 /** One game as an index card (board: Card catalogue), with a corner to take it out of the archive. */
 function IndexCard({
   game: g,
+  player,
   onOpen,
   onRemove,
   removing,
 }: {
   game: GameSummary;
+  /** The player whose games are shown: the card is written from their side. */
+  player?: string;
   onOpen: () => void;
   onRemove: () => void;
   removing: boolean;
 }) {
   const ruled = "border-b border-rule px-5 py-2";
+  const side = player ? sideOf(g, player) : undefined;
+  const players = side ? `vs ${side.opponent}` : `${g.white} – ${g.black}`;
   return (
     <div
       className={`group relative transition-opacity duration-200 ${removing ? "pointer-events-none opacity-50" : ""}`}
@@ -467,7 +487,7 @@ function IndexCard({
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`${g.white} against ${g.black}, ${resultLabel(g.result)}${g.opening ? `, ${g.opening}` : ""}. Open in Analysis`}
+        aria-label={`${side ? `${player} ${side.outcome.toLowerCase()} with ${side.color} against ${side.opponent}` : `${g.white} against ${g.black}, ${resultLabel(g.result)}`}${g.opening ? `, ${g.opening}` : ""}. Open in Analysis`}
         className="group block w-full border border-ink bg-paper text-left transition-colors duration-150 hover:bg-paper-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
         <div className="flex items-baseline justify-between gap-3 px-5 pt-3.5 pb-2.5">
@@ -475,16 +495,17 @@ function IndexCard({
             title={`${g.white} – ${g.black}`}
             className="min-w-0 truncate font-label text-[length:var(--text-md)] font-semibold text-ink"
           >
-            {g.white} – {g.black}
+            {players}
           </span>
           <span className="shrink-0 font-label text-[length:var(--text-md)] font-semibold tabular-nums">
-            {resultLabel(g.result)}
+            {side ? side.outcome : resultLabel(g.result)}
           </span>
         </div>
         <div className="rule-double" />
         <p className={`${ruled} label text-ink-2`}>
           {g.eco ? `${g.eco} · ` : ""}
           {cardDate(g.played_at)}
+          {side ? ` · ${side.color}` : ""}
         </p>
         <p className={`${ruled} truncate font-label text-[length:var(--text-md)] text-ink`}>
           {g.opening ?? "Opening not named"}
@@ -495,7 +516,7 @@ function IndexCard({
           {g.speed ? ` · ${SPEED_NAMES[g.speed]}` : ""}
         </p>
         <p className={`${ruled} h-9 font-mono text-[length:var(--text-sm)] text-ink-2 tabular-nums`}>
-          {ratingsLabel(g)}
+          {side ? side.ratings : ratingsLabel(g)}
         </p>
         <div className="flex justify-center py-3">
           <span aria-hidden className="size-3.5 rounded-full border border-ink-2" />
@@ -522,9 +543,10 @@ function IndexCard({
 type Opening = PlayerStats["openings"][number];
 
 /**
- * The player whose games are shown: their photo, record by colour and the openings they play
- * with each colour (to prepare against them: a click shows those games), and a way to fetch
- * their newest games from where they came from.
+ * The player whose games are shown, above their cards: photo, record by colour, and the openings
+ * they play with White and with Black (to prepare against them: a click shows those games).
+ * Their newest games can be fetched from where they came from; one's own names are marked
+ * "This is me", and the Library opens on them.
  */
 function PlayerPanel({
   player,
@@ -535,7 +557,7 @@ function PlayerPanel({
   onOpening,
   onDeleted,
 }: {
-  player?: string;
+  player: string;
   filed: number;
   /** Some of the games on show came from Lichess: the name is a Lichess username. */
   onLichess: boolean;
@@ -549,7 +571,6 @@ function PlayerPanel({
   const [answer, setAnswer] = useState<{ asked: string; stats: PlayerStats }>();
   const stats = answer?.asked === asked ? answer.stats : undefined;
   useEffect(() => {
-    if (!player) return;
     let live = true;
     games
       .stats(player)
@@ -592,6 +613,8 @@ function PlayerPanel({
         ? { site: "lichess", username: stats.player }
         : undefined;
 
+  const me = useSettings((s) => s.myNames.some((n) => n.toLowerCase() === player.toLowerCase()));
+
   const [deleted, setDeleted] = useState<string>();
   const [asking, setAsking] = useState(false);
   async function deleteTheirs(name: string) {
@@ -604,16 +627,17 @@ function PlayerPanel({
     }
   }
 
+  const some = stats !== undefined && stats.games > 0;
+  const action = "label text-ink-2 underline-offset-4 hover:text-ink hover:underline";
   return (
-    <>
-      <h3 className="label border-b border-ink pb-2 text-ink-2">Player</h3>
-      <div className="mt-3 border-[3px] border-double border-ink p-1">
-        <div className="border border-ink px-4 py-3">
-          {player ? (
+    <section aria-label={`${player}'s record`} className="mt-6 border-[3px] border-double border-ink p-1">
+      <div className="border border-ink px-5 py-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,16rem)] gap-x-7 gap-y-3 max-[1100px]:grid-cols-1">
+          <div className="min-w-0">
             <div className="flex items-start gap-3">
-              {stats && stats.games > 0 ? <PlayerPhoto name={stats.player} of={picture} className="size-16" /> : null}
+              <PlayerPhoto name={stats?.player ?? player} of={picture} className="size-16 shrink-0" />
               <div className="min-w-0">
-                <p className="font-masthead text-[length:var(--text-xl)] leading-tight font-bold [overflow-wrap:anywhere]">
+                <p className="font-masthead text-[length:var(--text-xl)] leading-tight font-bold break-words">
                   {card ? fideName(card.name) : (stats?.player ?? player)}
                 </p>
                 <p className="mt-1 font-mono text-[length:var(--text-sm)] text-ink-2">
@@ -630,66 +654,98 @@ function PlayerPanel({
                 </p>
               </div>
             </div>
-          ) : (
-            <p className="font-body text-[length:var(--text-md)] text-ink-2">
-              Type your username in the search box to see your games, or an opponent's name to see what they play.
-            </p>
-          )}
+            {card?.photo?.credit && picture && "fide" in picture ? (
+              <p className="mt-1.5 font-mono text-[length:var(--text-xs)] text-ink-2">
+                Photo: {creditLine(card.photo.credit)}
+              </p>
+            ) : null}
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button
+                type="button"
+                aria-pressed={me}
+                onClick={() => settingsDb.setMyName(stats?.player ?? player, !me)}
+                title="The Library opens on your own games"
+                className={`label rounded-[var(--radius)] border px-2.5 py-1 ${me ? "border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
+              >
+                {me ? "✓ This is me" : "This is me"}
+              </button>
+              {some && from ? (
+                <button
+                  type="button"
+                  disabled={updating}
+                  onClick={() => onUpdate(from.site, from.username)}
+                  className={`${action} disabled:opacity-50`}
+                >
+                  {updating ? "Importing…" : `Fetch new games from ${SITE_NAMES[from.site]}`}
+                </button>
+              ) : null}
+              {some ? (
+                <button type="button" onClick={() => setAsking(true)} className={action}>
+                  Delete their games…
+                </button>
+              ) : null}
+            </div>
+            {deleted ? (
+              <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2" role="status">
+                {deleted}
+              </p>
+            ) : null}
+          </div>
+          <div className="min-w-0">
+            {some ? (
+              <table className="w-full font-mono text-[length:var(--text-sm)]">
+                <caption className="sr-only">Results by colour</caption>
+                <thead>
+                  <tr className="label text-ink-2">
+                    <th className="py-1 text-left font-normal">As</th>
+                    <th className="py-1 text-right font-normal">W</th>
+                    <th className="py-1 text-right font-normal">D</th>
+                    <th className="py-1 text-right font-normal">L</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(
+                    [
+                      ["White", stats.as_white],
+                      ["Black", stats.as_black],
+                    ] as const
+                  ).map(([side, r]) => (
+                    <tr key={side} className="border-t border-rule">
+                      <td className="py-1">{side}</td>
+                      <td className="py-1 text-right tabular-nums">{r.wins}</td>
+                      <td className="py-1 text-right tabular-nums">{r.draws}</td>
+                      <td className="py-1 text-right tabular-nums">{r.losses}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : stats ? (
+              <p className="font-body text-[length:var(--text-md)] text-ink-2">
+                {updating ? "Their games appear as they are imported." : "No games of theirs in the archive yet."}
+              </p>
+            ) : null}
+          </div>
         </div>
-      </div>
-      {card?.photo?.credit && picture && "fide" in picture ? (
-        <p className="mt-1.5 font-mono text-[length:var(--text-xs)] text-ink-2">
-          Photo: {creditLine(card.photo.credit)}
-        </p>
-      ) : null}
-      {stats && stats.games > 0 ? (
-        <table className="mt-4 w-full font-mono text-[length:var(--text-sm)]">
-          <caption className="sr-only">Results by colour</caption>
-          <thead>
-            <tr className="label text-ink-2">
-              <th className="py-1 text-left font-normal">As</th>
-              <th className="py-1 text-right font-normal">W</th>
-              <th className="py-1 text-right font-normal">D</th>
-              <th className="py-1 text-right font-normal">L</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(
-              [
-                ["White", stats.as_white],
-                ["Black", stats.as_black],
-              ] as const
-            ).map(([side, r]) => (
-              <tr key={side} className="border-t border-rule">
-                <td className="py-1.5">{side}</td>
-                <td className="py-1.5 text-right tabular-nums">{r.wins}</td>
-                <td className="py-1.5 text-right tabular-nums">{r.draws}</td>
-                <td className="py-1.5 text-right tabular-nums">{r.losses}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
-      {stats
-        ? (
+        <div className="mt-4 grid grid-cols-2 gap-x-7 gap-y-4 max-[900px]:grid-cols-1">
+          {(
             [
-              ["white", "With White", stats.openings_white],
-              ["black", "With Black", stats.openings_black],
+              ["white", "With White", stats?.openings_white],
+              ["black", "With Black", stats?.openings_black],
             ] as const
-          ).map(([side, title, list]) =>
-            list.length > 0 ? (
-              <section key={side} aria-label={`${stats.player}'s openings ${title.toLowerCase()}`}>
-                <h4 className="label mt-5 flex justify-between text-ink-2">
-                  {title}
-                  <span aria-hidden>W/D/L</span>
-                </h4>
-                <ul className="mt-1">
+          ).map(([side, title, list]) => (
+            <section key={side} aria-label={`${player}'s openings ${title.toLowerCase()}`} className="min-w-0">
+              <h4 className="label flex justify-between border-b border-ink pb-1.5 text-ink-2">
+                {title}
+                <span aria-hidden>W/D/L</span>
+              </h4>
+              {list && list.length > 0 ? (
+                <ul>
                   {list.map((o) => (
                     <li key={`${o.eco}-${o.opening}`} className="border-b border-rule">
                       <button
                         type="button"
                         onClick={() => onOpening(side, o)}
-                        title={`Show these games ${title.toLowerCase()}`}
+                        title={`${o.opening ?? "Not named"}: show these games ${title.toLowerCase()}`}
                         className="flex w-full justify-between gap-3 py-1.5 text-left hover:bg-paper-2"
                       >
                         <span className="min-w-0 truncate font-label text-[length:var(--text-sm)]">
@@ -703,50 +759,31 @@ function PlayerPanel({
                     </li>
                   ))}
                 </ul>
-              </section>
-            ) : null,
-          )
-        : null}
-      {stats && stats.games > 0 && from ? (
-        <Button
-          variant="ghost"
-          className="mt-4 w-full"
-          disabled={updating}
-          onClick={() => onUpdate(from.site, from.username)}
-        >
-          {updating ? "Importing…" : `Fetch new games from ${SITE_NAMES[from.site]}`}
-        </Button>
-      ) : null}
-      {stats && stats.games > 0 ? (
-        <div className="mt-4">
-          <button
-            type="button"
-            onClick={() => setAsking(true)}
-            className="label text-ink-2 underline-offset-4 hover:text-ink hover:underline"
-          >
-            Delete {stats.player}'s games…
-          </button>
-          <ConfirmDialog
-            open={asking}
-            title={`Delete ${stats.player}'s games?`}
-            action={`Delete ${stats.games} ${stats.games === 1 ? "game" : "games"}`}
-            busyLabel={`Deleting ${stats.games} ${stats.games === 1 ? "game" : "games"}…`}
-            onConfirm={() => deleteTheirs(stats.player)}
-            onClose={() => setAsking(false)}
-          >
-            <p>
-              All {stats.games} of {stats.player}'s games in your archive, as White and as Black, are deleted, and leave
-              My games in the Explorer. Nothing changes on Lichess or Chess.com: you can import them again.
-            </p>
-          </ConfirmDialog>
+              ) : (
+                <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2">
+                  {stats ? "No games yet." : "…"}
+                </p>
+              )}
+            </section>
+          ))}
         </div>
+      </div>
+      {stats ? (
+        <ConfirmDialog
+          open={asking}
+          title={`Delete ${stats.player}'s games?`}
+          action={`Delete ${stats.games} ${stats.games === 1 ? "game" : "games"}`}
+          busyLabel={`Deleting ${stats.games} ${stats.games === 1 ? "game" : "games"}…`}
+          onConfirm={() => deleteTheirs(stats.player)}
+          onClose={() => setAsking(false)}
+        >
+          <p>
+            All {stats.games} of {stats.player}'s games in your archive, as White and as Black, are deleted, and leave
+            My games in the Explorer. Nothing changes on Lichess or Chess.com: you can import them again.
+          </p>
+        </ConfirmDialog>
       ) : null}
-      {deleted ? (
-        <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2" role="status">
-          {deleted}
-        </p>
-      ) : null}
-    </>
+    </section>
   );
 }
 

@@ -132,6 +132,33 @@ export function playersLike(found: readonly GameSummary[], search: string, max =
     .map((c) => c.name);
 }
 
+/** A game as one player saw it: whom they played, with which colour, and how it went. */
+export type Side = {
+  color: "White" | "Black";
+  opponent: string;
+  outcome: "Won" | "Lost" | "Drawn" | "Unfinished";
+  /** The player's rating, then the opponent's, as the card prints them: "3195 vs 2850"; "" when neither is known. */
+  ratings: string;
+};
+
+/** `g` from `player`'s side (case ignored); nothing when they did not play it. */
+export function sideOf(g: GameSummary, player: string): Side | undefined {
+  const p = player.toLowerCase();
+  const white = g.white.toLowerCase() === p;
+  if (!white && g.black.toLowerCase() !== p) return undefined;
+  const won = white ? "1-0" : "0-1";
+  const outcome =
+    g.result === won ? "Won" : g.result === "1/2-1/2" ? "Drawn" : g.result === "*" ? "Unfinished" : "Lost";
+  const mine = white ? g.white_elo : g.black_elo;
+  const theirs = white ? g.black_elo : g.white_elo;
+  return {
+    color: white ? "White" : "Black",
+    opponent: white ? g.black : g.white,
+    outcome,
+    ratings: mine == null && theirs == null ? "" : `${mine ?? "?"} vs ${theirs ?? "?"}`,
+  };
+}
+
 /** An import as one line, from queued to its end. */
 export function progressLine(job: ImportJob): string {
   const from =

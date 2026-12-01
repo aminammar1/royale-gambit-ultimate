@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULTS, GLIDE_MS, HIGHLIGHT_COLOURS, HIGHLIGHT_NAMES, fromRows } from "./settings";
+import { DEFAULTS, GLIDE_MS, HIGHLIGHT_COLOURS, HIGHLIGHT_NAMES, fromRows, withMyName } from "./settings";
 
 describe("saved settings", () => {
   it("fall back to the defaults on a new machine", () => {
@@ -50,5 +50,20 @@ describe("highlight colours", () => {
 
   it("every colour has a name for Board & pieces", () => {
     for (const c of HIGHLIGHT_COLOURS) expect(HIGHLIGHT_NAMES[c]).toBeTruthy();
+  });
+});
+
+describe("the player's own names", () => {
+  it("are read from a stored list, and nothing else", () => {
+    expect(fromRows({ library_my_names: '["DrNykterstein","magnus"]' }).myNames).toEqual(["DrNykterstein", "magnus"]);
+    expect(fromRows({ library_my_names: '{"a":1}' }).myNames).toEqual([]);
+    expect(fromRows({ library_my_names: "not json" }).myNames).toEqual([]);
+    expect(fromRows({ library_my_names: '["a",2,"b"]' }).myNames).toEqual(["a", "b"]);
+  });
+
+  it("put the newest first, once whatever its case, and keep four", () => {
+    expect(withMyName(["a", "B"], "b", true)).toEqual(["b", "a"]);
+    expect(withMyName(["a", "b", "c", "d"], "e", true)).toEqual(["e", "a", "b", "c"]);
+    expect(withMyName(["a", "B"], "b", false)).toEqual(["a"]);
   });
 });
