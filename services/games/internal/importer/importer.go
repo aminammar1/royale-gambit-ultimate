@@ -27,15 +27,21 @@ const (
 	Event = "import.requested"
 )
 
-var siteNames = map[string]string{"lichess": "Lichess", "chesscom": "Chess.com"}
+var siteNames = map[string]string{"lichess": "Lichess", "chesscom": "Chess.com", "otb": "Lichess's broadcasts"}
+
+// hosts says which site each import reads, so imports that read the same site wait for each other.
+var hosts = map[string]string{"lichess": "lichess", "chesscom": "chesscom", "otb": "lichess"}
 
 // Worker imports games for jobs.
 type Worker struct {
 	Store *store.Store
 	Sites map[string]sites.Fetcher
 	Log   *slog.Logger
-	// Batch is how many games are saved per transaction (and per progress update).
+	// Batch is how many games are saved per transaction (and per progress update) at most.
 	Batch int
+	// Every is how long games may wait to be saved (and counted) when they come slowly, one
+	// request each; 2 seconds when 0.
+	Every time.Duration
 
 	// siteLocks keeps to one fetch at a time per site, whatever the number of workers: Lichess
 	// asks API clients for one request at a time, and Chess.com limits parallel ones.
@@ -137,7 +143,13 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 	batch := max(w.Batch, 1)
 	var pending []*pgn.Game
 	fetched, saved, duplicates := 0, 0, 0
+	every := w.Every
+	if every <= 0 {
+		every = 2 * time.Second
+	}
+	flushed := time.Now()
 	flush := func() error {
+		flushed = time.Now()
 		if len(pending) > 0 {
 			res, err := w.Store.SaveGames(ctx, job.Owner, job.Site, &jobID, pending)
 			if err != nil {
@@ -151,10 +163,72 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 	}
 	// A failure to save (the database) is retried; a failure of the site ends the job.
 	var saveErr error
-	lock := w.siteLock(job.Site)
-	lock.Lock()
+	lock := w.siteLock(hosts[job.Site])
+	if err := w.waitTurn(ctx, lock, jobID, job.Waiting); err != nil {
+		return err
+	}
 	defer lock.Unlock()
-	fetchErr := fetcher.Fetch(ctx, job.Username, job.MaxGames, func(text string) error {
+	// Ended while it waited (stalled, or by hand): nothing to read.
+	if live, err := w.Store.ImportLive(ctx, jobID); err != nil || !live {
+		if err != nil {
+			return err
+		}
+		_, err := w.Store.MarkProcessed(ctx, eventID)
+		return err
+	}
+	// Ended while it reads: the reading stops (checked at most every five seconds).
+	readCtx, stopReading := context.WithCancel(ctx)
+	defer stopReading()
+	var checked time.Time
+	stillLive := func() {
+		if time.Since(checked) < 5*time.Second {
+			return
+		}
+		checked = time.Now()
+		if live, err := w.Store.ImportLive(ctx, jobID); err == nil && !live {
+			stopReading()
+		}
+	}
+	// The tournaments an over-the-board import reads between games, at most once a second.
+	var stepped time.Time
+	fctx := sites.WithSteps(readCtx, func(done, total int) {
+		stillLive()
+		if done == total || time.Since(stepped) >= time.Second {
+			stepped = time.Now()
+			if err := w.Store.ImportSearch(ctx, jobID, done, total); err != nil {
+				log.WarnContext(ctx, "import progress", "error", err)
+			}
+		}
+	})
+	// An over-the-board import does not read again the games the archive has: they count as read
+	// and already here.
+	if job.Site == "otb" {
+		have, err := w.Store.Hashes(ctx, job.Owner, "broadcast:")
+		if err != nil {
+			return err
+		}
+		fctx = sites.WithKnown(fctx, func(hash string) bool {
+			if !have[hash] {
+				return false
+			}
+			fetched++
+			duplicates++
+			stillLive()
+			return true
+		})
+	}
+	if job.FromYear != nil || job.ToYear != nil {
+		from, to := 0, 0
+		if job.FromYear != nil {
+			from = *job.FromYear
+		}
+		if job.ToYear != nil {
+			to = *job.ToYear
+		}
+		fctx = sites.WithYears(fctx, from, to)
+	}
+	fetchErr := fetcher.Fetch(fctx, job.Username, job.MaxGames, func(text string) error {
+		stillLive()
 		fetched++
 		g, err := pgn.One(text)
 		if err != nil {
@@ -162,12 +236,17 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 		} else {
 			pending = append(pending, g)
 		}
-		if len(pending) >= batch {
+		if len(pending) >= batch || time.Since(flushed) >= every {
 			saveErr = flush()
 			return saveErr
 		}
 		return nil
 	})
+	if readCtx.Err() != nil && ctx.Err() == nil {
+		// The import was ended while it read: what was saved stays; nothing more to do.
+		_, err := w.Store.MarkProcessed(ctx, eventID)
+		return err
+	}
 	if saveErr != nil {
 		return saveErr
 	}
@@ -193,6 +272,43 @@ func (w *Worker) run(ctx context.Context, t Task) error {
 	return err
 }
 
+// waitTurn takes the site's lock. While another import holds it, the job says it is waiting, and
+// says so again every half minute so a long wait is not taken for a stalled import.
+// waiting is what the job said before (a job taken up again after a restart may still say so).
+func (w *Worker) waitTurn(ctx context.Context, lock *sync.Mutex, jobID uuid.UUID, waiting bool) error {
+	if lock.TryLock() {
+		if waiting {
+			if err := w.Store.ImportWaiting(ctx, jobID, false); err != nil {
+				lock.Unlock()
+				return err
+			}
+		}
+		return nil
+	}
+	if err := w.Store.ImportWaiting(ctx, jobID, true); err != nil {
+		return err
+	}
+	alive := time.Now()
+	for !lock.TryLock() {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+		if time.Since(alive) > 30*time.Second {
+			alive = time.Now()
+			if err := w.Store.ImportWaiting(ctx, jobID, true); err != nil {
+				return err
+			}
+		}
+	}
+	if err := w.Store.ImportWaiting(ctx, jobID, false); err != nil {
+		lock.Unlock()
+		return err
+	}
+	return nil
+}
+
 // explain turns a site's error into words for the player; final is false only when this
 // service is stopping (its context ended), so the import is retried rather than failed. A site
 // that times out is a site failure.
@@ -201,6 +317,8 @@ func explain(ctx context.Context, err error, job store.Job) (reason string, fina
 	switch {
 	case ctx.Err() != nil:
 		return "", false
+	case errors.Is(err, sites.ErrNoSuchPlayer) && job.Site == "otb":
+		return fmt.Sprintf("No FIDE player has the id %s.", job.Username), true
 	case errors.Is(err, sites.ErrNoSuchPlayer):
 		return fmt.Sprintf("No player named %s on %s.", job.Username, name), true
 	case errors.Is(err, sites.ErrRateLimited):

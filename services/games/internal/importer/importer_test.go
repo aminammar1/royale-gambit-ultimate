@@ -92,7 +92,7 @@ func TestImportSavesNewGamesAndCountsDuplicates(t *testing.T) {
 	if _, err := db.SaveGames(ctx, owner, "lichess", nil, []*pgn.Game{have}); err != nil {
 		t.Fatal(err)
 	}
-	job, _, err := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", 10)
+	job, _, err := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestImportSavesNewGamesAndCountsDuplicates(t *testing.T) {
 func TestUnknownPlayerFailsInWords(t *testing.T) {
 	ctx := context.Background()
 	owner := uuid.Must(uuid.NewV7())
-	job, _, _ := db.CreateImport(ctx, owner, "chesscom", "nobody", 10)
+	job, _, _ := db.CreateImport(ctx, owner, "chesscom", "nobody", "", 10)
 	if err := worker(site{err: sites.ErrNoSuchPlayer}).Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: job.ID, Retry: false}); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestUnknownPlayerFailsInWords(t *testing.T) {
 func TestFinishedImportIsNotRunAgain(t *testing.T) {
 	ctx := context.Background()
 	owner := uuid.Must(uuid.NewV7())
-	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", 10)
+	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", "", 10)
 	event := uuid.Must(uuid.NewV7())
 	w := worker(site{games: []string{lichessGame("dddddddd", "1. e4 c5")}})
 	if err := w.Run(ctx, importer.Task{EventID: event, JobID: job.ID, Retry: false}); err != nil {
@@ -155,7 +155,7 @@ func TestFinishedImportIsNotRunAgain(t *testing.T) {
 func TestInterruptedImportResumesOnRetry(t *testing.T) {
 	ctx := context.Background()
 	owner := uuid.Must(uuid.NewV7())
-	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", 10)
+	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", "", 10)
 	// A worker started it and died.
 	if ok, err := db.StartImport(ctx, job.ID); err != nil || !ok {
 		t.Fatal(ok, err)
@@ -180,7 +180,7 @@ func TestInterruptedImportResumesOnRetry(t *testing.T) {
 func TestSiteTroubleEndsTheJobInWords(t *testing.T) {
 	ctx := context.Background()
 	owner := uuid.Must(uuid.NewV7())
-	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", 10)
+	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", "", 10)
 	if err := worker(site{err: fmt.Errorf("the site answered 502 Bad Gateway")}).Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: job.ID, Retry: false}); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func (blocking) Fetch(ctx context.Context, _ string, _ int, _ func(string) error
 
 func TestTheLastTryEndsTheImportAsFailed(t *testing.T) {
 	owner := uuid.Must(uuid.NewV7())
-	job, _, _ := db.CreateImport(context.Background(), owner, "lichess", "DrNykterstein", 10)
+	job, _, _ := db.CreateImport(context.Background(), owner, "lichess", "DrNykterstein", "", 10)
 	w := worker(blocking{})
 	// A try that is not the last leaves the import to be tried again.
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
@@ -251,7 +251,7 @@ func TestOneFetchAtATimePerSite(t *testing.T) {
 	w := worker(site)
 	var wg sync.WaitGroup
 	for i := 0; i < 3; i++ {
-		job, _, err := db.CreateImport(ctx, uuid.Must(uuid.NewV7()), "lichess", "DrNykterstein", 10)
+		job, _, err := db.CreateImport(ctx, uuid.Must(uuid.NewV7()), "lichess", "DrNykterstein", "", 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -270,7 +270,7 @@ func TestOneFetchAtATimePerSite(t *testing.T) {
 func TestAnEventHandledOnceIsNotHandledAgain(t *testing.T) {
 	ctx := context.Background()
 	owner := uuid.Must(uuid.NewV7())
-	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", 10)
+	job, _, _ := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", "", 10)
 	event := uuid.Must(uuid.NewV7())
 	if _, err := db.MarkProcessed(ctx, event); err != nil {
 		t.Fatal(err)
@@ -280,5 +280,195 @@ func TestAnEventHandledOnceIsNotHandledAgain(t *testing.T) {
 	}
 	if got, _ := db.GetImport(ctx, owner, job.ID); got.Status != "queued" {
 		t.Fatalf("status %s: a handled event ran again", got.Status)
+	}
+}
+
+// gate is a site that holds every fetch until it is opened.
+type gate struct{ open chan struct{} }
+
+func (g gate) Fetch(ctx context.Context, _ string, _ int, emit func(string) error) error {
+	select {
+	case <-g.open:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return emit(lichessGame("gggggggg", "1. c4 e5"))
+}
+
+func TestAnImportBehindAnotherSaysItIsWaiting(t *testing.T) {
+	ctx := context.Background()
+	g := gate{open: make(chan struct{})}
+	w := worker(g)
+	first, _, _ := db.CreateImport(ctx, uuid.Must(uuid.NewV7()), "lichess", "first", "", 10)
+	owner := uuid.Must(uuid.NewV7())
+	second, _, _ := db.CreateImport(ctx, owner, "lichess", "second", "", 10)
+	var wg sync.WaitGroup
+	for _, id := range []uuid.UUID{first.ID, second.ID} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = w.Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: id})
+		}()
+		time.Sleep(200 * time.Millisecond) // the first takes the site
+	}
+	waited := false
+	for i := 0; i < 20 && !waited; i++ {
+		got, _ := db.GetImport(ctx, owner, second.ID)
+		waited = got.Waiting
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !waited {
+		t.Fatal("the second import never said it was waiting")
+	}
+	close(g.open)
+	wg.Wait()
+	got, _ := db.GetImport(ctx, owner, second.ID)
+	if got.Status != "done" || got.Waiting {
+		t.Fatalf("after its turn: %+v", got)
+	}
+}
+
+// counted is a gate that also counts its fetches.
+type counted struct {
+	gate
+	n *atomic.Int32
+}
+
+func (c counted) Fetch(ctx context.Context, u string, m int, emit func(string) error) error {
+	c.n.Add(1)
+	return c.gate.Fetch(ctx, u, m, emit)
+}
+
+func TestAnImportEndedWhileItWaitsIsNotRead(t *testing.T) {
+	ctx := context.Background()
+	var n atomic.Int32
+	site := counted{gate: gate{open: make(chan struct{})}, n: &n}
+	w := worker(site)
+	first, _, _ := db.CreateImport(ctx, uuid.Must(uuid.NewV7()), "lichess", "first", "", 10)
+	second, _, _ := db.CreateImport(ctx, uuid.Must(uuid.NewV7()), "lichess", "second", "", 10)
+	var wg sync.WaitGroup
+	for _, id := range []uuid.UUID{first.ID, second.ID} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = w.Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: id})
+		}()
+		time.Sleep(200 * time.Millisecond)
+	}
+	if err := db.FinishImport(ctx, second.ID, "failed", "ended by hand"); err != nil {
+		t.Fatal(err)
+	}
+	close(site.open)
+	wg.Wait()
+	if n.Load() != 1 {
+		t.Fatalf("%d fetches: the ended import was read", n.Load())
+	}
+	got, _ := db.Import(ctx, second.ID)
+	if got.Status != "failed" || got.Waiting {
+		t.Fatalf("ended import %+v", got)
+	}
+}
+
+// An import taken up again after a restart may still say it waits; once it has its site, it does not.
+func TestAnImportWithItsTurnDoesNotSayItWaits(t *testing.T) {
+	ctx := context.Background()
+	g := gate{open: make(chan struct{})}
+	owner := uuid.Must(uuid.NewV7())
+	job, _, _ := db.CreateImport(ctx, owner, "lichess", "again", "", 10)
+	if err := db.ImportWaiting(ctx, job.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = worker(g).Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: job.ID})
+	}()
+	cleared := false
+	for i := 0; i < 40 && !cleared; i++ {
+		time.Sleep(50 * time.Millisecond)
+		got, _ := db.GetImport(ctx, owner, job.ID)
+		cleared = got.Status == "running" && !got.Waiting
+	}
+	close(g.open)
+	<-done
+	if !cleared {
+		t.Fatal("a running import still said it was waiting")
+	}
+}
+
+// otbSite hands out broadcast games, passing over those the archive knows, as Broadcasts does.
+type otbSite struct {
+	ids   []string
+	pause time.Duration
+	// seen is called after each game is handed out.
+	seen func()
+}
+
+func (s otbSite) Fetch(ctx context.Context, _ string, max int, emit func(string) error) error {
+	for _, id := range s.ids {
+		if sites.Known(ctx, "broadcast:"+id) {
+			continue
+		}
+		g := fmt.Sprintf("[White \"Carlsen, Magnus\"]\n[Black \"B\"]\n[Result \"1-0\"]\n"+
+			"[GameURL \"https://lichess.org/broadcast/t/r/abcdefgh/%s\"]\n\n1. e4 1-0\n", id)
+		if err := emit(g); err != nil {
+			return err
+		}
+		if s.seen != nil {
+			s.seen()
+		}
+		time.Sleep(s.pause)
+	}
+	return nil
+}
+
+func TestAnOverTheBoardImportPassesOverGamesAlreadyFiled(t *testing.T) {
+	ctx := context.Background()
+	owner := uuid.Must(uuid.NewV7())
+	first, _, err := db.CreateImport(ctx, owner, "otb", "1503014", "Carlsen, Magnus", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := worker(nil)
+	w.Sites = map[string]sites.Fetcher{"otb": otbSite{ids: []string{"aaaaaaaa", "bbbbbbbb"}}}
+	if err := w.Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: first.ID}); err != nil {
+		t.Fatal(err)
+	}
+	again, _, err := db.CreateImport(ctx, owner, "otb", "1503014", "Carlsen, Magnus", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Sites = map[string]sites.Fetcher{"otb": otbSite{ids: []string{"cccccccc", "aaaaaaaa", "bbbbbbbb"}}}
+	if err := w.Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: again.ID}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := db.GetImport(ctx, owner, again.ID)
+	// Three found: one new, two already here and never read again.
+	if err != nil || got.Status != "done" || got.Fetched != 3 || got.Saved != 1 || got.Duplicates != 2 {
+		t.Fatalf("job %+v %v", got, err)
+	}
+}
+
+func TestASlowImportSavesAsItGoes(t *testing.T) {
+	ctx := context.Background()
+	owner := uuid.Must(uuid.NewV7())
+	job, _, err := db.CreateImport(ctx, owner, "otb", "1503014", "Carlsen, Magnus", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := worker(nil)
+	w.Batch, w.Every = 100, 10*time.Millisecond
+	var shown []int
+	w.Sites = map[string]sites.Fetcher{"otb": otbSite{ids: []string{"aaaaaaaa", "bbbbbbbb", "cccccccc"}, pause: 20 * time.Millisecond,
+		seen: func() {
+			j, _ := db.GetImport(ctx, owner, job.ID)
+			shown = append(shown, j.Saved)
+		}}}
+	if err := w.Run(ctx, importer.Task{EventID: uuid.Must(uuid.NewV7()), JobID: job.ID}); err != nil {
+		t.Fatal(err)
+	}
+	// Far from a batch of 100, each game is saved once its time is up: by the third, two are.
+	if len(shown) != 3 || shown[2] < 2 {
+		t.Fatalf("saved as the games came: %v", shown)
 	}
 }

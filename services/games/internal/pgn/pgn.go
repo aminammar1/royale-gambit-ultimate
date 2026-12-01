@@ -23,15 +23,18 @@ import (
 
 // Game is one game as stored: the PGN as given, and what is searched and shown on its card.
 type Game struct {
-	Raw         string
-	White       string
-	Black       string
-	WhiteElo    *int
-	BlackElo    *int
-	Result      string // 1-0, 0-1, 1/2-1/2 or *
-	PlayedAt    *time.Time
-	Event       string
-	SiteURL     string
+	Raw      string
+	White    string
+	Black    string
+	WhiteElo *int
+	BlackElo *int
+	Result   string // 1-0, 0-1, 1/2-1/2 or *
+	PlayedAt *time.Time
+	Event    string
+	SiteURL  string
+	// WhiteFideID and BlackFideID are the players' FIDE ids, when the PGN names them.
+	WhiteFideID string
+	BlackFideID string
 	TimeControl string
 	ECO         string
 	Opening     string
@@ -314,7 +317,8 @@ func parse(scanned *chess.GameScanned) (*Game, error) {
 		TimeControl: tag("TimeControl"),
 		PlyCount:    len(moves),
 	}
-	g.SiteURL, g.Hash = siteOf(tag("Site"), tag("Link"))
+	g.SiteURL, g.Hash = siteOf(tag("Site"), tag("Link"), tag("GameURL"))
+	g.WhiteFideID, g.BlackFideID = fideID(tag("WhiteFideId")), fideID(tag("BlackFideId"))
 
 	var san []string
 	var uci []string
@@ -559,6 +563,8 @@ func result(tagged string, cg *chess.Game) string {
 // playedAt is the UTC date and time when both are known, the day at midnight when only the
 // day is, else nothing (a PGN date like 1858.??.?? is no date).
 func playedAt(utcDate, utcTime, date string) *time.Time {
+	// Some broadcasts write 2024-12-31 for PGN's 2024.12.31.
+	utcDate, date = strings.ReplaceAll(utcDate, "-", "."), strings.ReplaceAll(date, "-", ".")
 	if t, err := time.Parse("2006.01.02 15:04:05", utcDate+" "+utcTime); err == nil {
 		return &t
 	}
@@ -576,14 +582,31 @@ var (
 	lichessPages = map[string]bool{"analysis": true, "training": true, "practice": true, "streamer": true,
 		"insights": true, "calendar": true, "research": true, "patron": true}
 	chessComID = regexp.MustCompile(`^[0-9]+$`)
+	fideIDs    = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
 )
+
+// fideID keeps a FIDE id tag only when it is one (digits, never 0, which some exports write).
+func fideID(v string) string {
+	if fideIDs.MatchString(v) {
+		return v
+	}
+	return ""
+}
 
 // siteOf finds the game's page and its id on the site. Lichess: lichess.org/<id>, also written
 // lichess.org/game/<id> or with a side after it; an id is 8 letters and digits (12 when it names a
 // side), so a tournament or broadcast page is no game. The page given back is the plain one.
 // Chess.com, in the Link tag: chess.com/game/<live|daily>/<number>, or the older
-// chess.com/<live|daily>/game/<number>.
-func siteOf(site, link string) (pageURL, hash string) {
+// chess.com/<live|daily>/game/<number>. A Lichess broadcast game, in the GameURL tag:
+// lichess.org/broadcast/<tournament>/<round>/<round id>/<game id>.
+func siteOf(site, link, gameURL string) (pageURL, hash string) {
+	if u, err := url.Parse(gameURL); err == nil && u.Scheme == "https" && strings.TrimPrefix(u.Host, "www.") == "lichess.org" {
+		parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+		if len(parts) == 5 && parts[0] == "broadcast" && lichessID.MatchString(parts[3]) && lichessID.MatchString(parts[4]) &&
+			len(parts[4]) == 8 {
+			return gameURL, "broadcast:" + parts[4]
+		}
+	}
 	for _, raw := range []string{link, site} {
 		u, err := url.Parse(raw)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") {

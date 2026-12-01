@@ -100,9 +100,14 @@ export function AnalysisPage() {
         : undefined;
   const result = ended === "checkmate" ? (sideToMove(fen) === "w" ? "0-1" : "1-0") : ended ? "½-½" : undefined;
 
-  const arrows: BoardArrow[] = lines.flatMap((l) =>
-    l.pv[0] ? [{ from: l.pv[0].slice(0, 2), to: l.pv[0].slice(2, 4), best: l.multipv === 1 }] : [],
-  );
+  // A move pointed at in the Explorer is drawn alone, for the position it was pointed at in.
+  const [preview, setPreview] = useState<{ fen: string; uci: string }>();
+  const previewed = preview && preview.fen === fen ? preview.uci : undefined;
+  const arrows: BoardArrow[] = previewed
+    ? [{ from: previewed.slice(0, 2), to: previewed.slice(2, 4), best: true }]
+    : lines.flatMap((l) =>
+        l.pv[0] ? [{ from: l.pv[0].slice(0, 2), to: l.pv[0].slice(2, 4), best: l.multipv === 1 }] : [],
+      );
 
   const go = useCallback(
     (ply: number) => {
@@ -523,7 +528,15 @@ export function AnalysisPage() {
               onPlay={playLine}
             />
           ) : (
-            <ExplorerPanel fen={fen} onPlay={(uci) => playLine([uci])} onOpenGame={openTopGame} />
+            <ExplorerPanel
+              fen={fen}
+              onPlay={(uci) => {
+                setPreview(undefined);
+                playLine([uci]);
+              }}
+              onOpenGame={openTopGame}
+              onPreview={(uci) => setPreview(uci ? { fen, uci } : undefined)}
+            />
           )}
         </aside>
       </div>

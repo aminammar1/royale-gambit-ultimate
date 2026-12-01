@@ -92,6 +92,27 @@
 
 /* Start screen: rows of champion portraits drifting sideways behind the title. The row holds its
    portraits twice, so sliding it by half returns it to the same picture. */
+/* ProgressBar: a segment running along the rule while how much is left is not known. */
+.progress-run {
+  animation: progress-run 1.1s linear infinite;
+}
+@keyframes progress-run {
+  from {
+    left: -25%;
+  }
+  to {
+    left: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-run {
+    animation: none;
+    left: 0;
+    width: 100%;
+    opacity: 0.4;
+  }
+}
+
 @keyframes marquee {
   from {
     transform: translateX(0);
@@ -128,6 +149,11 @@
   background-image: var(--board-texture);
   background-size: 100% 100%;
   mix-blend-mode: multiply;
+}
+
+/* Board: the night shade (tokens.css, --board-shade) over the squares, under the pieces. */
+.board-shade {
+  background: var(--board-shade);
 }
 
 /* Search fields: no browser clear button (WebKit draws it in its own blue, a hue the paper does not print). */

@@ -1,5 +1,6 @@
-// Package sites reads a player's games from Lichess and Chess.com, newest first, standard chess
-// only, as PGN texts. Both are public APIs: no token, a User-Agent that names the project, one
+// Package sites reads a player's games from Lichess and Chess.com, and a FIDE player's
+// over-the-board games from the tournaments Lichess broadcasts, newest first, standard chess
+// only, as PGN texts. All are public APIs: no token, a User-Agent that names the project, one
 // request at a time, and a pause when a site says we are too fast.
 package sites
 
@@ -28,6 +29,49 @@ var (
 	// ErrRateLimited: the site kept refusing after the pauses it asks for.
 	ErrRateLimited = errors.New("the site is limiting our requests; try again later")
 )
+
+type stepsKey struct{}
+
+// WithSteps gives ctx a reporter for the steps between games: an over-the-board import calls it
+// with the tournaments read so far and those found so far.
+func WithSteps(ctx context.Context, step func(done, total int)) context.Context {
+	return context.WithValue(ctx, stepsKey{}, step)
+}
+
+func reportStep(ctx context.Context, done, total int) {
+	if step, ok := ctx.Value(stepsKey{}).(func(done, total int)); ok {
+		step(done, total)
+	}
+}
+
+type knownKey struct{}
+
+// WithKnown tells a fetcher which games the archive already has, by the hash the pgn package
+// gives them ("broadcast:<id>"), so a fetcher that knows a game's id before reading it (the
+// broadcasts) need not read it again. known is called once for each game passed over this way,
+// so the caller may count it.
+func WithKnown(ctx context.Context, known func(hash string) bool) context.Context {
+	return context.WithValue(ctx, knownKey{}, known)
+}
+
+// Known says whether the archive already has the game with this hash; false when ctx does not say.
+func Known(ctx context.Context, hash string) bool {
+	known, ok := ctx.Value(knownKey{}).(func(string) bool)
+	return ok && known(hash)
+}
+
+type yearsKey struct{}
+
+// WithYears limits an import to games played from one year to another, both included (over the
+// board, to tournaments played then); 0 leaves that end open.
+func WithYears(ctx context.Context, from, to int) context.Context {
+	return context.WithValue(ctx, yearsKey{}, [2]int{from, to})
+}
+
+func yearsOf(ctx context.Context) (from, to int) {
+	y, _ := ctx.Value(yearsKey{}).([2]int)
+	return y[0], y[1]
+}
 
 // retries is how many times a request refused with 429 is tried again.
 const retries = 3
@@ -115,6 +159,14 @@ func (l *Lichess) Fetch(ctx context.Context, username string, max int, emit func
 	// Standard speeds only: variants are perfs of their own, so max then counts standard games.
 	q := url.Values{"max": {strconv.Itoa(max)}, "pgnInJson": {"true"}, "clocks": {"false"}, "evals": {"false"},
 		"perfType": {"ultraBullet,bullet,blitz,rapid,classical,correspondence"}}
+	if from, to := yearsOf(ctx); from > 0 || to > 0 {
+		if from > 0 {
+			q.Set("since", strconv.FormatInt(time.Date(from, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli(), 10))
+		}
+		if to > 0 {
+			q.Set("until", strconv.FormatInt(time.Date(to+1, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli(), 10))
+		}
+	}
 	resp, err := c.get(ctx, l.Base+"/api/games/user/"+url.PathEscape(username)+"?"+q.Encode(), "application/x-ndjson")
 	if err != nil {
 		return err
@@ -152,23 +204,38 @@ type ChessCom struct {
 	UserAgent string
 	HTTP      *http.Client
 	Wait      func(context.Context, time.Duration) error
+	// Now is the clock for walking back through the months; time.Now when nil.
+	Now func() time.Time
 }
 
-// Fetch implements Fetcher.
+// Fetch implements Fetcher. The months come from the account's archive list; when Chess.com has
+// none for an account it still knows (some titled players' list answers 404 while their months
+// answer), every month is tried, newest first, back to when the account was opened.
 func (cc *ChessCom) Fetch(ctx context.Context, username string, max int, emit func(string) error) error {
 	c := client{userAgent: cc.UserAgent, http: cc.HTTP, wait: cc.Wait, pause: 10 * time.Second}
-	prefix := cc.Base + "/pub/player/" + url.PathEscape(strings.ToLower(username)) + "/games/"
+	player := cc.Base + "/pub/player/" + url.PathEscape(strings.ToLower(username))
+	prefix := player + "/games/"
 	var archives struct {
 		Archives []string `json:"archives"`
 	}
-	if err := c.getJSON(ctx, prefix+"archives", &archives); err != nil {
+	err := c.getJSON(ctx, prefix+"archives", &archives)
+	if errors.Is(err, ErrNoSuchPlayer) {
+		archives.Archives, err = cc.allMonths(ctx, c, player, prefix)
+	}
+	if err != nil {
 		return err
 	}
+	from, to := yearsOf(ctx)
 	sent := 0
 	for i := len(archives.Archives) - 1; i >= 0 && sent < max; i-- {
 		month := archives.Archives[i]
 		// Only the site's own archive pages: never a URL the answer points elsewhere.
 		if !strings.HasPrefix(month, prefix) {
+			continue
+		}
+		// A month page is …/games/YYYY/MM: one outside the years asked is not read.
+		if y, err := strconv.Atoi(strings.SplitN(strings.TrimPrefix(month, prefix), "/", 2)[0]); err == nil &&
+			((from > 0 && y < from) || (to > 0 && y > to)) {
 			continue
 		}
 		var page struct {
@@ -195,6 +262,31 @@ func (cc *ChessCom) Fetch(ctx context.Context, username string, max int, emit fu
 		}
 	}
 	return nil
+}
+
+// allMonths lists the archive pages of every month from the account's opening to now, oldest
+// first, as the archive list would; ErrNoSuchPlayer when Chess.com does not know the account.
+func (cc *ChessCom) allMonths(ctx context.Context, c client, player, prefix string) ([]string, error) {
+	var profile struct {
+		Joined int64 `json:"joined"`
+	}
+	if err := c.getJSON(ctx, player, &profile); err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	if cc.Now != nil {
+		now = cc.Now().UTC()
+	}
+	from := time.Unix(profile.Joined, 0).UTC()
+	// Chess.com opened in 2007; an account cannot be older, nor opened in the future.
+	if first := time.Date(2007, 1, 1, 0, 0, 0, 0, time.UTC); from.Before(first) || from.After(now) {
+		from = first
+	}
+	var months []string
+	for m := time.Date(from.Year(), from.Month(), 1, 0, 0, 0, 0, time.UTC); !m.After(now); m = m.AddDate(0, 1, 0) {
+		months = append(months, fmt.Sprintf("%s%04d/%02d", prefix, m.Year(), m.Month()))
+	}
+	return months, nil
 }
 
 func (c client) getJSON(ctx context.Context, rawURL string, v any) error {

@@ -26,6 +26,7 @@ import (
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/explorer"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/httpx"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/pgn"
+	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/players"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/store"
 )
 
@@ -43,6 +44,8 @@ type Options struct {
 	MaxImport int
 	// Explorer answers /v1/explorer from lichess's opening explorer.
 	Explorer *explorer.Explorer
+	// Players answers /v1/players: FIDE's list and players' pictures.
+	Players *players.Directory
 }
 
 type server struct{ Options }
@@ -75,8 +78,16 @@ func New(opts Options) *gin.Engine {
 	v1 := r.Group("/v1", s.authenticate)
 	v1.POST("/games", s.saveGames)
 	v1.GET("/games", s.searchGames)
+	v1.DELETE("/games", s.deleteGames)
 	v1.GET("/games/stats", s.playerStats)
+	v1.GET("/games/storage", s.storage)
 	v1.GET("/games/:id", s.getGame)
+	v1.DELETE("/games/:id", s.deleteGame)
+	v1.GET("/players/accounts", s.searchAccounts)
+	v1.GET("/players/fide", s.searchFide)
+	v1.GET("/players/fide/:id", s.fidePlayer)
+	v1.GET("/players/fide/:id/photo", s.fidePhoto)
+	v1.GET("/players/chesscom/:username/avatar", s.chesscomAvatar)
 	v1.GET("/explorer", s.explore)
 	v1.GET("/explorer/games/:db/:id", s.explorerGame)
 	v1.GET("/explorer/popular", s.popular)
@@ -267,7 +278,9 @@ var (
 	ecoPattern      = regexp.MustCompile(`^[A-E][0-9]{0,2}$`)
 	usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{2,30}$`)
 	enums           = map[string][]string{
-		"color": {"white", "black"}, "result": {"win", "loss", "draw"}, "source": {"lichess", "chesscom", "pgn"},
+		"color": {"white", "black"}, "result": {"win", "loss", "draw"}, "source": {"lichess", "chesscom", "otb", "pgn"},
+		"speed": {"bullet", "blitz", "rapid", "classical", "correspondence"},
+		"sort":  {"newest", "oldest", "rating", "longest", "shortest"},
 	}
 )
 
@@ -275,7 +288,8 @@ func (s *server) searchGames(c *gin.Context) {
 	q := c.Request.URL.Query()
 	f := store.Filter{
 		Q: q.Get("q"), Player: q.Get("player"), Color: q.Get("color"), Result: q.Get("result"),
-		ECO: q.Get("eco"), Source: q.Get("source"), Cursor: q.Get("cursor"), Limit: 50,
+		ECO: q.Get("eco"), Source: q.Get("source"), Speed: q.Get("speed"), Sort: q.Get("sort"),
+		Cursor: q.Get("cursor"), Limit: 50,
 	}
 	// A typed parameter that is present must be valid; empty is not a value.
 	for name, allowed := range enums {
@@ -318,9 +332,14 @@ func (s *server) searchGames(c *gin.Context) {
 	}
 	games, next, err := s.Store.Search(c.Request.Context(), owner(c), f)
 	if errors.Is(err, store.ErrBadCursor) {
-		invalid(c, "cursor is not one this service gave")
+		invalid(c, "cursor is not one this service gave for this sort")
 		return
 	}
+	if err != nil {
+		s.internal(c, err)
+		return
+	}
+	total, err := s.Store.Count(c.Request.Context(), owner(c), f)
 	if err != nil {
 		s.internal(c, err)
 		return
@@ -329,7 +348,7 @@ func (s *server) searchGames(c *gin.Context) {
 	if next != "" {
 		nextCursor = &next
 	}
-	c.JSON(http.StatusOK, gin.H{"items": games, "next_cursor": nextCursor})
+	c.JSON(http.StatusOK, gin.H{"items": games, "next_cursor": nextCursor, "total": total})
 }
 
 // firstN is the n characters after marker in text, or "".
@@ -499,6 +518,8 @@ func (s *server) explorerGame(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"pgn": text})
 }
 
+func sameInt(a, b *int) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+
 func idParam(c *gin.Context) (uuid.UUID, bool) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -525,11 +546,167 @@ func (s *server) getGame(c *gin.Context) {
 	c.JSON(http.StatusOK, g)
 }
 
+func (s *server) deleteGame(c *gin.Context) {
+	// /v1/games/stats and /storage are routes of their own, GET only; the router hands their
+	// DELETE to this one.
+	if p := c.Param("id"); p == "stats" || p == "storage" {
+		c.Header("Allow", "GET")
+		httpx.WriteProblem(c, http.StatusMethodNotAllowed, "method not allowed on this route")
+		return
+	}
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	err := s.Store.Delete(c.Request.Context(), owner(c), id)
+	if errors.Is(err, store.ErrNotFound) {
+		httpx.WriteProblem(c, http.StatusNotFound, "no such game")
+		return
+	}
+	if err != nil {
+		s.internal(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (s *server) deleteGames(c *gin.Context) {
+	q := c.Request.URL.Query()
+	player, all := q.Get("player"), q.Get("all")
+	switch {
+	case q.Has("all") && all != "true" && all != "false":
+		invalid(c, "all is true or false")
+		return
+	case q.Has("player") && (player == "" || len(player) > 60 || !plainText(player)):
+		invalid(c, "player is a name of 1 to 60 characters")
+		return
+	case q.Has("player") && all == "true":
+		invalid(c, "give player, or all=true, not both")
+		return
+	case !q.Has("player") && all != "true":
+		invalid(c, "give player to delete one player's games, or all=true to delete every game")
+		return
+	}
+	n, err := s.Store.DeleteGames(c.Request.Context(), owner(c), player)
+	if err != nil {
+		s.internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"deleted": n})
+}
+
+func (s *server) storage(c *gin.Context) {
+	st, err := s.Store.Storage(c.Request.Context(), owner(c))
+	if err != nil {
+		s.internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, st)
+}
+
+func (s *server) playersFailed(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, players.ErrNotFound):
+		httpx.WriteProblem(c, http.StatusNotFound, "no such player or picture")
+	case errors.Is(err, players.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):
+		s.Log.WarnContext(c.Request.Context(), "players", "error", err)
+		c.Header("Retry-After", "5")
+		httpx.Abort(c, httpx.NewProblem(c, http.StatusServiceUnavailable, "players-unavailable", "Players unavailable",
+			"The players' directory or their pictures cannot be reached just now; try again shortly."))
+	default:
+		s.internal(c, err)
+	}
+}
+
+var fideIDPattern = regexp.MustCompile(`^[0-9]{1,10}$`)
+
+func (s *server) searchAccounts(c *gin.Context) {
+	found, err := s.Players.Accounts(c.Request.Context(), c.Query("q"))
+	if errors.Is(err, players.ErrNotFound) {
+		invalid(c, "q is the start of a username: 3 to 30 letters, digits, - or _")
+		return
+	}
+	if err != nil {
+		s.playersFailed(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": found})
+}
+
+func (s *server) searchFide(c *gin.Context) {
+	q := strings.TrimSpace(c.Query("q"))
+	if utf8.RuneCountInString(q) < 3 || len(c.Query("q")) > 60 || !plainText(q) {
+		invalid(c, "q is a name of 3 to 60 characters")
+		return
+	}
+	found, err := s.Players.SearchFide(c.Request.Context(), q)
+	if err != nil {
+		s.playersFailed(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": found})
+}
+
+func (s *server) fidePlayer(c *gin.Context) {
+	id := c.Param("id")
+	if !fideIDPattern.MatchString(id) {
+		invalid(c, "id is a FIDE id, digits only")
+		return
+	}
+	p, err := s.Players.Fide(c.Request.Context(), id)
+	if err != nil {
+		s.playersFailed(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
+
+func (s *server) fidePhoto(c *gin.Context) {
+	id, size := c.Param("id"), c.DefaultQuery("size", "small")
+	switch {
+	case !fideIDPattern.MatchString(id):
+		invalid(c, "id is a FIDE id, digits only")
+		return
+	case size != "small" && size != "medium":
+		invalid(c, "size is small or medium")
+		return
+	}
+	img, err := s.Players.FidePhoto(c.Request.Context(), id, size)
+	if err != nil {
+		s.playersFailed(c, err)
+		return
+	}
+	picture(c, img)
+}
+
+func (s *server) chesscomAvatar(c *gin.Context) {
+	name := c.Param("username")
+	if !usernamePattern.MatchString(name) {
+		invalid(c, "username is 2 to 30 letters, digits, - or _")
+		return
+	}
+	img, err := s.Players.ChessComAvatar(c.Request.Context(), name)
+	if err != nil {
+		s.playersFailed(c, err)
+		return
+	}
+	picture(c, img)
+}
+
+// picture answers an image the app may keep a day.
+func picture(c *gin.Context, img players.Image) {
+	c.Header("Cache-Control", "private, max-age=86400")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Data(http.StatusOK, img.Type, img.Bytes)
+}
+
 func (s *server) startImport(c *gin.Context) {
 	var req struct {
 		Site     string          `json:"site"`
 		Username string          `json:"username"`
 		MaxGames json.RawMessage `json:"max_games"`
+		FromYear json.RawMessage `json:"from_year"`
+		ToYear   json.RawMessage `json:"to_year"`
 	}
 	if !decode(c, 4096, &req) {
 		return
@@ -546,11 +723,35 @@ func (s *server) startImport(c *gin.Context) {
 		maxGames = &n
 	}
 	switch {
-	case req.Site != "lichess" && req.Site != "chesscom":
-		invalid(c, "site is lichess or chesscom")
+	case req.Site != "lichess" && req.Site != "chesscom" && req.Site != "otb":
+		invalid(c, "site is lichess, chesscom or otb")
 		return
 	case !usernamePattern.MatchString(req.Username):
 		invalid(c, "username is 2 to 30 letters, digits, - or _")
+		return
+	case req.Site == "otb" && !fideIDPattern.MatchString(req.Username):
+		invalid(c, "for otb, username is the player's FIDE id, digits only")
+		return
+	}
+	// Years: whole numbers from 1990 to 2100, the first not after the last.
+	var years store.Years
+	for _, y := range []struct {
+		raw json.RawMessage
+		dst **int
+	}{{req.FromYear, &years.From}, {req.ToYear, &years.To}} {
+		if y.raw == nil {
+			continue
+		}
+		var n int
+		if err := json.Unmarshal(y.raw, &n); err != nil || string(y.raw) == "null" || n < 1990 || n > 2100 {
+			invalid(c, "from_year and to_year are years from 1990 to 2100")
+			return
+		}
+		*y.dst = &n
+	}
+	switch {
+	case years.From != nil && years.To != nil && *years.From > *years.To:
+		invalid(c, "from_year is not after to_year")
 		return
 	case maxGames != nil && (*maxGames < 1 || *maxGames > 2000):
 		invalid(c, "max_games is from 1 to 2000")
@@ -558,7 +759,18 @@ func (s *server) startImport(c *gin.Context) {
 	case maxGames != nil:
 		limit = min(*maxGames, s.MaxImport)
 	}
-	job, created, err := s.Store.CreateImport(c.Request.Context(), owner(c), req.Site, req.Username, limit)
+	// An over-the-board import shows the player's name; the id is checked by the import itself,
+	// so a directory that is down only leaves the name out.
+	player := ""
+	if req.Site == "otb" && s.Players != nil {
+		p, err := s.Players.Fide(c.Request.Context(), req.Username)
+		if errors.Is(err, players.ErrNotFound) {
+			invalid(c, "no FIDE player has this id")
+			return
+		}
+		player = p.Name
+	}
+	job, created, err := s.Store.CreateImport(c.Request.Context(), owner(c), req.Site, req.Username, player, limit, years)
 	if errors.Is(err, store.ErrTooManyImports) {
 		httpx.Abort(c, httpx.NewProblem(c, http.StatusTooManyRequests, "too-many-imports", "Too many imports",
 			fmt.Sprintf("%d imports are already queued or running; wait for one to end", store.MaxLiveImports)))
@@ -622,7 +834,8 @@ func (s *server) getImport(c *gin.Context) {
 			}
 			return
 		}
-		if next.Status != job.Status || next.Fetched != job.Fetched || next.Saved != job.Saved || next.Duplicates != job.Duplicates {
+		if next.Status != job.Status || next.Fetched != job.Fetched || next.Saved != job.Saved || next.Duplicates != job.Duplicates ||
+			next.Waiting != job.Waiting || !sameInt(next.Searched, job.Searched) || !sameInt(next.ToSearch, job.ToSearch) {
 			job = next
 			if job.Status == "queued" || job.Status == "running" {
 				send("progress", job)

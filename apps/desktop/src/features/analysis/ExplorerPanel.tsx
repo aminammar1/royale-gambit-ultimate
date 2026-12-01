@@ -32,10 +32,13 @@ export function ExplorerPanel({
   fen,
   onPlay,
   onOpenGame,
+  onPreview,
 }: {
   fen: string;
   onPlay: (uci: string) => void;
   onOpenGame: (db: ExplorerDb, game: TopGame) => void;
+  /** A move pointed at (hovered or focused), drawn on the board as an arrow; undefined when none. */
+  onPreview?: (uci: string | undefined) => void;
 }) {
   const [db, setDb] = useState<ExplorerDb>("masters");
   const [attempt, setAttempt] = useState(0);
@@ -97,7 +100,7 @@ export function ExplorerPanel({
             role="radio"
             aria-checked={db === value}
             onClick={() => setDb(value)}
-            className={`label flex-1 border px-3 py-1.5 ${i > 0 ? "-ml-px" : ""} ${db === value ? "relative border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
+            className={`label flex-1 border px-2 py-1.5 whitespace-nowrap ${i > 0 ? "-ml-px" : ""} ${db === value ? "relative border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
           >
             {name}
           </button>
@@ -172,62 +175,81 @@ export function ExplorerPanel({
                 : "No game in this database reached this position."}
             </p>
           ) : (
-            <table className="mt-2 w-full">
+            <table className="mt-2 w-full table-fixed" onMouseLeave={() => onPreview?.(undefined)}>
               <caption className="sr-only">Most played moves, with games won by White, drawn, and won by Black</caption>
+              <colgroup>
+                <col className="w-[3.75rem]" />
+                <col className="w-[3.75rem]" />
+                <col />
+                <col className="w-[4.75rem]" />
+              </colgroup>
               <thead>
                 <tr className="label text-ink-2">
                   <th className="py-1.5 text-left font-normal">Move</th>
                   <th className="py-1.5 text-right font-normal">Games</th>
                   <th className="py-1.5 pl-3 text-left font-normal">W · D · B</th>
+                  <th className="py-1.5 text-right font-normal">%</th>
                 </tr>
               </thead>
               <tbody>
                 {shown.moves.map((m) => {
                   const games = m.white + m.draws + m.black;
-                  const [w, d, b] = shares(m.white, m.draws, m.black);
                   return (
                     <tr
                       key={m.uci}
-                      className="cursor-pointer border-t border-rule hover:bg-paper-2"
+                      className="cursor-pointer border-t border-rule hover:bg-paper-2 focus-within:bg-paper-2"
                       onClick={() => onPlay(m.uci)}
+                      onMouseEnter={() => onPreview?.(m.uci)}
                       title={`Play ${m.san}${m.average_rating ? ` · average rating ${m.average_rating}` : ""}`}
                     >
-                      <td className="py-2">
+                      <td className="py-1.5">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             onPlay(m.uci);
                           }}
+                          onFocus={() => onPreview?.(m.uci)}
+                          onBlur={() => onPreview?.(undefined)}
                           className="font-label text-[length:var(--text-md)] font-semibold text-ink"
                         >
                           {m.san}
                         </button>
                       </td>
-                      <td className="numeric py-2 text-right text-[length:var(--text-sm)] tabular-nums">
+                      <td className="numeric py-1.5 text-right text-[length:var(--text-sm)] tabular-nums">
                         {compactCount(games)}
+                        {total > 0 ? (
+                          <span className="block text-[length:var(--text-xs)] text-ink-2">
+                            {Math.round((games * 100) / total)}%
+                          </span>
+                        ) : null}
                       </td>
-                      <td className="py-2 pl-3">
-                        <div
-                          className="flex h-3.5 w-full overflow-hidden border border-ink"
-                          aria-label={`White ${w}%, draws ${d}%, Black ${b}%`}
-                        >
-                          {/* The board's own square colours: White is light and Black dark in both editions. */}
-                          <span className="bg-[var(--board-light)]" style={{ width: `${w}%` }} />
-                          <span
-                            className="bg-[color-mix(in_srgb,var(--board-light)_50%,var(--board-dark))]"
-                            style={{ width: `${d}%` }}
-                          />
-                          <span className="bg-[var(--board-dark)]" style={{ width: `${b}%` }} />
-                        </div>
-                        <span className="numeric mt-0.5 block text-right text-[length:var(--text-xs)] text-ink-2 tabular-nums">
-                          {w}/{d}/{b}
-                        </span>
+                      <td className="py-1.5 pl-3">
+                        <ResultBar white={m.white} draws={m.draws} black={m.black} />
+                      </td>
+                      <td className="numeric py-1.5 text-right text-[length:var(--text-xs)] text-ink-2 tabular-nums">
+                        {shares(m.white, m.draws, m.black).join("/")}
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
+              {shown.moves.length > 1 && total > 0 ? (
+                <tfoot>
+                  <tr className="border-t-2 border-ink">
+                    <td className="label py-2 text-ink-2">All</td>
+                    <td className="numeric py-2 text-right text-[length:var(--text-sm)] tabular-nums">
+                      {compactCount(total)}
+                    </td>
+                    <td className="py-2 pl-3">
+                      <ResultBar white={shown.white} draws={shown.draws} black={shown.black} />
+                    </td>
+                    <td className="numeric py-2 text-right text-[length:var(--text-xs)] text-ink-2 tabular-nums">
+                      {shares(shown.white, shown.draws, shown.black).join("/")}
+                    </td>
+                  </tr>
+                </tfoot>
+              ) : null}
             </table>
           )}
 
@@ -264,5 +286,21 @@ export function ExplorerPanel({
         <p className="mt-4 font-body text-[length:var(--text-sm)] text-ink-2">Reading the database…</p>
       ) : null}
     </section>
+  );
+}
+
+/** White won, drawn, Black won, as one bar in the board's own square colours (light is White). */
+function ResultBar({ white, draws, black }: { white: number; draws: number; black: number }) {
+  const [w, d, b] = shares(white, draws, black);
+  return (
+    <div
+      role="img"
+      className="flex h-3.5 w-full overflow-hidden border border-ink"
+      aria-label={`White ${w}%, draws ${d}%, Black ${b}%`}
+    >
+      <span className="bg-[var(--board-light)]" style={{ width: `${w}%` }} />
+      <span className="bg-[color-mix(in_srgb,var(--board-light)_50%,var(--board-dark))]" style={{ width: `${d}%` }} />
+      <span className="bg-[var(--board-dark)]" style={{ width: `${b}%` }} />
+    </div>
   );
 }

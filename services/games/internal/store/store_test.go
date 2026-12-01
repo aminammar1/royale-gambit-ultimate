@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -21,6 +23,9 @@ import (
 )
 
 var db *store.Store
+
+// pool reads the tables directly, for what the store does not answer.
+var pool *pgxpool.Pool
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
@@ -34,6 +39,10 @@ func TestMain(m *testing.M) {
 	url, _ := pg.ConnectionString(ctx, "sslmode=disable")
 	if err := store.Migrate(url); err != nil {
 		fmt.Println("migrate:", err)
+		os.Exit(1)
+	}
+	if pool, err = pgxpool.New(ctx, url); err != nil {
+		fmt.Println("pool:", err)
 		os.Exit(1)
 	}
 	if db, err = store.Open(ctx, url); err != nil {
@@ -237,12 +246,12 @@ func TestGetIsOwnersOnly(t *testing.T) {
 func TestImportLifecycle(t *testing.T) {
 	ctx := context.Background()
 	owner := uuid.Must(uuid.NewV7())
-	job, created, err := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", 100)
+	job, created, err := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", "", 100)
 	if err != nil || !created || job.Status != "queued" {
 		t.Fatalf("create %+v %v %v", job, created, err)
 	}
 	// The same import, any case, while it is live: the same job back.
-	same, created, err := db.CreateImport(ctx, owner, "lichess", "drnykterstein", 100)
+	same, created, err := db.CreateImport(ctx, owner, "lichess", "drnykterstein", "", 100)
 	if err != nil || created || same.ID != job.ID {
 		t.Fatalf("again %+v %v %v", same, created, err)
 	}
@@ -267,7 +276,7 @@ func TestImportLifecycle(t *testing.T) {
 		t.Fatalf("another owner: want ErrNotFound, got %v", err)
 	}
 	// Once finished, the same username may be imported again.
-	if _, created, err := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", 100); err != nil || !created {
+	if _, created, err := db.CreateImport(ctx, owner, "lichess", "DrNykterstein", "", 100); err != nil || !created {
 		t.Fatalf("re-import %v %v", created, err)
 	}
 
@@ -314,7 +323,7 @@ func TestProcessedOnce(t *testing.T) {
 func TestAStuckImportNeverBlocksTheUsername(t *testing.T) {
 	ctx := context.Background()
 	owner := uuid.Must(uuid.NewV7())
-	job, _, err := db.CreateImport(ctx, owner, "lichess", "stuck_player", 10)
+	job, _, err := db.CreateImport(ctx, owner, "lichess", "stuck_player", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +331,7 @@ func TestAStuckImportNeverBlocksTheUsername(t *testing.T) {
 		t.Fatal("not started")
 	}
 	// Still fresh: the same import comes back, and it is not stale.
-	if again, created, _ := db.CreateImport(ctx, owner, "lichess", "stuck_player", 10); created || again.ID != job.ID {
+	if again, created, _ := db.CreateImport(ctx, owner, "lichess", "stuck_player", "", 10); created || again.ID != job.ID {
 		t.Fatal("a fresh live import was replaced")
 	}
 	if ended, _ := db.ExpireIfStale(ctx, job.ID); ended {
@@ -332,7 +341,7 @@ func TestAStuckImportNeverBlocksTheUsername(t *testing.T) {
 	if err := db.Backdate(ctx, job.ID, store.StaleAfter+time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	next, created, err := db.CreateImport(ctx, owner, "lichess", "stuck_player", 10)
+	next, created, err := db.CreateImport(ctx, owner, "lichess", "stuck_player", "", 10)
 	if err != nil || !created || next.ID == job.ID {
 		t.Fatalf("a new import: %v %v %v", next.ID, created, err)
 	}
@@ -353,19 +362,19 @@ func TestAtMostThreeLiveImports(t *testing.T) {
 	ctx := context.Background()
 	owner := uuid.Must(uuid.NewV7())
 	for _, name := range []string{"one", "two", "three"} {
-		if _, created, err := db.CreateImport(ctx, owner, "chesscom", name, 10); err != nil || !created {
+		if _, created, err := db.CreateImport(ctx, owner, "chesscom", name, "", 10); err != nil || !created {
 			t.Fatalf("%s: %v %v", name, created, err)
 		}
 	}
-	if _, _, err := db.CreateImport(ctx, owner, "chesscom", "four", 10); !errors.Is(err, store.ErrTooManyImports) {
+	if _, _, err := db.CreateImport(ctx, owner, "chesscom", "four", "", 10); !errors.Is(err, store.ErrTooManyImports) {
 		t.Fatalf("a fourth: want ErrTooManyImports, got %v", err)
 	}
 	// Asking again for one already live is not a new import.
-	if _, created, err := db.CreateImport(ctx, owner, "chesscom", "two", 10); err != nil || created {
+	if _, created, err := db.CreateImport(ctx, owner, "chesscom", "two", "", 10); err != nil || created {
 		t.Fatalf("again: %v %v", created, err)
 	}
 	// Someone else is not limited by you.
-	if _, _, err := db.CreateImport(ctx, uuid.Must(uuid.NewV7()), "chesscom", "four", 10); err != nil {
+	if _, _, err := db.CreateImport(ctx, uuid.Must(uuid.NewV7()), "chesscom", "four", "", 10); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -409,8 +418,21 @@ func TestPlayerStats(t *testing.T) {
 		st.Openings[0].Wins != 1 || st.Openings[0].Losses != 1 {
 		t.Fatalf("openings %+v", st.Openings)
 	}
+	// With White Tal played only the Caro-Kann's B12 (twice); with Black the English and 1. d4 Nf6.
+	if len(st.OpeningsWhite) != 1 || st.OpeningsWhite[0].Games != 2 || *st.OpeningsWhite[0].ECO != "B12" {
+		t.Fatalf("openings with white %+v", st.OpeningsWhite)
+	}
+	if len(st.OpeningsBlack) != 2 || st.OpeningsBlack[0].Games != 1 || st.OpeningsBlack[1].Games != 1 {
+		t.Fatalf("openings with black %+v", st.OpeningsBlack)
+	}
+	for _, o := range st.OpeningsBlack {
+		if *o.ECO == "B12" {
+			t.Fatalf("a white opening among black's: %+v", st.OpeningsBlack)
+		}
+	}
 	none, err := db.PlayerStats(ctx, owner, "Fischer")
-	if err != nil || none.Games != 0 || none.Player != "Fischer" || len(none.Openings) != 0 {
+	if err != nil || none.Games != 0 || none.Player != "Fischer" || len(none.Openings) != 0 ||
+		none.OpeningsWhite == nil || none.OpeningsBlack == nil {
 		t.Fatalf("no games: %+v %v", none, err)
 	}
 }
@@ -428,6 +450,9 @@ func TestTenThousandGamesSearchFast(t *testing.T) {
 		"words":             {Q: "najdorf rival3"},
 		"an opening family": {ECO: "C"},
 		"a date range":      {From: day(t, "2020-01-01"), To: day(t, "2100-01-01")},
+		"blitz":             {Speed: "blitz"},
+		"highest rated":     {Sort: "rating"},
+		"longest":           {Sort: "longest"},
 	}
 	for name, f := range searches {
 		f.Limit = 50
@@ -439,6 +464,13 @@ func TestTenThousandGamesSearchFast(t *testing.T) {
 		}
 		if took > 200*time.Millisecond {
 			t.Errorf("%s took %v, want under 200 ms", name, took)
+		}
+		start = time.Now()
+		if _, err := db.Count(ctx, owner, f); err != nil {
+			t.Fatal(err)
+		}
+		if took := time.Since(start); took > 200*time.Millisecond {
+			t.Errorf("counting %s took %v, want under 200 ms", name, took)
 		}
 	}
 	start := time.Now()
@@ -560,5 +592,266 @@ func TestAGameCountsOncePerPosition(t *testing.T) {
 	}
 	if ex.White != 1 || len(ex.Moves) != 1 || ex.Moves[0].UCI != "g1f3" || len(ex.Top) != 1 {
 		t.Fatalf("totals %d, moves %+v, top %d", ex.White, ex.Moves, len(ex.Top))
+	}
+}
+
+func TestDeletingTakesGamesOffMyGames(t *testing.T) {
+	ctx := context.Background()
+	owner := uuid.Must(uuid.NewV7())
+	res, err := db.SaveGames(ctx, owner, "pgn", nil, games(t,
+		pgnOf("me", "a", "1-0", "2025.01.01", "1. e4 e5 2. Nf3"),
+		pgnOf("b", "me", "0-1", "2025.01.02", "1. e4 c5"),
+		pgnOf("me", "c", "1/2-1/2", "2025.01.03", "1. d4 d5"),
+		pgnOf("c", "d", "*", "2025.01.04", "1. e4 e6"), // unfinished: counted nowhere
+	))
+	if err != nil || len(res.Saved) != 4 {
+		t.Fatal(err)
+	}
+	before, _ := db.Storage(ctx, owner)
+	if before.Games != 4 || before.Bytes <= 0 {
+		t.Fatalf("storage %+v", before)
+	}
+
+	// One game: e4's white win comes off, e4 stays with the black win.
+	if err := db.Delete(ctx, owner, res.Saved[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	ex, _ := db.MyExplorer(ctx, owner, start)
+	// d4 and e4 have one game each now: a tie is ordered by move, d2d4 first.
+	if ex.White != 0 || ex.Black != 1 || ex.Draws != 1 || len(ex.Moves) != 2 || ex.Moves[1].UCI != "e2e4" || ex.Moves[1].Black != 1 {
+		t.Fatalf("after one: %d/%d/%d %+v", ex.White, ex.Draws, ex.Black, ex.Moves)
+	}
+	if err := db.Delete(ctx, owner, res.Saved[0].ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("deleted twice: %v", err)
+	}
+	// Someone else cannot delete it.
+	if err := db.Delete(ctx, uuid.Must(uuid.NewV7()), res.Saved[1].ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a stranger deleted a game: %v", err)
+	}
+
+	// One player's games (c, either colour): d4 goes, and the unfinished game too.
+	n, err := db.DeleteGames(ctx, owner, "C")
+	if err != nil || n != 2 {
+		t.Fatalf("deleted %d, %v", n, err)
+	}
+	ex, _ = db.MyExplorer(ctx, owner, start)
+	if len(ex.Moves) != 1 || ex.Moves[0].UCI != "e2e4" {
+		t.Fatalf("after c: %+v", ex.Moves)
+	}
+	after, _ := db.MyExplorer(ctx, owner, afterE4)
+	if len(after.Top) != 1 || after.Top[0].White != "b" {
+		t.Fatalf("top games after c: %+v", after.Top)
+	}
+
+	// Everything: the explorer is empty, and nothing is left.
+	if n, err := db.DeleteGames(ctx, owner, ""); err != nil || n != 1 {
+		t.Fatalf("deleted %d, %v", n, err)
+	}
+	ex, _ = db.MyExplorer(ctx, owner, start)
+	if len(ex.Moves) != 0 || ex.White+ex.Draws+ex.Black != 0 {
+		t.Fatalf("after all: %+v", ex)
+	}
+	var left int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM position_moves WHERE owner_id = $1)
+		+ (SELECT count(*) FROM game_positions WHERE owner_id = $1)`, owner).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("%d index rows left, %v", left, err)
+	}
+	if st, _ := db.Storage(ctx, owner); st.Games != 0 || st.Bytes != 0 {
+		t.Fatalf("storage %+v", st)
+	}
+
+	// Each delete wrote its games.deleted event, valid against the contract.
+	rows, err := pool.Query(ctx, `SELECT envelope FROM outbox WHERE type = 'games.deleted' AND envelope->'data'->>'user_id' = $1`, owner.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	envs, _ := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	if len(envs) != 3 {
+		t.Fatalf("%d games.deleted events", len(envs))
+	}
+	for _, e := range envs {
+		validEvent(t, e)
+	}
+}
+
+func TestPlayerStatsNameTheAccounts(t *testing.T) {
+	ctx := context.Background()
+	owner := uuid.Must(uuid.NewV7())
+	otb := "[White \"Carlsen, Magnus\"]\n[Black \"Caruana, Fabiano\"]\n[Result \"1-0\"]\n[WhiteFideId \"1503014\"]\n[BlackFideId \"2020009\"]\n\n1. e4 e5 1-0\n"
+	if _, err := db.SaveGames(ctx, owner, "otb", nil, games(t, otb)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SaveGames(ctx, owner, "chesscom", nil, games(t, pgnOf("Hikaru", "someone", "1-0", "2025.01.01", "1. d4"))); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := db.PlayerStats(ctx, owner, "caruana, fabiano")
+	if st.FideID == nil || *st.FideID != "2020009" || st.ChessCom != nil {
+		t.Fatalf("caruana %+v", st)
+	}
+	st, _ = db.PlayerStats(ctx, owner, "hikaru")
+	if st.FideID != nil || st.ChessCom == nil || *st.ChessCom != "Hikaru" {
+		t.Fatalf("hikaru %+v", st)
+	}
+}
+
+// tagged is a game with these extra tags (TimeControl, WhiteElo…) and moves.
+func tagged(date, moves string, tags ...string) string {
+	var b strings.Builder
+	b.WriteString("[White \"A\"]\n[Black \"B\"]\n[Result \"1-0\"]\n[UTCDate \"" + date + "\"]\n[UTCTime \"12:00:00\"]\n")
+	for i := 0; i+1 < len(tags); i += 2 {
+		fmt.Fprintf(&b, "[%s %q]\n", tags[i], tags[i+1])
+	}
+	return b.String() + "\n" + moves + " 1-0\n"
+}
+
+func TestSearchBySpeedSortedAndCounted(t *testing.T) {
+	ctx := context.Background()
+	owner := uuid.Must(uuid.NewV7())
+	_, err := db.SaveGames(ctx, owner, "pgn", nil, games(t,
+		tagged("2025.01.01", "1. e4", "TimeControl", "60+0", "WhiteElo", "1500", "BlackElo", "1700"),                        // bullet, 1600
+		tagged("2025.01.02", "1. e4 e5", "TimeControl", "180+2", "WhiteElo", "2000"),                                        // blitz, 2000 (one rating)
+		tagged("2025.01.03", "1. e4 e5 2. Nf3", "TimeControl", "600+5", "WhiteElo", "2800", "BlackElo", "2700"),             // rapid, 2750
+		tagged("2025.01.04", "1. d4", "TimeControl", "40/5400+30:1800+30"),                                                  // classical, unrated
+		tagged("2025.01.05", "1. d4 d5", "TimeControl", "1/86400", "WhiteElo", "1200", "BlackElo", "1200"),                  // correspondence, 1200
+		tagged("2025.01.06", "1. c4 e5 2. Nc3 Nf6 3. g3", "TimeControl", "5400+30", "WhiteElo", "2400", "BlackElo", "2400"), // classical, 2400
+		tagged("2025.01.07", "1. c4"), // no time control
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	speeds := map[string]int{"bullet": 1, "blitz": 1, "rapid": 1, "classical": 2, "correspondence": 1}
+	for speed, want := range speeds {
+		f := store.Filter{Speed: speed, Limit: 50}
+		got, _, err := db.Search(ctx, owner, f)
+		if err != nil || len(got) != want {
+			t.Errorf("%s: got %d, want %d (%v)", speed, len(got), want, err)
+		}
+		for _, g := range got {
+			if g.Speed == nil || *g.Speed != speed {
+				t.Errorf("%s: a card says %v", speed, g.Speed)
+			}
+		}
+		if n, err := db.Count(ctx, owner, f); err != nil || n != want {
+			t.Errorf("%s: counted %d, want %d (%v)", speed, n, want, err)
+		}
+	}
+	if n, err := db.Count(ctx, owner, store.Filter{}); err != nil || n != 7 {
+		t.Errorf("all: counted %d (%v)", n, err)
+	}
+
+	// Each order, read two cards a page, gives every game once in its order.
+	orders := map[string]string{
+		"newest":   "01-07 01-06 01-05 01-04 01-03 01-02 01-01",
+		"oldest":   "01-01 01-02 01-03 01-04 01-05 01-06 01-07",
+		"rating":   "01-03 01-06 01-02 01-01 01-05 01-07 01-04", // unrated last, newest first among them
+		"longest":  "01-06 01-03 01-05 01-02 01-07 01-04 01-01",
+		"shortest": "01-01 01-04 01-07 01-02 01-05 01-03 01-06",
+	}
+	for sort, want := range orders {
+		var got []string
+		cursor := ""
+		for page := 0; page < 10; page++ {
+			list, next, err := db.Search(ctx, owner, store.Filter{Sort: sort, Limit: 2, Cursor: cursor})
+			if err != nil {
+				t.Fatalf("%s: %v", sort, err)
+			}
+			for _, g := range list {
+				got = append(got, g.PlayedAt.Format("01-02"))
+			}
+			if cursor = next; cursor == "" {
+				break
+			}
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s: got %v, want %s", sort, got, want)
+		}
+	}
+	// A cursor belongs to its order.
+	_, next, err := db.Search(ctx, owner, store.Filter{Sort: "rating", Limit: 2})
+	if err != nil || next == "" {
+		t.Fatal(err)
+	}
+	if _, _, err := db.Search(ctx, owner, store.Filter{Sort: "oldest", Limit: 2, Cursor: next}); !errors.Is(err, store.ErrBadCursor) {
+		t.Errorf("a rating cursor with oldest: %v", err)
+	}
+}
+
+// Broadcasts write their time controls for people: minutes, then seconds a move.
+func TestSpeedFromTimeControls(t *testing.T) {
+	ctx := context.Background()
+	for tc, want := range map[string]string{
+		"60+0": "bullet", "180+2": "blitz", "600+5": "rapid", "1500": "classical", "5400+30": "classical",
+		"40/5400+30:1800+30": "classical", "1/86400": "correspondence", "-": "correspondence",
+		"3 mins +2 secs increment":   "blitz",
+		"15 mins + 10 sec increment": "rapid",
+		"15 min + 10 s":              "rapid",
+		"15 + 10":                    "rapid",
+		`15' + 10" per move`:         "rapid",
+		"25 minutes":                 "classical",
+		"90 minutes for 40 moves + 30 minutes for the rest of the game + 30 seconds per move from move one.": "classical",
+		"G/90": "", "?": "", "": "",
+	} {
+		got, err := db.SpeedOf(ctx, &tc, "lichess")
+		if err != nil {
+			t.Fatalf("%q: %v", tc, err)
+		}
+		if g := ptrValue(got); g != want {
+			t.Errorf("%q: got %q, want %q", tc, g, want)
+		}
+	}
+	if got, err := db.SpeedOf(ctx, nil, "lichess"); err != nil || got != nil {
+		t.Errorf("no time control: %v %v", got, err)
+	}
+	// Over the board a small base is minutes: 3+2 is blitz there, 15+0 an ultrabullet on Lichess.
+	for _, c := range []struct{ tc, source, want string }{
+		{"3+2", "otb", "blitz"}, {"10+5", "otb", "rapid"}, {"90+30", "otb", "classical"},
+		{"60+1", "otb", "bullet"}, {"180+2", "otb", "blitz"}, {"600", "otb", "rapid"},
+		{"15+0", "lichess", "bullet"}, {"90+30", "lichess", "rapid"},
+	} {
+		got, err := db.SpeedOf(ctx, &c.tc, c.source)
+		if err != nil || ptrValue(got) != c.want {
+			t.Errorf("%s from %s: got %q, want %q (%v)", c.tc, c.source, ptrValue(got), c.want, err)
+		}
+	}
+}
+
+func ptrValue(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// Migration 0008 dates games saved before dashed days were read, and leaves an impossible day.
+func TestDashedDatesAreReadForOldGames(t *testing.T) {
+	ctx := context.Background()
+	owner := uuid.Must(uuid.NewV7())
+	if _, err := db.SaveGames(ctx, owner, "pgn", nil, games(t,
+		"[White \"a\"]\n[Black \"b\"]\n[Result \"1-0\"]\n[Date \"2024-12-31\"]\n\n1. e4 1-0\n",
+		"[White \"c\"]\n[Black \"d\"]\n[Result \"1-0\"]\n[Date \"2024-02-30\"]\n\n1. d4 1-0\n",
+	)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Undate(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RunMigrationSQL(ctx, "0008_dashed_dates.up.sql"); err != nil {
+		t.Fatal(err)
+	}
+	list, _, err := db.Search(ctx, owner, store.Filter{Sort: "oldest", Limit: 10})
+	if err != nil || len(list) != 2 {
+		t.Fatalf("%d %v", len(list), err)
+	}
+	dated := 0
+	for _, g := range list {
+		if g.PlayedAt != nil {
+			dated++
+			if g.PlayedAt.Format("2006-01-02") != "2024-12-31" {
+				t.Errorf("read %v", g.PlayedAt)
+			}
+		}
+	}
+	if dated != 1 {
+		t.Errorf("%d dated, want 1", dated)
 	}
 }

@@ -63,11 +63,14 @@ func TestTheTableGuardsWhatNeedsGuarding(t *testing.T) {
 	}
 	// A player's games and imports: always theirs, so always a token.
 	for _, path := range []string{"/v1/games", "/v1/games/0190e0c4-0000-7000-8000-000000000000", "/v1/imports", "/v1/imports/x",
-		"/v1/explorer", "/v1/explorer/games/masters/abcdEFGH"} {
+		"/v1/explorer", "/v1/explorer/games/masters/abcdEFGH", "/v1/players/fide", "/v1/players/fide/1503014/photo"} {
 		r, ok := table.Match(path)
 		if !ok || r.Upstream != games || r.Auth != routes.Required || r.SignIn {
 			t.Errorf("%s: got %+v (found %v)", path, r, ok)
 		}
+	}
+	if r, _ := table.Match("/v1/games"); r.Timeout != routes.GamesTimeout {
+		t.Errorf("deleting a large archive needs longer than the default: %v", r.Timeout)
 	}
 	if _, ok := table.Match("/v1/analysis-x"); ok {
 		t.Error("prefixes match whole segments only")

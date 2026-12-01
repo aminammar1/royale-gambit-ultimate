@@ -9,6 +9,7 @@ const job = (status: ImportJob["status"], fetched: number): ImportJob => ({
   username: "DrNykterstein",
   max_games: 2000,
   status,
+  waiting: false,
   fetched,
   saved: fetched,
   duplicates: 0,
@@ -17,7 +18,7 @@ const job = (status: ImportJob["status"], fetched: number): ImportJob => ({
 
 function fakeApi(events: ServerEvent[] = []): ApiClient & { get: ReturnType<typeof vi.fn> } {
   return {
-    get: vi.fn(async () => ({ items: [], next_cursor: null })),
+    get: vi.fn(async () => ({ items: [], next_cursor: null, total: 0 })),
     put: vi.fn(),
     post: vi.fn(async (_path: string, body: unknown) => body),
     reachable: vi.fn(),
@@ -34,6 +35,13 @@ describe("the search's query string", () => {
     expect(searchQuery({ player: "kingside_tal", result: "win", from: "2026-11-01" })).toBe(
       "?player=kingside_tal&result=win&from=2026-11-01",
     );
+  });
+
+  it("sends speed and sort, newest being the server's own order", () => {
+    expect(searchQuery({ eco: "C9", source: "otb", speed: "blitz", sort: "rating" })).toBe(
+      "?eco=C9&source=otb&speed=blitz&sort=rating",
+    );
+    expect(searchQuery({ sort: "newest" })).toBe("");
   });
 
   it("drops a player's side filters without the player, as the server would refuse them", () => {

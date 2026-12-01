@@ -3,8 +3,8 @@ info:
   title: games
   version: 1.0.0
   description: |
-    The games database (M8): each player's own games, saved from PGN or imported by username
-    from Lichess and Chess.com, and searched. Every route needs a bearer token (a guest's is
+    The games database (M8): each player's own games, saved from PGN, imported by username
+    from Lichess and Chess.com, or imported over-the-board by FIDE id, and searched. Every route needs a bearer token (a guest's is
     fine); a game belongs to the token's `sub` and only its owner sees it.
 
     **Saving.** `POST /v1/games` takes one or many games as PGN. Each is checked by a chess
@@ -17,11 +17,41 @@ info:
     username, site and owner with an import still queued or running gets that import back (200)
     instead of a second one. Importing again later saves only the games that are new.
     `GET /v1/imports/{id}` answers the job as JSON, or as server-sent events with
-    `Accept: text/event-stream`: `event: progress` (an ImportJob) whenever its counts change,
+    `Accept: text/event-stream`: `event: progress` (an ImportJob) whenever its counts change
+    (games read and saved, `waiting` its turn behind another import from the same site, or for
+    `otb` the tournaments `searched` of `to_search`),
     then one `event: done` (the finished ImportJob, `status` done or failed); a failure of the
     stream itself comes as `event: error` with a problem body. A player has at most 3 imports
     queued or running at once. An import that makes no progress for 15 minutes is ended as failed,
     so a username can always be imported again.
+
+    **Over the board.** `site: otb` imports a FIDE-rated player's classical, rapid and blitz games
+    from the tournaments Lichess broadcasts (most strong events since 2020); `username` is then
+    the player's FIDE id, found with `GET /v1/players/fide?q=`, and `from_year` / `to_year` may narrow
+    it to the tournaments of those years. Lichess has broadcast most strong events only since about
+    2020: older games are not there (a PGN file brings them).
+    The games come from Lichess's broadcast database (database.lichess.org, CC BY-SA 4.0), which
+    the service loads month by month, and, for tournaments played since its last month, from
+    the broadcasts themselves. Engine and clock comments are
+    dropped, so only the moves are kept. Chess.com accounts whose archive list is missing (some
+    titled players) are read month by month back to when the account was opened.
+    Any import may be narrowed to the games of `from_year` to `to_year` and to its newest
+    `max_games`.
+
+    **Accounts.** `GET /v1/players/accounts?q=` previews the Lichess and Chess.com accounts a
+    username may name, with their titles and, on Chess.com, the name the player gives, so a
+    player picks the right account before importing (a titled player's names differ between
+    the sites).
+
+    **Deleting.** `DELETE /v1/games/{id}` deletes one game; `DELETE /v1/games` deletes every
+    game of one `player`, or the whole library with `all=true`. Deleted games leave the
+    owner's own explorer at once. `GET /v1/games/storage` says how many games the library holds
+    and the space they take on the server.
+
+    **Players.** `GET /v1/players/fide` searches FIDE's rating list (through Lichess, which mirrors
+    it with photos); a photo is served by `GET /v1/players/fide/{id}/photo` and must be shown with
+    its `credit`. `GET /v1/players/chesscom/{username}/avatar` serves a Chess.com account's
+    picture. Pictures are proxied and cached, so the app never contacts those sites itself.
 
     **Searching.** `GET /v1/games` lists the owner's games, newest first, filtered and paged
     with `limit` and `cursor`. `result` (win, loss, draw) and `color` read from the side of
@@ -72,7 +102,7 @@ paths:
         "413": { $ref: "#/components/responses/Problem" }
     get:
       operationId: searchGames
-      summary: Search the owner's games, newest first
+      summary: Search the owner's games, newest first unless `sort` says otherwise
       parameters:
         - { name: q, in: query, description: "Words to find in the players' names, the opening or the event", schema: { type: string, maxLength: 100 } }
         - { name: player, in: query, description: "A player's exact name (case ignored), White or Black", schema: { type: string, maxLength: 60 } }
@@ -80,15 +110,38 @@ paths:
         - { name: result, in: query, description: "From `player`'s side; needs `player`", schema: { type: string, enum: [win, loss, draw] } }
         - { name: eco, in: query, description: "ECO code, or its first letters (`C`, `C9`, `C95`)", schema: { type: string, pattern: "^[A-E][0-9]{0,2}$" } }
         - { name: source, in: query, schema: { $ref: "#/components/schemas/Source" } }
+        - { name: speed, in: query, description: "How fast the game was played, read from its time control", schema: { $ref: "#/components/schemas/Speed" } }
         - { name: from, in: query, description: "Played on or after (UTC date)", schema: { type: string, format: date } }
         - { name: to, in: query, description: "Played on or before (UTC date)", schema: { type: string, format: date } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
-        - { name: cursor, in: query, description: "`next_cursor` of the page before", schema: { type: string, maxLength: 200 } }
+        - { name: sort, in: query, description: "newest or oldest played first; rating: the highest average rating first (unrated last); longest or shortest game first", schema: { type: string, enum: [newest, oldest, rating, longest, shortest], default: newest } }
+        - { name: cursor, in: query, description: "`next_cursor` of the page before, with the same `sort`", schema: { type: string, maxLength: 200 } }
       responses:
         "200":
           description: One page of games
           content: { application/json: { schema: { $ref: "#/components/schemas/GamePage" } } }
         "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteGames
+      summary: Delete every game of one player, or the whole library
+      parameters:
+        - { name: player, in: query, description: "A player's exact name (case ignored): their games, either colour", schema: { type: string, minLength: 1, maxLength: 60 } }
+        - { name: all, in: query, description: "`true` deletes every game; needed when `player` is not given", schema: { type: boolean } }
+      responses:
+        "200":
+          description: The games are deleted
+          content: { application/json: { schema: { $ref: "#/components/schemas/Deleted" } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /v1/games/storage:
+    get:
+      operationId: gamesStorage
+      summary: How many games the library holds and the space they take
+      responses:
+        "200":
+          description: The library's size
+          content: { application/json: { schema: { $ref: "#/components/schemas/Storage" } } }
         "401": { $ref: "#/components/responses/Problem" }
   /v1/games/stats:
     get:
@@ -115,6 +168,108 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteGame
+      summary: Delete one game
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: The game is deleted }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/players/accounts:
+    get:
+      operationId: searchAccounts
+      summary: Lichess and Chess.com accounts a username may name
+      description: >
+        At most 3 Lichess accounts whose username starts with `q` (the exact one first, then
+        titled ones) and the Chess.com account named exactly `q`, if there is one. A site that does not
+        answer is left out; 503 when neither does.
+      parameters:
+        - { name: q, in: query, required: true, description: "The start of a username", schema: { type: string, pattern: "^[A-Za-z0-9_-]{3,30}$" } }
+      responses:
+        "200":
+          description: The accounts, at most 4
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/Account" } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /v1/players/fide:
+    get:
+      operationId: searchFidePlayers
+      summary: Search FIDE-rated players by name
+      parameters:
+        - { name: q, in: query, required: true, description: "Part of the name, at least 3 letters", schema: { type: string, minLength: 3, maxLength: 60 } }
+      responses:
+        "200":
+          description: The best matches, at most 10
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/FidePlayer" } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /v1/players/fide/{id}:
+    get:
+      operationId: getFidePlayer
+      summary: One FIDE-rated player
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: "^[0-9]{1,10}$" } }
+      responses:
+        "200":
+          description: The player
+          content: { application/json: { schema: { $ref: "#/components/schemas/FidePlayer" } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /v1/players/fide/{id}/photo:
+    get:
+      operationId: fidePlayerPhoto
+      summary: A FIDE-rated player's photo; show it with the player's photo credit
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: "^[0-9]{1,10}$" } }
+        - { name: size, in: query, schema: { type: string, enum: [small, medium], default: small }, description: "small is 100×100, medium 500×500" }
+      responses:
+        "200":
+          description: The photo
+          content:
+            image/webp: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /v1/players/chesscom/{username}/avatar:
+    get:
+      operationId: chesscomAvatar
+      summary: A Chess.com account's picture
+      parameters:
+        - { name: username, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9_-]{2,30}$" } }
+      responses:
+        "200":
+          description: The picture
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /v1/explorer:
     get:
       operationId: explore
@@ -166,7 +321,7 @@ paths:
   /v1/imports:
     post:
       operationId: startImport
-      summary: Import a username's games from Lichess or Chess.com
+      summary: Import a username's games from Lichess or Chess.com, or a FIDE player's over the board
       requestBody:
         required: true
         content:
@@ -212,7 +367,8 @@ components:
         `.../problems/too-many-imports` (3 imports already queued or running; wait for one to end),
         `.../problems/invalid-position` (a FEN that is not a legal position),
         `.../problems/lichess-needed` (403: the Lichess database needs a Lichess sign-in),
-        `.../problems/explorer-unavailable` (503: lichess's explorer is busy or down; try again).
+        `.../problems/explorer-unavailable` (503: lichess's explorer is busy or down; try again),
+        `.../problems/players-unavailable` (503: the players' directory or pictures cannot be reached).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -232,10 +388,14 @@ components:
         detail: { type: string }
         instance: { type: string }
         trace_id: { type: string }
+    Speed:
+      type: string
+      enum: [bullet, blitz, rapid, classical, correspondence]
+      description: "Lichess's speeds, from the time control's estimated length (base + 40 × increment): bullet under 3 minutes, blitz under 8, rapid under 25, classical from 25; correspondence for days a move"
     Source:
       type: string
-      enum: [lichess, chesscom, pgn]
-      description: "Where the game came from: imported from a site, or saved from PGN"
+      enum: [lichess, chesscom, otb, pgn]
+      description: "Where the game came from: imported from a site, over the board (a Lichess broadcast), or saved from PGN"
     SaveRequest:
       type: object
       additionalProperties: false
@@ -275,6 +435,9 @@ components:
         played_at: { type: [string, "null"], format: date-time, description: "When it was played, when known" }
         event: { type: [string, "null"] }
         time_control: { type: [string, "null"], description: "As the PGN gives it, e.g. 300+3" }
+        speed:
+          oneOf: [{ $ref: "#/components/schemas/Speed" }, { type: "null" }]
+          description: Read from the time control; null when it has none
         eco: { type: [string, "null"], pattern: "^[A-E][0-9]{2}$" }
         opening: { type: [string, "null"] }
         ply_count: { type: integer, minimum: 0 }
@@ -355,31 +518,84 @@ components:
         unfinished: { type: integer, minimum: 0 }
     PlayerStats:
       type: object
-      required: [player, games, rating, as_white, as_black, openings]
+      required: [player, games, rating, fide_id, chesscom, as_white, as_black, openings, openings_white, openings_black]
       properties:
         player: { type: string, description: "The name as the newest game writes it" }
         games: { type: integer, minimum: 0 }
         rating: { type: [integer, "null"], description: "The player's rating in the newest game that has one" }
+        fide_id: { type: [string, "null"], description: "The player's FIDE id, when one of their games names it (for a photo)" }
+        chesscom: { type: [string, "null"], description: "The Chess.com account, when their games came from Chess.com under this name (for its picture)" }
         as_white: { $ref: "#/components/schemas/Record" }
         as_black: { $ref: "#/components/schemas/Record" }
         openings:
           type: array
           maxItems: 5
           description: The player's most played openings, most first
-          items:
-            type: object
-            required: [eco, opening, games, wins, draws, losses]
-            properties:
-              eco: { type: [string, "null"] }
-              opening: { type: [string, "null"] }
-              games: { type: integer, minimum: 1 }
-              wins: { type: integer, minimum: 0 }
-              draws: { type: integer, minimum: 0 }
-              losses: { type: integer, minimum: 0 }
+          items: { $ref: "#/components/schemas/OpeningStats" }
+        openings_white:
+          type: array
+          maxItems: 5
+          description: The openings the player plays most with White, most first (to prepare against them)
+          items: { $ref: "#/components/schemas/OpeningStats" }
+        openings_black:
+          type: array
+          maxItems: 5
+          description: The openings the player plays most with Black, most first
+          items: { $ref: "#/components/schemas/OpeningStats" }
+    OpeningStats:
+      type: object
+      description: One opening a player plays, scored from their side
+      required: [eco, opening, games, wins, draws, losses]
+      properties:
+        eco: { type: [string, "null"] }
+        opening: { type: [string, "null"] }
+        games: { type: integer, minimum: 1 }
+        wins: { type: integer, minimum: 0 }
+        draws: { type: integer, minimum: 0 }
+        losses: { type: integer, minimum: 0 }
+    Deleted:
+      type: object
+      required: [deleted]
+      properties:
+        deleted: { type: integer, minimum: 0, description: "Games deleted" }
+    Storage:
+      type: object
+      required: [games, bytes]
+      properties:
+        games: { type: integer, minimum: 0 }
+        bytes: { type: integer, minimum: 0, description: "Space the games and their explorer index take on the server" }
+    Account:
+      type: object
+      additionalProperties: false
+      required: [site, username, title, name]
+      properties:
+        site: { type: string, enum: [lichess, chesscom] }
+        username: { type: string, pattern: "^[A-Za-z0-9_-]{2,30}$" }
+        title: { type: [string, "null"], description: "GM, IM, WGM… as the site shows it" }
+        name: { type: [string, "null"], description: "The name the player gives on the site (Chess.com only)" }
+    FidePlayer:
+      type: object
+      required: [id, name, title, federation, year, standard, rapid, blitz, photo]
+      properties:
+        id: { type: string, pattern: "^[0-9]{1,10}$" }
+        name: { type: string, description: "As FIDE writes it: Surname, Given names" }
+        title: { type: [string, "null"] }
+        federation: { type: [string, "null"], description: "Three letters, e.g. NOR" }
+        year: { type: [integer, "null"], description: "Year of birth" }
+        standard: { type: [integer, "null"] }
+        rapid: { type: [integer, "null"] }
+        blitz: { type: [integer, "null"] }
+        photo:
+          type: [object, "null"]
+          description: "There is a photo at /v1/players/fide/{id}/photo"
+          required: [credit]
+          properties:
+            credit: { type: [string, "null"], description: "Who took it; show it next to the photo" }
     GamePage:
       type: object
-      required: [items]
+      required: [items, total]
       properties:
+        total: { type: integer, minimum: 0, description: "How many games match the search, on every page" }
         items:
           type: array
           items: { $ref: "#/components/schemas/GameSummary" }
@@ -389,16 +605,24 @@ components:
       additionalProperties: false
       required: [site, username]
       properties:
-        site: { type: string, enum: [lichess, chesscom] }
-        username: { type: string, pattern: "^[A-Za-z0-9_-]{2,30}$" }
+        site: { type: string, enum: [lichess, chesscom, otb] }
+        username: { type: string, pattern: "^[A-Za-z0-9_-]{2,30}$", description: "The account; for `otb`, the player's FIDE id (digits only)" }
+        from_year: { type: integer, minimum: 1990, maximum: 2100, description: "Games played this year or later (for `otb`, tournaments)" }
+        to_year: { type: integer, minimum: 1990, maximum: 2100, description: "Games played this year or earlier (for `otb`, tournaments); not before from_year" }
         max_games: { type: integer, minimum: 1, maximum: 2000, default: 2000 }
     ImportJob:
       type: object
-      required: [id, site, username, max_games, status, fetched, saved, duplicates, created_at]
+      required: [id, site, username, max_games, status, waiting, fetched, saved, duplicates, created_at]
       properties:
         id: { type: string, format: uuid }
-        site: { type: string, enum: [lichess, chesscom] }
+        site: { type: string, enum: [lichess, chesscom, otb] }
         username: { type: string }
+        player: { type: [string, "null"], description: "For `otb`, the player's name in FIDE's list" }
+        from_year: { type: [integer, "null"], description: "The first year asked for" }
+        to_year: { type: [integer, "null"], description: "The last year asked for" }
+        waiting: { type: boolean, description: "Waiting for another import from the same site to finish first (one at a time per site)" }
+        searched: { type: [integer, "null"], minimum: 0, description: "For `otb`, the tournaments read so far" }
+        to_search: { type: [integer, "null"], minimum: 0, description: "For `otb`, the tournaments found to read so far (grows as the search goes on)" }
         max_games: { type: integer }
         status: { type: string, enum: [queued, running, done, failed] }
         fetched: { type: integer, minimum: 0, description: "Games read from the site so far" }

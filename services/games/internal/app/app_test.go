@@ -14,6 +14,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -33,6 +34,7 @@ import (
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/explorer"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/importer"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/outbox"
+	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/players"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/sites"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/store"
 )
@@ -168,8 +170,37 @@ func run(m *testing.M) int {
 			return t, err
 		})}
 
+	// A fake FIDE directory and Chess.com, with their image hosts.
+	var people *httptest.Server
+	people = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/fide/player":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": 1503014, "name": "Carlsen, Magnus",
+				"photo": map[string]any{"small": people.URL + "/s.webp", "medium": people.URL + "/m.webp", "credit": "Someone"}}})
+		case "/api/fide/player/1503014":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": 1503014, "name": "Carlsen, Magnus",
+				"photo": map[string]any{"small": people.URL + "/s.webp", "medium": people.URL + "/m.webp", "credit": "Someone"}})
+		case "/api/fide/player/503":
+			w.WriteHeader(http.StatusBadGateway)
+		case "/pub/player/hikaru":
+			_ = json.NewEncoder(w).Encode(map[string]any{"username": "hikaru", "name": "Hikaru Nakamura", "title": "GM"})
+		case "/api/player/autocomplete":
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": []map[string]any{{"id": "hikaru", "name": "Hikaru"}}})
+		case "/s.webp", "/m.webp":
+			w.Header().Set("Content-Type", "image/webp")
+			_, _ = w.Write([]byte("RIFF\x00\x00\x00\x00WEBPVP8 " + r.URL.Path))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer people.Close()
+	peopleURL, _ := url.Parse(people.URL)
+	dir := &players.Directory{Lichess: people.URL, ChessCom: people.URL, UserAgent: "test", Cache: noCache,
+		ImageHosts: map[string]bool{peopleURL.Host: true}}
+
 	api = httptest.NewServer(app.New(app.Options{
 		Service: "games", Store: db, Broker: mqb, Verifier: verifier, Log: log, MaxImport: 2000, Explorer: ex,
+		Players: dir,
 	}))
 	defer api.Close()
 	return m.Run()
@@ -246,10 +277,13 @@ func TestSaveSearchGet(t *testing.T) {
 
 	code, body, _ = call(t, "GET", "/v1/games?player=ME&result=win", me, nil)
 	items := body["items"].([]any)
-	if code != 200 || len(items) != 2 || body["next_cursor"] != nil {
+	if code != 200 || len(items) != 2 || body["next_cursor"] != nil || body["total"] != float64(2) {
 		t.Fatalf("%d %v", code, body)
 	}
 	first := items[0].(map[string]any)
+	if _, ok := first["speed"]; !ok {
+		t.Fatalf("a card names its speed, null or not: %v", first)
+	}
 	if first["first_moves"] == "" || first["source"] != "pgn" {
 		t.Fatalf("summary %v", first)
 	}
@@ -262,10 +296,18 @@ func TestSaveSearchGet(t *testing.T) {
 	if code, _, _ := call(t, "GET", "/v1/games/"+id, uuid.Must(uuid.NewV7()), nil); code != 404 {
 		t.Fatalf("other owner: %d", code)
 	}
-	// Pages of one.
+	// Pages of one; the total is every match, on every page.
 	code, body, _ = call(t, "GET", "/v1/games?limit=1", me, nil)
-	if code != 200 || len(body["items"].([]any)) != 1 || body["next_cursor"] == nil {
+	if code != 200 || len(body["items"].([]any)) != 1 || body["next_cursor"] == nil || body["total"] != float64(2) {
 		t.Fatalf("page %d %v", code, body)
+	}
+	// A cursor is for its own sort.
+	code, body, _ = call(t, "GET", "/v1/games?limit=1&sort=longest", me, nil)
+	if code != 200 || body["next_cursor"] == nil {
+		t.Fatalf("longest %d %v", code, body)
+	}
+	if code, _, _ = call(t, "GET", "/v1/games?sort=oldest&cursor="+body["next_cursor"].(string), me, nil); code != 400 {
+		t.Fatalf("a longest cursor with oldest: %d", code)
 	}
 }
 
@@ -279,6 +321,8 @@ func TestInvalidRequests(t *testing.T) {
 		{"GET", "/v1/games?color=white", nil, 400},           // color needs player
 		{"GET", "/v1/games?player=x&result=maybe", nil, 400}, // not an enum value
 		{"GET", "/v1/games?eco=Z99", nil, 400},
+		{"GET", "/v1/games?speed=lightning", nil, 400},
+		{"GET", "/v1/games?sort=random", nil, 400},
 		{"GET", "/v1/games?from=yesterday", nil, 400},
 		{"GET", "/v1/games?limit=500", nil, 400},
 		{"GET", "/v1/games?cursor=nonsense", nil, 400},
@@ -378,7 +422,7 @@ func TestAtMostThreeImportsAtOnce(t *testing.T) {
 	me := uuid.Must(uuid.NewV7())
 	defer close(hold)
 	for _, name := range []string{"held1", "held2", "held3"} {
-		if _, _, err := db.CreateImport(ctx, me, "lichess", name, 10); err != nil {
+		if _, _, err := db.CreateImport(ctx, me, "lichess", name, "", 10); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -392,7 +436,7 @@ func TestAtMostThreeImportsAtOnce(t *testing.T) {
 func TestAFinishedImportStreamsOnlyDone(t *testing.T) {
 	ctx := context.Background()
 	me := uuid.Must(uuid.NewV7())
-	job, _, _ := db.CreateImport(ctx, me, "chesscom", "anyone", 10)
+	job, _, _ := db.CreateImport(ctx, me, "chesscom", "anyone", "", 10)
 	if err := db.FinishImport(ctx, job.ID, "failed", "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -434,16 +478,24 @@ func TestAllowListsExactlyTheRoutesMethods(t *testing.T) {
 	// Found by the contract fuzzer: a 405 must name only the methods the path has.
 	me := uuid.Must(uuid.NewV7())
 	cases := map[string]string{
-		"/v1/games/stats":  "GET",
-		"/v1/games":        "GET, POST",
-		"/v1/imports":      "POST",
-		"/v1/imports/abc":  "GET",
-		"/v1/games/abcdef": "GET",
+		"/v1/games/stats":          "GET",
+		"/v1/games/storage":        "GET",
+		"/v1/games":                "DELETE, GET, POST",
+		"/v1/imports":              "POST",
+		"/v1/imports/abc":          "GET",
+		"/v1/games/abcdef":         "DELETE, GET",
+		"/v1/players/fide/1/photo": "GET",
+	}
+	// Found by the fuzzer: DELETE reaches /v1/games/{id} for the two GET-only routes beside it.
+	for _, path := range []string{"/v1/games/stats", "/v1/games/storage"} {
+		if code, _, h := call(t, "DELETE", path, me, nil); code != 405 || h.Get("Allow") != "GET" {
+			t.Errorf("DELETE %s: %d, Allow %q", path, code, h.Get("Allow"))
+		}
 	}
 	for path, want := range cases {
-		code, _, h := call(t, "DELETE", path, me, nil)
+		code, _, h := call(t, "PUT", path, me, nil)
 		if code != 405 || h.Get("Allow") != want {
-			t.Errorf("DELETE %s: %d, Allow %q, want %q", path, code, h.Get("Allow"), want)
+			t.Errorf("PUT %s: %d, Allow %q, want %q", path, code, h.Get("Allow"), want)
 		}
 	}
 }
@@ -517,5 +569,136 @@ func TestPopularThisWeek(t *testing.T) {
 	items := body["items"].([]any)
 	if code != 200 || len(items) == 0 || items[0].(map[string]any)["id"] != "abcdEFGH" {
 		t.Fatalf("%d %v", code, body)
+	}
+}
+
+func TestDeleteGamesAndStorage(t *testing.T) {
+	me := uuid.Must(uuid.NewV7())
+	pgn := game("me", "a", "1-0", "1. e4 e5") + "\n" + game("b", "me", "0-1", "1. d4 d5") + "\n" + game("a", "c", "1-0", "1. c4 e5")
+	code, saved, _ := call(t, "POST", "/v1/games", me, map[string]any{"pgn": pgn})
+	if code != 200 || saved["saved"] != float64(3) {
+		t.Fatalf("%d %v", code, saved)
+	}
+	_, st, _ := call(t, "GET", "/v1/games/storage", me, nil)
+	if st["games"] != float64(3) || st["bytes"].(float64) <= 0 {
+		t.Fatalf("storage %v", st)
+	}
+	first := saved["games"].([]any)[0].(map[string]any)["id"].(string)
+	if code, _, _ := call(t, "DELETE", "/v1/games/"+first, me, nil); code != 204 {
+		t.Fatalf("delete one: %d", code)
+	}
+	if code, _, _ := call(t, "DELETE", "/v1/games/"+first, me, nil); code != 404 {
+		t.Fatalf("delete again: %d", code)
+	}
+	for _, q := range []string{"", "?all=false", "?all=yes", "?player=", "?player=a&all=true"} {
+		if code, body, _ := call(t, "DELETE", "/v1/games"+q, me, nil); code != 400 {
+			t.Errorf("DELETE /v1/games%s: %d %v", q, code, body)
+		}
+	}
+	code, out, _ := call(t, "DELETE", "/v1/games?player=ME", me, nil)
+	if code != 200 || out["deleted"] != float64(1) {
+		t.Fatalf("delete me's: %d %v", code, out)
+	}
+	code, out, _ = call(t, "DELETE", "/v1/games?all=true", me, nil)
+	if code != 200 || out["deleted"] != float64(1) {
+		t.Fatalf("delete all: %d %v", code, out)
+	}
+	if _, st, _ := call(t, "GET", "/v1/games/storage", me, nil); st["games"] != float64(0) {
+		t.Fatalf("storage after %v", st)
+	}
+}
+
+func TestFidePlayersAndPhotos(t *testing.T) {
+	me := uuid.Must(uuid.NewV7())
+	code, found, _ := call(t, "GET", "/v1/players/fide?q=carlsen", me, nil)
+	items, _ := found["items"].([]any)
+	if code != 200 || len(items) != 1 || items[0].(map[string]any)["id"] != "1503014" {
+		t.Fatalf("%d %v", code, found)
+	}
+	for _, q := range []string{"", "ab", "%00abc"} {
+		if code, _, _ := call(t, "GET", "/v1/players/fide?q="+q, me, nil); code != 400 {
+			t.Errorf("q=%q: %d", q, code)
+		}
+	}
+	if code, p, _ := call(t, "GET", "/v1/players/fide/1503014", me, nil); code != 200 || p["name"] != "Carlsen, Magnus" {
+		t.Fatalf("%d %v", code, p)
+	}
+	if code, _, _ := call(t, "GET", "/v1/players/fide/42", me, nil); code != 404 {
+		t.Fatalf("unknown: %d", code)
+	}
+	if code, body, h := call(t, "GET", "/v1/players/fide/503", me, nil); code != 503 || h.Get("Retry-After") == "" {
+		t.Fatalf("directory down: %d %v", code, body)
+	}
+
+	req, _ := http.NewRequest("GET", api.URL+"/v1/players/fide/1503014/photo?size=medium", nil)
+	req.Header.Set("Authorization", "Bearer "+token(me))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/webp" || !strings.HasSuffix(string(body), "/m.webp") {
+		t.Fatalf("photo %d %q %q", resp.StatusCode, resp.Header.Get("Content-Type"), body)
+	}
+	if code, _, _ := call(t, "GET", "/v1/players/fide/1503014/photo?size=huge", me, nil); code != 400 {
+		t.Fatalf("size: %d", code)
+	}
+	if code, _, _ := call(t, "GET", "/v1/players/chesscom/nobody/avatar", me, nil); code != 404 {
+		t.Fatalf("no avatar: %d", code)
+	}
+
+	code, found, _ = call(t, "GET", "/v1/players/accounts?q=hikaru", me, nil)
+	items, _ = found["items"].([]any)
+	if code != 200 || len(items) != 2 || items[0].(map[string]any)["name"] != "Hikaru Nakamura" ||
+		items[1].(map[string]any)["site"] != "lichess" {
+		t.Fatalf("accounts %d %v", code, found)
+	}
+	for _, q := range []string{"", "ab", "a%2Fb"} {
+		if code, _, _ := call(t, "GET", "/v1/players/accounts?q="+q, me, nil); code != 400 {
+			t.Errorf("accounts q=%q: %d", q, code)
+		}
+	}
+}
+
+func TestOverTheBoardImportNeedsAFideID(t *testing.T) {
+	me := uuid.Must(uuid.NewV7())
+	if code, _, _ := call(t, "POST", "/v1/imports", me, map[string]any{"site": "otb", "username": "Carlsen"}); code != 400 {
+		t.Fatalf("a name: %d", code)
+	}
+	if code, _, _ := call(t, "POST", "/v1/imports", me, map[string]any{"site": "otb", "username": "42"}); code != 400 {
+		t.Fatalf("an unknown id: %d", code)
+	}
+	code, job, _ := call(t, "POST", "/v1/imports", me, map[string]any{"site": "otb", "username": "1503014", "max_games": 5})
+	if code != 202 || job["player"] != "Carlsen, Magnus" || job["site"] != "otb" {
+		t.Fatalf("%d %v", code, job)
+	}
+	// Years: from 1990 to 2100, in order.
+	for _, body := range []map[string]any{
+		{"site": "otb", "username": "1503014", "from_year": 2025, "to_year": 2020},
+		{"site": "otb", "username": "1503014", "from_year": 1800},
+		{"site": "otb", "username": "1503014", "to_year": nil},
+		{"site": "lichess", "username": "someone", "from_year": 2025, "to_year": 2022},
+	} {
+		if code, out, _ := call(t, "POST", "/v1/imports", me, body); code != 400 {
+			t.Errorf("%v: %d %v", body, code, out)
+		}
+	}
+	other := uuid.Must(uuid.NewV7())
+	code, job, _ = call(t, "POST", "/v1/imports", other, map[string]any{"site": "otb", "username": "1503014", "from_year": 2022, "to_year": 2024})
+	if code != 202 || job["from_year"] != float64(2022) || job["to_year"] != float64(2024) {
+		t.Fatalf("years: %d %v", code, job)
+	}
+	// An online import takes years too, and how many games.
+	code, job, _ = call(t, "POST", "/v1/imports", other, map[string]any{"site": "lichess", "username": "someone",
+		"from_year": 2023, "max_games": 200})
+	if code != 202 || job["from_year"] != float64(2023) || job["to_year"] != nil || job["max_games"] != float64(200) {
+		t.Fatalf("lichess years: %d %v", code, job)
+	}
+	// Every source the contract names is a filter.
+	for _, src := range []string{"lichess", "chesscom", "otb", "pgn"} {
+		if code, body, _ := call(t, "GET", "/v1/games?source="+src, me, nil); code != 200 {
+			t.Errorf("source=%s: %d %v", src, code, body)
+		}
 	}
 }
