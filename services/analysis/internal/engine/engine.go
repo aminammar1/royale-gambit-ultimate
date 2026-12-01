@@ -51,6 +51,9 @@ type Request struct {
 	// LimitMs caps a depth search's time; the result then comes from the depth reached and
 	// is marked Capped.
 	LimitMs int
+	// Chess960 searches with UCI_Chess960 on: castling rights in Shredder letters, castling
+	// written as the king's move onto its rook.
+	Chess960 bool
 }
 
 // Result is a finished search. Lines are the last line reported per MultiPV slot, best first,
@@ -67,15 +70,16 @@ type Result struct {
 // Engine is one running Stockfish. It is not safe for concurrent searches: the pool gives each
 // worker its own.
 type Engine struct {
-	cmd     *exec.Cmd
-	stdin   io.WriteCloser
-	lines   chan string // stdout, closed when the process exits
-	exited  chan struct{}
-	id      ID
-	opts    Options
-	multipv int
-	mu      sync.Mutex // guards writes to stdin
-	closed  bool
+	cmd      *exec.Cmd
+	stdin    io.WriteCloser
+	lines    chan string // stdout, closed when the process exits
+	exited   chan struct{}
+	id       ID
+	opts     Options
+	multipv  int
+	chess960 bool
+	mu       sync.Mutex // guards writes to stdin
+	closed   bool
 }
 
 // Start launches the engine at path and waits until it is ready.
@@ -216,6 +220,12 @@ func (e *Engine) Search(ctx context.Context, req Request, onInfo func(uci.Line))
 			return Result{}, err
 		}
 		e.multipv = req.MultiPV
+	}
+	if req.Chess960 != e.chess960 {
+		if err := e.send(fmt.Sprintf("setoption name UCI_Chess960 value %t", req.Chess960)); err != nil {
+			return Result{}, err
+		}
+		e.chess960 = req.Chess960
 	}
 	// Settle anything left from a previous search before starting this one.
 	if err := e.ready(context.WithoutCancel(ctx)); err != nil {

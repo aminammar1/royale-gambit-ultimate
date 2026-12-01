@@ -122,8 +122,15 @@ components:
         moves:
           type: array
           maxItems: 600
-          description: UCI moves played from `fen`; the position analysed is the one after them.
+          description: UCI moves played from `fen`; the position analysed is the one after them. Not with `chess960`.
           items: { type: string, pattern: "^[a-h][1-8][a-h][1-8][qrbn]?$" }
+        chess960:
+          type: boolean
+          default: false
+          description: >
+            A Chess960 (Freestyle) position: `fen` is the position itself, its castling rights in
+            Shredder letters (A-H, a-h) or KQkq for the outermost rooks, and `moves` must be absent
+            or empty (400 otherwise). Castling in the lines is the king's move onto its rook (e1h1).
     PositionRequest:
       allOf:
         - $ref: "#/components/schemas/Position"
