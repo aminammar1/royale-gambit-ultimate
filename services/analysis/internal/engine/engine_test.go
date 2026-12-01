@@ -224,7 +224,7 @@ func TestRefusedPositionIsRejected(t *testing.T) {
 func TestChess960CastlesKingOntoRook(t *testing.T) {
 	e := start(t)
 	// The only legal move is castling: the h1 rook to f1, the king staying on g1.
-	p, err := position.Resolve960("4kr2/8/8/8/8/7p/7P/6KR w H - 0 1")
+	p, err := position.Resolve960("4kr2/8/8/8/8/7p/7P/6KR w H - 0 1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

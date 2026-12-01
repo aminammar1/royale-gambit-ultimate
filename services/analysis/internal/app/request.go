@@ -149,10 +149,7 @@ func (in positionIn) check() (checked, error) {
 	}
 	resolve := func() (checked, error) { return position.Resolve(in.FEN, in.Moves) }
 	if in.Chess960 {
-		if len(in.Moves) > 0 {
-			return checked{}, invalidRequest("a Chess960 position is sent as one FEN, without moves")
-		}
-		resolve = func() (checked, error) { return position.Resolve960(in.FEN) }
+		resolve = func() (checked, error) { return position.Resolve960(in.FEN, in.Moves) }
 	}
 	p, err := resolve()
 	if err != nil {

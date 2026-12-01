@@ -17,9 +17,9 @@ import {
   moveNumberLabel,
   newGame,
   play,
+  searchFrom,
   sideToMove,
   toPgn,
-  ucisUpTo,
   type Game,
 } from "../../chess/game";
 import { playBoardSound, soundFor } from "../../audio/boardSounds";
@@ -33,9 +33,6 @@ import { EngineColumn, linesOf } from "./EngineColumn";
 import { ExplorerPanel } from "./ExplorerPanel";
 import { ScoreSheet } from "./ScoreSheet";
 import { useServerAnalysis } from "./useServerAnalysis";
-
-/** A Chess960 position is sent without its moves; one empty list keeps the search the same. */
-const NO_MOVES: readonly string[] = [];
 
 const PROMOTIONS = [
   ["q", "Queen"],
@@ -87,14 +84,14 @@ export function AnalysisPage() {
   const [copied, setCopied] = useState<{ what: "FEN" | "PGN"; ok: boolean }>();
 
   const fen = fenAt(game, cursor);
-  // A Chess960 position goes to the server on its own, without moves: it cannot replay 960 moves.
-  const moves = useMemo(() => (game.variant === "chess960" ? NO_MOVES : ucisUpTo(game, cursor)), [game, cursor]);
+  // A standard game's start and moves; a Chess960 game's position since its last castling.
+  const search = useMemo(() => searchFrom(game, cursor), [game, cursor]);
   // Mate and stalemate come from chess.js (chessops for Chess960, ADR-03), never from the engine.
   const variant = game.variant ?? "standard";
   const is960 = variant === "chess960";
   const ended = outcome(fen, variant);
   const depth = useSettings((s) => s.engineDepth);
-  const engine = useServerAnalysis(is960 ? fen : game.startFen, moves, engineOn && !ended, attempt, depth, is960);
+  const engine = useServerAnalysis(search.fen, search.moves, engineOn && !ended, attempt, depth, is960);
   const lines = ended ? [] : linesOf(engine);
   const last = cursor > 0 ? game.plies[cursor - 1] : undefined;
   const check = inCheck(fen) ? kingSquare(fen, sideToMove(fen)) : undefined;
