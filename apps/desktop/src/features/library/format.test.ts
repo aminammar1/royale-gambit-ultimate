@@ -9,6 +9,7 @@ import {
   fideName,
   playersLike,
   sideOf,
+  sinceDay,
   movesLabel,
   progressLine,
   resultLabel,
@@ -87,6 +88,9 @@ describe("an import in one line", () => {
       "Reading DrNykterstein on Lichess: 120 games read (118 new, 2 already here)…",
     );
     expect(progressLine(job("done", 300, 0))).toBe("Filed 300 new games from DrNykterstein on Lichess.");
+    expect(progressLine({ ...job("done", 300, 0), from_year: 2023, to_year: 2024 })).toBe(
+      "Filed 300 new games from DrNykterstein on Lichess from 2023 to 2024.",
+    );
     expect(progressLine(job("done", 0, 300))).toBe(
       "Nothing new from DrNykterstein on Lichess: all 300 games are already here.",
     );
@@ -239,5 +243,18 @@ describe("a game from a player's side", () => {
 
   it("is nothing when the player is not in the game", () => {
     expect(sideOf(g("1-0"), "Smyslov")).toBeUndefined();
+  });
+});
+
+describe("sinceDay", () => {
+  it("counts today as the first of the days", () => {
+    const today = new Date(Date.UTC(2026, 2, 3, 15, 0));
+    expect(sinceDay(1, today)).toBe("2026-03-03");
+    expect(sinceDay(7, today)).toBe("2026-02-25");
+    expect(sinceDay(365, today)).toBe("2025-03-04");
+  });
+  it("counts the day in UTC, as the cards and the server do", () => {
+    // 23:30 on 2 March in New York is already 3 March in UTC.
+    expect(sinceDay(1, new Date(Date.UTC(2026, 2, 3, 4, 30)))).toBe("2026-03-03");
   });
 });

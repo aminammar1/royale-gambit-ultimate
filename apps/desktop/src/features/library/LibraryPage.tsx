@@ -25,7 +25,7 @@ import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { ProgressBar } from "../../ui/ProgressBar";
 import { ConfirmButton } from "./ConfirmButton";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { ImportStatus, useImport } from "./ImportPanel";
+import { ImportPanel, useImport } from "./ImportPanel";
 import { PlayerSearch, type Choice } from "./PlayerSearch";
 import {
   cardDate,
@@ -37,6 +37,7 @@ import {
   resultLabel,
   say,
   sideOf,
+  sinceDay,
   sizeLabel,
   SITE_NAMES,
   SPEED_NAMES,
@@ -77,6 +78,17 @@ const SORTS: readonly (readonly [Sort, string])[] = [
   ["longest", "Longest games"],
   ["shortest", "Shortest games"],
 ];
+
+/** When the games were played: a span back from today, or two dates chosen. */
+const WHEN = [
+  ["", "Any time"],
+  ["7", "Last 7 days"],
+  ["30", "Last 30 days"],
+  ["90", "Last 3 months"],
+  ["365", "Last 12 months"],
+  ["dates", "Between dates…"],
+] as const;
+type When = (typeof WHEN)[number][0];
 
 const PAGE = 30;
 
@@ -153,6 +165,9 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   const [source, setSource] = useState<GameSummary["source"] | "">("");
   const [speed, setSpeed] = useState<Speed | "">("");
   const [sort, setSort] = useState<Sort>("newest");
+  const [when, setWhen] = useState<When>("");
+  const [fromDay, setFromDay] = useState("");
+  const [toDay, setToDay] = useState("");
   const [items, setItems] = useState<GameSummary[]>([]);
   const [next, setNext] = useState<string>();
   const [total, setTotal] = useState(0);
@@ -171,17 +186,31 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     eco,
     source: source || undefined,
     speed: speed || undefined,
+    ...(when === "dates"
+      ? { from: fromDay || undefined, to: toDay || undefined }
+      : when
+        ? { from: sinceDay(Number(when)) }
+        : {}),
     sort,
     limit: PAGE,
   };
   const filtered =
-    result !== "" || color !== "" || eco !== undefined || source !== "" || speed !== "" || sort !== "newest";
+    result !== "" ||
+    color !== "" ||
+    eco !== undefined ||
+    source !== "" ||
+    speed !== "" ||
+    when !== "" ||
+    sort !== "newest";
   function clearFilters() {
     setResult("");
     setColor("");
     setEco(undefined);
     setSource("");
     setSpeed("");
+    setWhen("");
+    setFromDay("");
+    setToDay("");
     setSort("newest");
   }
   function showPlayer(name: string | null) {
@@ -192,6 +221,10 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   const key = JSON.stringify(search);
   const asked = `${key}#${filed}`;
   const loading = answered?.search !== asked;
+  // A new search, not the same one read again for new games: only then do the cards on show fade
+  // and the bar run. Games arriving from an import or a card taken out change nothing on screen
+  // until the answer comes.
+  const searching = answered?.search.slice(0, answered.search.lastIndexOf("#")) !== key;
   const error = loading ? undefined : answered?.error;
 
   useEffect(() => {
@@ -214,8 +247,8 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   }, [asked]);
 
   useEffect(() => {
-    onCount(loading ? "" : `${total.toLocaleString("en-GB")} ${total === 1 ? "card" : "cards"}`);
-  }, [total, loading, onCount]);
+    onCount(searching ? "" : `${total.toLocaleString("en-GB")} ${total === 1 ? "card" : "cards"}`);
+  }, [total, searching, onCount]);
 
   const more = useCallback(async () => {
     if (!next) return;
@@ -254,10 +287,15 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     }
   }
 
-  // While an import runs, the catalogue shows its games as they arrive, at most every 3 seconds.
+  // While an import runs, the catalogue shows its games as they arrive, at most every 3 seconds;
+  // not once more cards than the first page are on show, so reading on is never cut short.
   const lastRefresh = useRef(0);
+  const shownCount = useRef(0);
+  useEffect(() => {
+    shownCount.current = items.length;
+  }, [items.length]);
   const progressed = useCallback(() => {
-    if (Date.now() - lastRefresh.current < 3000) return;
+    if (Date.now() - lastRefresh.current < 3000 || shownCount.current > PAGE) return;
     lastRefresh.current = Date.now();
     setFiled((n) => n + 1);
   }, []);
@@ -271,16 +309,11 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
       case "fide":
         // Broadcasts name players as FIDE writes them: "Carlsen, Magnus".
         showPlayer(c.player.name);
-        void imports.start("otb", c.player.id);
+        imports.prefill({ site: "otb", player: c.player });
         return;
-      case "import":
-        showPlayer(c.username);
-        void (async () => {
-          // The first username filed into an empty archive is the player's own: asked before it fills.
-          const st = await games.storage().catch(() => undefined);
-          if (st?.games === 0) settingsDb.setMyName(c.username, true);
-          await imports.start(c.site, c.username);
-        })();
+      case "account":
+        showPlayer(c.account.username);
+        imports.prefill({ site: c.account.site, username: c.account.username });
         return;
     }
   }
@@ -325,15 +358,51 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
           />
         ) : null}
 
-        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+        <div role="radiogroup" aria-label="Speed" className="mt-5 flex flex-wrap items-center gap-2">
+          <span className="label mr-2 text-ink-2">Speed</span>
+          {SPEEDS.map(([v, name]) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={speed === v}
+              onClick={() => setSpeed(v)}
+              className={`label rounded-[var(--radius)] border px-2.5 py-1 ${speed === v ? "border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3">
           {player ? (
             <>
               <Pick label="Played as" value={color} options={COLORS} onChange={setColor} />
               <Pick label="Result" value={result} options={RESULTS} onChange={setResult} />
             </>
           ) : null}
-          <Pick label="Speed" value={speed} options={SPEEDS} onChange={setSpeed} />
-          <Pick label="From" value={source} options={SOURCES} onChange={setSource} />
+          <Pick label="Source" value={source} options={SOURCES} onChange={setSource} />
+          <Pick label="Played" value={when} options={WHEN} onChange={setWhen} />
+          {when === "dates" ? (
+            <span className="flex items-center gap-2">
+              <input
+                type="date"
+                aria-label="Played on or after"
+                value={fromDay}
+                max={toDay || undefined}
+                onChange={(e) => setFromDay(e.target.value)}
+                className="rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1 font-mono text-[length:var(--text-sm)] text-ink focus:border-ink focus:outline-none"
+              />
+              <span className="font-mono text-[length:var(--text-sm)] text-ink-2">to</span>
+              <input
+                type="date"
+                aria-label="Played on or before"
+                value={toDay}
+                min={fromDay || undefined}
+                onChange={(e) => setToDay(e.target.value)}
+                className="rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1 font-mono text-[length:var(--text-sm)] text-ink focus:border-ink focus:outline-none"
+              />
+            </span>
+          ) : null}
           {eco ? (
             <button
               type="button"
@@ -363,12 +432,12 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
           <div className="flex items-center gap-4">
             <Pick label="Sort" value={sort} options={SORTS} onChange={setSort} />
             <span className="font-mono text-[length:var(--text-sm)] text-ink-2 tabular-nums" role="status">
-              {loading ? "Searching…" : countLabel(items.length, total)}
+              {searching ? "Searching…" : countLabel(items.length, total)}
             </span>
           </div>
         </div>
-        {/* The catalogue's own bar: a search, or new games, being read. The cards on show stay. */}
-        <div className="h-0.5">{loading ? <ProgressBar label="Searching the archive" /> : null}</div>
+        {/* The catalogue's own bar: a new search being read. The cards on show stay, faded. */}
+        <div className="h-0.5">{searching ? <ProgressBar label="Searching the archive" /> : null}</div>
 
         {error ? <p className="mt-6 font-body text-[length:var(--text-lg)] text-ink">{error}</p> : null}
         {removeError ? (
@@ -380,6 +449,8 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
           <p className="mt-6 font-body text-[length:var(--text-lg)] text-ink-2">
             {imports.busy && player ? (
               `${player}'s games appear here as they are imported.`
+            ) : player && !q && !filtered ? (
+              `No games of ${player} in the archive yet. Choose how many and which years in Import games, then Import.`
             ) : q || filtered || player ? (
               <>
                 No card matches.{" "}
@@ -392,12 +463,15 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
                 )}
               </>
             ) : (
-              "The archive is empty. Type your Lichess or Chess.com username in the box above to import your games, or a player's name to prepare against them."
+              "The archive is empty. Type your Lichess or Chess.com username in the box above, choose your account, then Import."
             )}
           </p>
         ) : null}
 
-        <ul className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-5">
+        <ul
+          aria-busy={searching}
+          className={`mt-6 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-5 transition-opacity duration-150 ${searching ? "opacity-50" : ""}`}
+        >
           {items.map((g) => (
             <li key={g.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_19rem]">
               <IndexCard
@@ -421,7 +495,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
       </section>
 
       <aside className="border-l border-rule pl-7 max-[1279px]:border-l-0 max-[1279px]:pl-0">
-        <ImportStatus imports={imports} />
+        <ImportPanel imports={imports} />
 
         <PopularPanel onOpen={(g) => void navigate(`/analyze?top=${g.db}:${g.id}`)} />
 
@@ -566,15 +640,15 @@ function PlayerPanel({
   onOpening: (side: "white" | "black", o: Opening) => void;
   onDeleted: () => void;
 }) {
-  // The record answers one player at one moment of the archive; another shows as loading.
-  const asked = `${player}#${filed}`;
-  const [answer, setAnswer] = useState<{ asked: string; stats: PlayerStats }>();
-  const stats = answer?.asked === asked ? answer.stats : undefined;
+  // The record answers one player; read again as games arrive, the last answer stays on show
+  // (no flash of "…"), and only another player shows as loading.
+  const [answer, setAnswer] = useState<{ player: string; stats: PlayerStats }>();
+  const stats = answer?.player === player ? answer.stats : undefined;
   useEffect(() => {
     let live = true;
     games
       .stats(player)
-      .then((s) => live && setAnswer({ asked: `${player}#${filed}`, stats: s }))
+      .then((s) => live && setAnswer({ player, stats: s }))
       .catch(() => undefined);
     return () => {
       live = false;

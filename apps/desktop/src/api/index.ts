@@ -54,7 +54,9 @@ export async function getMyProfile(): Promise<Profile | undefined> {
 export const putMyProfile = (write: ProfileWrite) => api.put<Profile>("/v1/profile", write);
 
 export type {
+  Account,
   FidePlayer,
+  ImportOptions,
   Game,
   GameSummary,
   ImportJob,
