@@ -183,15 +183,25 @@ export function progressLine(job: ImportJob): string {
       if (job.fetched === 0) {
         return job.site === "otb"
           ? `No finished games of ${job.player ? fideName(job.player) : `FIDE player ${job.username}`} in the tournaments Lichess broadcasts${yearsLabel(job)}${job.to_search ? ` (${job.to_search} searched)` : ""}. Lichess's broadcasts begin about 2020; for older games, file a PGN.`
-          : `${SITE_NAMES[job.site]} has no games for ${job.username}.`;
+          : `${SITE_NAMES[job.site]} has no games for ${job.username}${yearsLabel(job)}.`;
       }
       if (job.site === "otb" && job.saved) {
         return `Filed ${job.saved} new ${job.saved === 1 ? "game" : "games"} from ${from}${yearsLabel(job)}${job.duplicates ? ` (${job.duplicates} already here)` : ""}, from ${job.to_search ?? 0} tournaments Lichess broadcast. Broadcasts begin about 2020: older games need a PGN file.`;
       }
       return job.saved
-        ? `Filed ${job.saved} new ${job.saved === 1 ? "game" : "games"} from ${from}${job.duplicates ? ` (${job.duplicates} already here)` : ""}.`
+        ? `Filed ${job.saved} new ${job.saved === 1 ? "game" : "games"} from ${from}${yearsLabel(job)}${job.duplicates ? ` (${job.duplicates} already here)` : ""}.`
         : `Nothing new from ${from}: all ${job.duplicates} ${job.duplicates === 1 ? "game is" : "games are"} already here.`;
     case "failed":
       return job.error ?? `The import of ${from} failed. Try again.`;
   }
+}
+
+/**
+ * The first day, YYYY-MM-DD, of the last `days` days: the last 7 are today and the 6 before.
+ * In UTC, as the server reads `from` and as the cards print their dates.
+ */
+export function sinceDay(days: number, today = new Date()): string {
+  return new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - (days - 1)))
+    .toISOString()
+    .slice(0, 10);
 }

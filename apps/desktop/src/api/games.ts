@@ -14,6 +14,9 @@ export type SaveResult = components["schemas"]["SaveResult"];
 export type Site = ImportJob["site"];
 export type Storage = components["schemas"]["Storage"];
 export type FidePlayer = components["schemas"]["FidePlayer"];
+export type Account = components["schemas"]["Account"];
+/** What an import takes besides the account: its years and its newest how many games. */
+export type ImportOptions = { from_year?: number; to_year?: number; max_games?: number };
 export type Speed = components["schemas"]["Speed"];
 export type Sort = "newest" | "oldest" | "rating" | "longest" | "shortest";
 
@@ -85,6 +88,9 @@ export function createGamesApi(api: ApiClient) {
       (await api.del<{ deleted: number }>(`/v1/games?player=${encodeURIComponent(player)}`))?.deleted ?? 0,
     /** Deletes the whole archive; how many games went. */
     removeAll: async () => (await api.del<{ deleted: number }>("/v1/games?all=true"))?.deleted ?? 0,
+    /** Lichess and Chess.com accounts a username may name (3 characters or more), to pick one to import. */
+    accounts: async (q: string) =>
+      (await api.get<{ items: Account[] }>(`/v1/players/accounts?q=${encodeURIComponent(q)}`)).items,
     /** FIDE-rated players whose name holds `q` (3 letters or more), for an over-the-board import. */
     searchFide: async (q: string) =>
       (await api.get<{ items: FidePlayer[] }>(`/v1/players/fide?q=${encodeURIComponent(q)}`)).items,
@@ -95,8 +101,8 @@ export function createGamesApi(api: ApiClient) {
     /** One import, as it stands. */
     job: (id: string) => api.get<ImportJob>(`/v1/imports/${encodeURIComponent(id)}`),
     /** Queues an import, or gives back the same one already running. */
-    startImport: (site: Site, username: string, years?: { from_year?: number; to_year?: number }) =>
-      api.post<ImportJob>("/v1/imports", { site, username, ...years }),
+    startImport: (site: Site, username: string, options?: ImportOptions) =>
+      api.post<ImportJob>("/v1/imports", { site, username, ...options }),
     /** The import as it goes: each step, then the finished job. Abort `signal` to stop following. */
     async *follow(id: string, signal?: AbortSignal): AsyncGenerator<ImportJob> {
       for await (const e of api.stream(`/v1/imports/${encodeURIComponent(id)}`, signal)) {

@@ -1,6 +1,6 @@
 import { Search as SearchIcon, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { games, type FidePlayer } from "../../api";
+import { games, type Account, type FidePlayer } from "../../api";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { fideName, playersLike, SITE_NAMES } from "./format";
 import { USERNAME } from "./ImportPanel";
@@ -9,16 +9,17 @@ import { USERNAME } from "./ImportPanel";
 export type Choice =
   | { kind: "archive"; name: string; mine?: boolean }
   | { kind: "fide"; player: FidePlayer }
-  | { kind: "import"; site: "chesscom" | "lichess"; username: string };
+  | { kind: "account"; account: Account };
 
 type Row = { key: string; group: string; choice: Choice };
 
 /**
  * The Library's one search box, as on the chess sites: its words search the catalogue as they
- * are typed, and the list under it offers players: the player's own names, those already in the archive, titled players
- * from FIDE's list (their tournament games are imported), and the words as a Lichess or Chess.com
- * username to import. The player chosen shows as a tag in the box, and the words then search
- * their games.
+ * are typed, and the list under it previews players: the player's own names, those already in
+ * the archive, the Lichess and Chess.com accounts the words may name (with their titles and, on
+ * Chess.com, their names: a titled player's usernames differ between the sites), and titled
+ * players from FIDE's list for their tournament games. The player chosen shows as a tag in the
+ * box, and the words then search their games.
  */
 export function PlayerSearch({
   text,
@@ -45,6 +46,11 @@ export function PlayerSearch({
   // The archive's players and FIDE's titled players whose names hold the words; both answer `q`.
   const [archive, setArchive] = useState<{ q: string; names: string[] }>();
   const [fide, setFide] = useState<{ q: string; items: FidePlayer[] }>();
+  // Accounts on the sites; `failed` when neither site answered (the words are offered as a username).
+  const [accounts, setAccounts] = useState<{ q: string; items: Account[]; failed?: boolean }>();
+  // With a player chosen, the words search their games: the sites are not asked.
+  const lookUp = q.length >= 3 && !player;
+  const asUsername = lookUp && USERNAME.test(q);
   useEffect(() => {
     if (q.length < 2) return;
     let live = true;
@@ -53,7 +59,13 @@ export function PlayerSearch({
         .search({ q, limit: 100 })
         .then((page) => live && setArchive({ q, names: playersLike(page.items, q) }))
         .catch(() => live && setArchive({ q, names: [] }));
-      if (q.length >= 3) {
+      if (asUsername) {
+        games
+          .accounts(q)
+          .then((items) => live && setAccounts({ q, items }))
+          .catch(() => live && setAccounts({ q, items: [], failed: true }));
+      }
+      if (lookUp) {
         games
           .searchFide(q)
           .then((items) => live && setFide({ q, items: items.slice(0, 4) }))
@@ -64,7 +76,12 @@ export function PlayerSearch({
       live = false;
       clearTimeout(wait);
     };
-  }, [q]);
+  }, [q, lookUp, asUsername]);
+  const found = accounts?.q === q ? accounts : undefined;
+  const site = (s: Account["site"]): Account[] =>
+    found?.failed
+      ? [{ site: s, username: q, title: null, name: null }]
+      : (found?.items ?? []).filter((a) => a.site === s);
 
   const lower = q.toLowerCase();
   const isMine = (name: string) => mine.some((n) => n.toLowerCase() === name.toLowerCase());
@@ -80,21 +97,23 @@ export function PlayerSearch({
             group: "In your archive",
             choice: { kind: "archive", name },
           })),
-          ...(fide?.q === q ? fide.items : []).map((p): Row => ({
+          ...(["chesscom", "lichess"] as const).flatMap((s) =>
+            (asUsername ? site(s) : []).map((account): Row => ({
+              key: `${s}:${account.username}`,
+              group: `On ${SITE_NAMES[s]}`,
+              choice: { kind: "account", account },
+            })),
+          ),
+          ...(lookUp && fide?.q === q ? fide.items : []).map((p): Row => ({
             key: `f:${p.id}`,
-            group: "Titled players",
+            group: "Over the board · titled players",
             choice: { kind: "fide", player: p },
           })),
-          ...(USERNAME.test(q)
-            ? (["chesscom", "lichess"] as const).map((site): Row => ({
-                key: `i:${site}`,
-                group: "Import a username",
-                choice: { kind: "import", site, username: q },
-              }))
-            : []),
         ]),
   ];
-  const shown = open && rows.length > 0;
+  // Still asking the sites: said under the list, so a short list is not taken for all there is.
+  const asking = lookUp && ((asUsername && !found) || fide?.q !== q);
+  const shown = open && (rows.length > 0 || asking);
   const at = active < rows.length ? active : -1;
 
   function choose(row: Row) {
@@ -153,7 +172,11 @@ export function PlayerSearch({
               } else setOpen(false);
             } else if (e.key === "Escape") setOpen(false);
           }}
-          placeholder={player ? `Search ${player}'s games: an opening, an event…` : "A player, a username, an opening…"}
+          placeholder={
+            player
+              ? `Search ${player}'s games: an opening, an event…`
+              : "A player, a Lichess or Chess.com username, an opening…"
+          }
           maxLength={100}
           className="w-full min-w-0 bg-transparent font-body text-[length:var(--text-2xl)] text-ink outline-none placeholder:text-ink-2/70"
         />
@@ -186,6 +209,11 @@ export function PlayerSearch({
               </div>
             </li>
           ))}
+          {asking ? (
+            <li role="presentation" className="label px-5 py-2.5 text-ink-2">
+              Looking on Lichess, Chess.com and FIDE&apos;s list…
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </div>
@@ -216,21 +244,31 @@ function RowBody({ choice }: { choice: Choice }) {
               {[p.federation, p.standard ? `${p.standard} classical` : undefined].filter(Boolean).join(" · ")}
             </span>
           </span>
-          <span className="label ml-auto shrink-0 text-ink-2">Import tournament games</span>
+          <span className="label ml-auto shrink-0 text-ink-2">Tournament games →</span>
         </>
       );
     }
-    case "import":
+    case "account": {
+      const a = choice.account;
       return (
         <>
-          <span aria-hidden className="grid size-8 place-items-center border border-ink-2 font-mono text-ink-2">
-            ↓
+          <PlayerPhoto
+            name={a.name ?? a.username}
+            of={a.site === "chesscom" ? { chesscom: a.username } : undefined}
+            className="size-8"
+          />
+          <span className="min-w-0">
+            <span className="block truncate font-label text-[length:var(--text-md)] text-ink">
+              {a.title ? <span className="font-mono text-ink-2">{a.title} </span> : null}
+              {a.username}
+            </span>
+            <span className="block truncate text-[length:var(--text-xs)] text-ink-2">
+              {[a.name, SITE_NAMES[a.site]].filter(Boolean).join(" · ")}
+            </span>
           </span>
-          <span className="font-label text-[length:var(--text-md)] text-ink">
-            {choice.username} <span className="text-ink-2">on {SITE_NAMES[choice.site]}</span>
-          </span>
-          <span className="label ml-auto text-ink-2">Import their games</span>
+          <span className="label ml-auto shrink-0 text-ink-2">Import →</span>
         </>
       );
+    }
   }
 }

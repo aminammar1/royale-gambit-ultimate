@@ -107,6 +107,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/players/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lichess and Chess.com accounts a username may name
+         * @description At most 3 Lichess accounts whose username starts with `q` (the exact one first, then titled ones) and the Chess.com account named exactly `q`, if there is one. A site that does not answer is left out; 503 when neither does.
+         */
+        get: operations["searchAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/players/fide": {
         parameters: {
             query?: never;
@@ -425,6 +445,15 @@ export interface components {
             /** @description Space the games and their explorer index take on the server */
             bytes: number;
         };
+        Account: {
+            /** @enum {string} */
+            site: "lichess" | "chesscom";
+            username: string;
+            /** @description GM, IM, WGM… as the site shows it */
+            title: string | null;
+            /** @description The name the player gives on the site (Chess.com only) */
+            name: string | null;
+        };
         FidePlayer: {
             id: string;
             /** @description As FIDE writes it: Surname, Given names */
@@ -455,9 +484,9 @@ export interface components {
             site: "lichess" | "chesscom" | "otb";
             /** @description The account; for `otb`, the player's FIDE id (digits only) */
             username: string;
-            /** @description For `otb` only: tournaments played this year or later */
+            /** @description Games played this year or later (for `otb`, tournaments) */
             from_year?: number;
-            /** @description For `otb` only: tournaments played this year or earlier; not before from_year */
+            /** @description Games played this year or earlier (for `otb`, tournaments); not before from_year */
             to_year?: number;
             /** @default 2000 */
             max_games: number;
@@ -470,9 +499,9 @@ export interface components {
             username: string;
             /** @description For `otb`, the player's name in FIDE's list */
             player?: string | null;
-            /** @description For `otb`, the first year asked for */
+            /** @description The first year asked for */
             from_year?: number | null;
-            /** @description For `otb`, the last year asked for */
+            /** @description The last year asked for */
             to_year?: number | null;
             /** @description Waiting for another import from the same site to finish first (one at a time per site) */
             waiting: boolean;
@@ -761,6 +790,34 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    searchAccounts: {
+        parameters: {
+            query: {
+                /** @description The start of a username */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accounts, at most 4 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Account"][];
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     searchFidePlayers: {
