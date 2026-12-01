@@ -34,24 +34,22 @@ function remember(key: string, result: Analysis) {
   if (answered.size > KEEP) answered.delete(answered.keys().next().value as string);
 }
 
-/**
- * The server engine on the board's position: it starts when the position settles, streams lines
- * as they deepen, and stops the server's search as soon as the position changes or the engine is
- * switched off. A position already answered is shown at once, and a busy server is asked again
- * by itself.
- */
-/** What the server is asked: a standard game's start and moves, or a Chess960 position on its own. */
+/** What the server is asked: a position and the moves from it, marked when it is Chess960. */
 export function serverRequest(
   startFen: string,
   moves: readonly string[],
   depth: number,
   chess960: boolean,
 ): AnalysisRequest {
-  return chess960
-    ? { fen: startFen, chess960: true, depth, multipv: LINES }
-    : { fen: startFen, moves: [...moves], depth, multipv: LINES };
+  return { fen: startFen, moves: [...moves], ...(chess960 ? { chess960: true } : {}), depth, multipv: LINES };
 }
 
+/**
+ * The server engine on the board's position: it starts when the position settles, streams lines
+ * as they deepen, and stops the server's search as soon as the position changes or the engine is
+ * switched off. A position already answered is shown at once, and a busy server is asked again
+ * by itself.
+ */
 export function useServerAnalysis(
   startFen: string,
   moves: readonly string[],
@@ -60,7 +58,7 @@ export function useServerAnalysis(
   attempt = 0,
   /** How deep to search; a different depth is a different search. */
   depth = 20,
-  /** A Chess960 position: `startFen` is the position itself and `moves` is empty. */
+  /** A Chess960 game: `startFen` and `moves` are searchFrom's (the moves since its last castling). */
   chess960 = false,
 ): EngineState {
   // State is tagged with the search it belongs to; anything from an older search reads as a new
