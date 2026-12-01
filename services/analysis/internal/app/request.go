@@ -63,8 +63,9 @@ type searchIn struct {
 }
 
 type positionIn struct {
-	FEN   string   `json:"fen"`
-	Moves moveList `json:"moves"`
+	FEN      string   `json:"fen"`
+	Moves    moveList `json:"moves"`
+	Chess960 bool     `json:"chess960"`
 }
 
 type positionRequest struct {
@@ -136,7 +137,14 @@ func (in positionIn) check() (checked, error) {
 			return checked{}, invalidRequest("move %d (%q) is not a UCI move like e2e4 or e7e8q", i+1, m)
 		}
 	}
-	p, err := position.Resolve(in.FEN, in.Moves)
+	resolve := func() (checked, error) { return position.Resolve(in.FEN, in.Moves) }
+	if in.Chess960 {
+		if len(in.Moves) > 0 {
+			return checked{}, invalidRequest("a Chess960 position is sent as one FEN, without moves")
+		}
+		resolve = func() (checked, error) { return position.Resolve960(in.FEN) }
+	}
+	p, err := resolve()
 	if err != nil {
 		return checked{}, badRequest{"invalid-position", "Invalid position", err.Error()}
 	}

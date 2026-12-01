@@ -218,3 +218,27 @@ func TestRefusedPositionIsRejected(t *testing.T) {
 		t.Fatalf("want ErrRejected, got %v", err)
 	}
 }
+
+// With Chess960 on, castling is the king's move onto its rook; the next standard search on the
+// same engine castles as standard chess again.
+func TestChess960CastlesKingOntoRook(t *testing.T) {
+	e := start(t)
+	// The only legal move is castling: the h1 rook to f1, the king staying on g1.
+	p, err := position.Resolve960("4kr2/8/8/8/8/7p/7P/6KR w H - 0 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.Search(context.Background(), engine.Request{FEN: p.FEN, SideToMove: p.SideToMove, Depth: 4, MultiPV: 1, Chess960: true}, nil)
+	if err != nil || r.Bestmove != "g1h1" {
+		t.Fatalf("%v bestmove %q", err, r.Bestmove)
+	}
+	r, err = e.Search(context.Background(), request(t, "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", nil, 6, 3), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range r.Lines {
+		if l.PV[0] == "e1h1" || l.PV[0] == "e1a1" {
+			t.Fatalf("standard castling written as 960: %v", l.PV)
+		}
+	}
+}
