@@ -69,6 +69,9 @@ func TestTheTableGuardsWhatNeedsGuarding(t *testing.T) {
 			t.Errorf("%s: got %+v (found %v)", path, r, ok)
 		}
 	}
+	if r, _ := table.Match("/v1/games"); r.Timeout != routes.GamesTimeout {
+		t.Errorf("deleting a large archive needs longer than the default: %v", r.Timeout)
+	}
 	if _, ok := table.Match("/v1/analysis-x"); ok {
 		t.Error("prefixes match whole segments only")
 	}
