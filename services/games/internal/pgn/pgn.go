@@ -47,6 +47,9 @@ type Game struct {
 	// Hash names the game across saves: the site's own id when it has one (so the same game
 	// linked from either side is one game), else the players, the day and the moves.
 	Hash string
+	// Variant is "standard" or "chess960". A 960 game is filed without being replayed (the
+	// library does not know 960 castling): no opening, no Steps, its plies counted from the text.
+	Variant string
 }
 
 // Step is one move and the position it was played from (an opening-table key: board, side to
@@ -282,6 +285,9 @@ func One(text string) (*Game, error) {
 }
 
 func parse(scanned *chess.GameScanned) (*Game, error) {
+	if tags := rawTags(scanned.Raw); isChess960(tags["Variant"]) {
+		return parse960(scanned.Raw, tags)
+	}
 	tokens, err := chess.TokenizeGame(scanned)
 	if err != nil {
 		return nil, fmt.Errorf("unreadable PGN: %w", err)
@@ -316,6 +322,7 @@ func parse(scanned *chess.GameScanned) (*Game, error) {
 		Event:       tag("Event"),
 		TimeControl: tag("TimeControl"),
 		PlyCount:    len(moves),
+		Variant:     "standard",
 	}
 	g.SiteURL, g.Hash = siteOf(tag("Site"), tag("Link"), tag("GameURL"))
 	g.WhiteFideID, g.BlackFideID = fideID(tag("WhiteFideId")), fideID(tag("BlackFideId"))
@@ -676,4 +683,136 @@ func numbered(san []string, positions []*chess.Position) string {
 		black = !black
 	}
 	return b.String()
+}
+
+var rawTag = regexp.MustCompile(`^\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*$`)
+
+// rawTags reads a game's tag pairs from its text.
+func rawTags(raw string) map[string]string {
+	tags := map[string]string{}
+	for _, line := range strings.Split(raw, "\n") {
+		if m := rawTag.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			tags[m[1]] = strings.TrimSpace(m[2])
+		}
+	}
+	return tags
+}
+
+// isChess960 says whether a Variant tag names Chess960, as the sites write it.
+func isChess960(variant string) bool {
+	switch strings.ReplaceAll(strings.ToLower(variant), " ", "") {
+	case "chess960", "fischerandom", "fischerrandom", "freestyle":
+		return true
+	}
+	return false
+}
+
+// parse960 files a Chess960 game from its tags and the text of its main line: the moves are
+// counted and the first ones shown, never replayed.
+func parse960(raw string, tags map[string]string) (*Game, error) {
+	tag := func(k string) string {
+		if v := tags[k]; v != "?" && v != "-" {
+			return v
+		}
+		return ""
+	}
+	sans := mainLine(raw)
+	res := tag("Result")
+	switch res {
+	case "1-0", "0-1", "1/2-1/2":
+	default:
+		res = "*"
+	}
+	g := &Game{
+		Raw:         strings.TrimSpace(raw),
+		White:       orUnknown(tag("White")),
+		Black:       orUnknown(tag("Black")),
+		WhiteElo:    elo(tag("WhiteElo")),
+		BlackElo:    elo(tag("BlackElo")),
+		Result:      res,
+		PlayedAt:    playedAt(tag("UTCDate"), tag("UTCTime"), tag("Date")),
+		Event:       tag("Event"),
+		TimeControl: tag("TimeControl"),
+		PlyCount:    len(sans),
+		Variant:     "chess960",
+	}
+	g.SiteURL, g.Hash = siteOf(tag("Site"), tag("Link"), tag("GameURL"))
+	g.WhiteFideID, g.BlackFideID = fideID(tag("WhiteFideId")), fideID(tag("BlackFideId"))
+	black, move := false, 1
+	if f := strings.Fields(tag("FEN")); len(f) == 6 {
+		black = f[1] == "b"
+		if n, err := strconv.Atoi(f[5]); err == nil && n > 0 {
+			move = n
+		}
+	}
+	var b strings.Builder
+	for i, san := range sans[:min(len(sans), firstPlies)] {
+		if i > 0 {
+			b.WriteByte(' ')
+		}
+		switch {
+		case i == 0 && black:
+			fmt.Fprintf(&b, "%d... ", move)
+		case !black:
+			fmt.Fprintf(&b, "%d. ", move)
+		}
+		b.WriteString(san)
+		if black {
+			move++
+		}
+		black = !black
+	}
+	g.FirstMoves = b.String()
+	if g.Hash == "" {
+		// As a standard game's, with the moves as written (SAN) where those are UCI.
+		sum := sha256.Sum256([]byte(strings.Join([]string{
+			strings.ToLower(g.White), strings.ToLower(g.Black), tag("Date"), tag("FEN"), strings.Join(sans, " "),
+		}, "\x00")))
+		g.Hash = "moves:" + hex.EncodeToString(sum[:16])
+	}
+	return g, nil
+}
+
+// mainLine is a game's main line as written: comments ({...}, ";" to the end of the line), side
+// lines ((...), nested), move numbers, NAGs and the result left out.
+func mainLine(raw string) []string {
+	i := strings.Index(raw, "\n\n")
+	if i < 0 {
+		return nil
+	}
+	var b strings.Builder
+	comment, line, side := false, false, 0
+	for _, c := range raw[i+2:] {
+		switch {
+		case line:
+			line = c != '\n'
+		case comment:
+			comment = c != '}'
+		case c == ';':
+			line = true
+		case c == '{':
+			comment = true
+			b.WriteByte(' ')
+		case c == '(':
+			side++
+		case c == ')':
+			if side > 0 {
+				side--
+			}
+			b.WriteByte(' ')
+		case side > 0:
+		default:
+			b.WriteRune(c)
+		}
+	}
+	var sans []string
+	for _, f := range strings.Fields(b.String()) {
+		f = moveNumber.ReplaceAllString(f, "")
+		switch {
+		case f == "", strings.HasPrefix(f, "$"), f == "1-0", f == "0-1", f == "1/2-1/2", f == "*":
+		default:
+			sans = append(sans, f)
+		}
+	}
+	return sans
 }

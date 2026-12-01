@@ -324,6 +324,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             source: components["schemas"]["Source"];
+            /**
+             * @description chess960: a Chess960 (Freestyle) game. It has no opening name and is never counted in My games.
+             * @enum {string}
+             */
+            variant: "standard" | "chess960";
             /** @description The game on its site, when imported */
             site_url?: string | null;
             white: string;
