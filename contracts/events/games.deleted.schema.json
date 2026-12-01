@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://royale-gambit.dev/contracts/events/games.deleted.schema.json",
+  "title": "games.deleted",
+  "description": "`data` of the event games publishes when a player deletes games from their library: one game, one player's games, or all of them. A consumer that kept anything about these games (a review, a statistic) drops it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["user_id", "game_ids", "deleted_at"],
+  "properties": {
+    "user_id": { "type": "string", "format": "uuid", "description": "The owner, the JWT `sub`" },
+    "game_ids": { "type": "array", "items": { "type": "string", "format": "uuid" }, "minItems": 1, "maxItems": 1000, "description": "At most 1,000 an event; a larger delete publishes several" },
+    "deleted_at": { "type": "string", "format": "date-time" }
+  }
+}

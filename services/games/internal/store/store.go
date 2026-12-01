@@ -95,12 +95,14 @@ type Summary struct {
 	PlayedAt    *time.Time `json:"played_at"`
 	Event       *string    `json:"event"`
 	TimeControl *string    `json:"time_control"`
+	Speed       *string    `json:"speed"`
 	ECO         *string    `json:"eco"`
 	Opening     *string    `json:"opening"`
 	PlyCount    int        `json:"ply_count"`
 	FirstMoves  string     `json:"first_moves"`
 	CreatedAt   time.Time  `json:"created_at"`
 	sortAt      time.Time
+	rating      *int
 }
 
 // Game is one game with its PGN (contract: Game).
@@ -110,12 +112,13 @@ type Game struct {
 }
 
 const summaryCols = `id, source, site_url, white, black, white_elo, black_elo, result, played_at, event,
-	time_control, eco, opening, ply_count, first_moves, created_at, sort_at`
+	time_control, speed, eco, opening, ply_count, first_moves, created_at, sort_at, rating`
 
 func scanSummary(row pgx.Row, extra ...any) (Summary, error) {
 	var g Summary
 	dst := append([]any{&g.ID, &g.Source, &g.SiteURL, &g.White, &g.Black, &g.WhiteElo, &g.BlackElo, &g.Result,
-		&g.PlayedAt, &g.Event, &g.TimeControl, &g.ECO, &g.Opening, &g.PlyCount, &g.FirstMoves, &g.CreatedAt, &g.sortAt},
+		&g.PlayedAt, &g.Event, &g.TimeControl, &g.Speed, &g.ECO, &g.Opening, &g.PlyCount, &g.FirstMoves, &g.CreatedAt,
+		&g.sortAt, &g.rating},
 		extra...)
 	err := row.Scan(dst...)
 	return g, err
@@ -144,13 +147,13 @@ func (s *Store) SaveGames(ctx context.Context, owner uuid.UUID, source string, j
 			row := tx.QueryRow(ctx, `
 				INSERT INTO games (id, owner_id, game_hash, source, import_job_id, site_url, white, black,
 					white_elo, black_elo, result, played_at, event, time_control, eco, opening, ply_count,
-					first_moves, pgn, indexed)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, true)
+					first_moves, pgn, indexed, white_fide_id, black_fide_id)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, true, $20, $21)
 				ON CONFLICT (owner_id, game_hash) DO NOTHING
 				RETURNING `+summaryCols,
 				id, owner, g.Hash, source, jobID, nullable(g.SiteURL), g.White, g.Black, g.WhiteElo, g.BlackElo,
 				g.Result, g.PlayedAt, nullable(g.Event), nullable(g.TimeControl), nullable(g.ECO), nullable(g.Opening),
-				g.PlyCount, g.FirstMoves, g.Raw)
+				g.PlyCount, g.FirstMoves, g.Raw, nullable(g.WhiteFideID), nullable(g.BlackFideID))
 			saved, err := scanSummary(row)
 			if errors.Is(err, pgx.ErrNoRows) {
 				res.Duplicates++
@@ -380,74 +383,129 @@ type Filter struct {
 	Result string // win, loss or draw, from Player's side
 	ECO    string // a code or its first letters
 	Source string
+	Speed  string // bullet, blitz, rapid, classical or correspondence
 	From   *time.Time
 	To     *time.Time // a day, inclusive
+	// Sort is newest (when empty), oldest, rating, longest or shortest.
+	Sort   string
 	Limit  int
 	Cursor string
 }
 
-type cursor struct {
-	T  time.Time `json:"t"`
-	ID uuid.UUID `json:"id"`
+// An order of the search: its key before sort_at and id (none for newest and oldest), and its
+// direction, the same for every column so a page can start after a (key, sort_at, id) tuple.
+type order struct {
+	key  string
+	desc bool
 }
 
-// Search lists owner's games newest first; next is empty on the last page.
+var orders = map[string]order{
+	"":         {"", true},
+	"newest":   {"", true},
+	"oldest":   {"", false},
+	"rating":   {"coalesce(rating, -1)", true}, // unrated last
+	"longest":  {"ply_count", true},
+	"shortest": {"ply_count", false},
+}
+
+// keyOf is a game's value of an order's key.
+func keyOf(sort string, g Summary) int {
+	switch sort {
+	case "rating":
+		if g.rating == nil {
+			return -1
+		}
+		return *g.rating
+	case "longest", "shortest":
+		return g.PlyCount
+	}
+	return 0
+}
+
+type cursor struct {
+	Sort string    `json:"s,omitempty"`
+	N    int       `json:"n,omitempty"`
+	T    time.Time `json:"t"`
+	ID   uuid.UUID `json:"id"`
+}
+
+// query is a search's conditions as SQL, with their arguments ($1 is the owner).
+type query struct {
+	where []string
+	args  []any
+}
+
+func (q *query) arg(v any) string {
+	q.args = append(q.args, v)
+	return fmt.Sprintf("$%d", len(q.args))
+}
+
+// Hashes are owner's game hashes that start with prefix ("broadcast:"), to pass over the games an
+// import would read again.
+func (s *Store) Hashes(ctx context.Context, owner uuid.UUID, prefix string) (map[string]bool, error) {
+	rows, err := s.pool.Query(ctx, `SELECT game_hash FROM games WHERE owner_id = $1 AND game_hash LIKE $2`,
+		owner, escapeLike(prefix)+"%")
+	if err != nil {
+		return nil, err
+	}
+	hashes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	have := make(map[string]bool, len(hashes))
+	for _, h := range hashes {
+		have[h] = true
+	}
+	return have, err
+}
+
+// Count says how many of owner's games match f (its sort, limit and cursor aside).
+func (s *Store) Count(ctx context.Context, owner uuid.UUID, f Filter) (int, error) {
+	q := filterQuery(owner, f)
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM games WHERE `+strings.Join(q.where, " AND "), q.args...).Scan(&n)
+	return n, err
+}
+
+// Search lists owner's games in f's order (newest first by default); next is empty on the last
+// page. A cursor carries its order: given with another, it is ErrBadCursor.
 func (s *Store) Search(ctx context.Context, owner uuid.UUID, f Filter) (games []Summary, next string, err error) {
-	where := []string{"owner_id = $1"}
-	args := []any{owner}
-	arg := func(v any) string {
-		args = append(args, v)
-		return fmt.Sprintf("$%d", len(args))
+	o, ok := orders[f.Sort]
+	if !ok {
+		return nil, "", fmt.Errorf("no such order %q", f.Sort)
 	}
-	for _, word := range strings.Fields(strings.ToLower(f.Q)) {
-		where = append(where, "search_text LIKE "+arg("%"+escapeLike(word)+"%"))
+	sortName := f.Sort
+	if sortName == "newest" {
+		sortName = ""
 	}
-	if f.Player != "" {
-		p := arg(strings.ToLower(f.Player))
-		isWhite, isBlack := "lower(white) = "+p, "lower(black) = "+p
-		switch f.Color {
-		case "white":
-			where = append(where, isWhite)
-		case "black":
-			where = append(where, isBlack)
-		default:
-			where = append(where, "("+isWhite+" OR "+isBlack+")")
-		}
-		switch f.Result {
-		case "win":
-			where = append(where, "(("+isWhite+" AND result = '1-0') OR ("+isBlack+" AND result = '0-1'))")
-		case "loss":
-			where = append(where, "(("+isWhite+" AND result = '0-1') OR ("+isBlack+" AND result = '1-0'))")
-		case "draw":
-			where = append(where, "result = '1/2-1/2'")
-		}
+	q := filterQuery(owner, f)
+	cols, dir := []string{"sort_at", "id"}, " ASC"
+	if o.key != "" {
+		cols = append([]string{o.key}, cols...)
 	}
-	if f.ECO != "" {
-		where = append(where, "eco LIKE "+arg(escapeLike(f.ECO)+"%"))
-	}
-	if f.Source != "" {
-		where = append(where, "source = "+arg(f.Source))
-	}
-	if f.From != nil {
-		where = append(where, "played_at >= "+arg(*f.From))
-	}
-	if f.To != nil {
-		where = append(where, "played_at < "+arg(f.To.Add(24*time.Hour)))
+	if o.desc {
+		dir = " DESC"
 	}
 	if f.Cursor != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(f.Cursor)
 		var c cursor
-		if err != nil || json.Unmarshal(raw, &c) != nil || c.ID == uuid.Nil {
+		if err != nil || json.Unmarshal(raw, &c) != nil || c.ID == uuid.Nil || c.Sort != sortName {
 			return nil, "", ErrBadCursor
 		}
-		where = append(where, "(sort_at, id) < ("+arg(c.T)+", "+arg(c.ID)+")")
+		after := q.arg(c.T) + ", " + q.arg(c.ID)
+		if o.key != "" {
+			after = q.arg(c.N) + ", " + after
+		}
+		cmp := ">"
+		if o.desc {
+			cmp = "<"
+		}
+		q.where = append(q.where, "("+strings.Join(cols, ", ")+") "+cmp+" ("+after+")")
 	}
 	limit := f.Limit
 	if limit < 1 || limit > 100 {
 		limit = 50
 	}
-	rows, err := s.pool.Query(ctx, `SELECT `+summaryCols+` FROM games WHERE `+strings.Join(where, " AND ")+
-		` ORDER BY sort_at DESC, id DESC LIMIT `+arg(limit+1), args...)
+	orderBy := strings.Join(cols, dir+", ") + dir
+	rows, err := s.pool.Query(ctx, `SELECT `+summaryCols+` FROM games WHERE `+strings.Join(q.where, " AND ")+
+		` ORDER BY `+orderBy+` LIMIT `+q.arg(limit+1), q.args...)
 	if err != nil {
 		return nil, "", err
 	}
@@ -465,13 +523,58 @@ func (s *Store) Search(ctx context.Context, owner uuid.UUID, f Filter) (games []
 	if len(games) > limit {
 		games = games[:limit]
 		last := games[limit-1]
-		raw, _ := json.Marshal(cursor{T: last.sortAt, ID: last.ID})
+		raw, _ := json.Marshal(cursor{Sort: sortName, N: keyOf(sortName, last), T: last.sortAt, ID: last.ID})
 		next = base64.RawURLEncoding.EncodeToString(raw)
 	}
 	if games == nil {
 		games = []Summary{}
 	}
 	return games, next, nil
+}
+
+// filterQuery turns f's filters into SQL conditions on owner's games.
+func filterQuery(owner uuid.UUID, f Filter) *query {
+	q := &query{where: []string{"owner_id = $1"}, args: []any{owner}}
+	where, arg := &q.where, q.arg
+	for _, word := range strings.Fields(strings.ToLower(f.Q)) {
+		*where = append(*where, "search_text LIKE "+arg("%"+escapeLike(word)+"%"))
+	}
+	if f.Player != "" {
+		p := arg(strings.ToLower(f.Player))
+		isWhite, isBlack := "lower(white) = "+p, "lower(black) = "+p
+		switch f.Color {
+		case "white":
+			*where = append(*where, isWhite)
+		case "black":
+			*where = append(*where, isBlack)
+		default:
+			*where = append(*where, "("+isWhite+" OR "+isBlack+")")
+		}
+		switch f.Result {
+		case "win":
+			*where = append(*where, "(("+isWhite+" AND result = '1-0') OR ("+isBlack+" AND result = '0-1'))")
+		case "loss":
+			*where = append(*where, "(("+isWhite+" AND result = '0-1') OR ("+isBlack+" AND result = '1-0'))")
+		case "draw":
+			*where = append(*where, "result = '1/2-1/2'")
+		}
+	}
+	if f.ECO != "" {
+		*where = append(*where, "eco LIKE "+arg(escapeLike(f.ECO)+"%"))
+	}
+	if f.Source != "" {
+		*where = append(*where, "source = "+arg(f.Source))
+	}
+	if f.From != nil {
+		*where = append(*where, "played_at >= "+arg(*f.From))
+	}
+	if f.To != nil {
+		*where = append(*where, "played_at < "+arg(f.To.Add(24*time.Hour)))
+	}
+	if f.Speed != "" {
+		*where = append(*where, "speed = "+arg(f.Speed))
+	}
+	return q
 }
 
 func escapeLike(s string) string {
@@ -488,6 +591,113 @@ func (s *Store) Get(ctx context.Context, owner, id uuid.UUID) (Game, error) {
 	}
 	g.Summary = sum
 	return g, err
+}
+
+// deleteBatch is how many games one delete transaction (and its games.deleted event) takes.
+const deleteBatch = 1000
+
+// Delete deletes one of owner's games; ErrNotFound when owner has no such game.
+func (s *Store) Delete(ctx context.Context, owner, id uuid.UUID) error {
+	n, err := s.deleteWhere(ctx, owner, `id = $2`, id)
+	if err == nil && n == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// DeleteGames deletes every game of player (case ignored, either colour) from owner's library,
+// or every game when player is empty; it answers how many.
+func (s *Store) DeleteGames(ctx context.Context, owner uuid.UUID, player string) (int, error) {
+	if player == "" {
+		return s.deleteWhere(ctx, owner, `$2::text IS NULL`, nil)
+	}
+	return s.deleteWhere(ctx, owner, `(lower(white) = lower($2) OR lower(black) = lower($2))`, player)
+}
+
+// deleteWhere deletes owner's games matching where ($2 is arg), a batch a transaction, each
+// with its games.deleted event. Each game's results come off the owner's explorer counts first:
+// game_positions holds exactly the (position, move) pairs indexGame counted for it.
+func (s *Store) deleteWhere(ctx context.Context, owner uuid.UUID, where string, arg any) (int, error) {
+	total := 0
+	for {
+		n := 0
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			rows, err := tx.Query(ctx, `SELECT id FROM games WHERE owner_id = $1 AND `+where+`
+				ORDER BY id LIMIT `+fmt.Sprint(deleteBatch)+` FOR UPDATE`, owner, arg)
+			if err != nil {
+				return err
+			}
+			ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+			if err != nil || len(ids) == 0 {
+				return err
+			}
+			// The counts these games added, by (position, move). Their rows are locked in
+			// (position, move) order, as indexGame writes them, so a save running at the same
+			// time cannot deadlock with this.
+			if _, err := tx.Exec(ctx, `CREATE TEMP TABLE gone (position text, uci text, w int, d int, b int)
+				ON COMMIT DROP`); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO gone
+				SELECT p.position, p.uci,
+					count(*) FILTER (WHERE g.result = '1-0') AS w,
+					count(*) FILTER (WHERE g.result = '1/2-1/2') AS d,
+					count(*) FILTER (WHERE g.result = '0-1') AS b
+				FROM game_positions p JOIN games g ON g.id = p.game_id
+				WHERE p.owner_id = $1 AND p.game_id = ANY($2) AND g.indexed AND g.result <> '*'
+				GROUP BY p.position, p.uci`, owner, ids); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `SELECT 1 FROM position_moves m JOIN gone USING (position, uci)
+				WHERE m.owner_id = $1 ORDER BY m.position, m.uci FOR UPDATE OF m`, owner); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE position_moves m
+				SET white = m.white - gone.w, draws = m.draws - gone.d, black = m.black - gone.b
+				FROM gone WHERE m.owner_id = $1 AND m.position = gone.position AND m.uci = gone.uci`, owner); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM position_moves m USING gone
+				WHERE m.owner_id = $1 AND m.position = gone.position AND m.uci = gone.uci
+				AND m.white + m.draws + m.black <= 0`, owner); err != nil {
+				return err
+			}
+			// game_positions goes with its games (ON DELETE CASCADE).
+			if _, err := tx.Exec(ctx, `DELETE FROM games WHERE owner_id = $1 AND id = ANY($2)`, owner, ids); err != nil {
+				return err
+			}
+			n = len(ids)
+			return addEvent(ctx, tx, "games.deleted", map[string]any{
+				"user_id": owner, "game_ids": ids, "deleted_at": time.Now().UTC(),
+			})
+		})
+		if err != nil {
+			return total, err
+		}
+		total += n
+		if n < deleteBatch {
+			return total, nil
+		}
+	}
+}
+
+// Storage is the size of an owner's library (contract: Storage).
+type Storage struct {
+	Games int   `json:"games"`
+	Bytes int64 `json:"bytes"`
+}
+
+// Storage measures owner's games and their explorer index, row by row (indexes not counted).
+func (s *Store) Storage(ctx context.Context, owner uuid.UUID) (Storage, error) {
+	var st Storage
+	err := s.pool.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM games WHERE owner_id = $1),
+		(SELECT coalesce(sum(pg_column_size(g.*)), 0) FROM games g WHERE owner_id = $1)
+		+ (SELECT coalesce(sum(pg_column_size(p.*)), 0) FROM game_positions p WHERE owner_id = $1)
+		+ (SELECT coalesce(sum(pg_column_size(m.*)), 0) FROM position_moves m WHERE owner_id = $1)`,
+		owner).Scan(&st.Games, &st.Bytes)
+	return st, err
 }
 
 // Record is a player's results with one colour (contract: Record).
@@ -513,14 +723,19 @@ type PlayerStats struct {
 	Player   string         `json:"player"`
 	Games    int            `json:"games"`
 	Rating   *int           `json:"rating"`
+	FideID   *string        `json:"fide_id"`
+	ChessCom *string        `json:"chesscom"`
 	AsWhite  Record         `json:"as_white"`
 	AsBlack  Record         `json:"as_black"`
 	Openings []OpeningStats `json:"openings"`
+	// To prepare against a player: what they open with each colour.
+	OpeningsWhite []OpeningStats `json:"openings_white"`
+	OpeningsBlack []OpeningStats `json:"openings_black"`
 }
 
 // PlayerStats scores player (case ignored) in owner's games, from the player's side.
 func (s *Store) PlayerStats(ctx context.Context, owner uuid.UUID, player string) (PlayerStats, error) {
-	st := PlayerStats{Player: player, Openings: []OpeningStats{}}
+	st := PlayerStats{Player: player, Openings: []OpeningStats{}, OpeningsWhite: []OpeningStats{}, OpeningsBlack: []OpeningStats{}}
 	const theirs = `FROM games WHERE owner_id = $1 AND (lower(white) = lower($2) OR lower(black) = lower($2))`
 	// Win, draw, loss and unfinished from the player's side, as SQL over one game's row.
 	const score = `
@@ -555,19 +770,50 @@ func (s *Store) PlayerStats(ctx context.Context, owner uuid.UUID, player string)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return st, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT eco, opening, count(*), `+score+` `+theirs+`
-		GROUP BY eco, opening ORDER BY count(*) DESC, eco NULLS LAST LIMIT 5`, owner, player)
-	if err != nil {
+	err = s.pool.QueryRow(ctx, `SELECT CASE WHEN lower(white) = lower($2) THEN white_fide_id ELSE black_fide_id END `+theirs+`
+		AND CASE WHEN lower(white) = lower($2) THEN white_fide_id ELSE black_fide_id END IS NOT NULL
+		ORDER BY sort_at DESC, id DESC LIMIT 1`, owner, player).Scan(&st.FideID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return st, err
 	}
-	st.Openings, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (OpeningStats, error) {
+	// Chess.com writes the username in White and Black: a game from there names the account.
+	err = s.pool.QueryRow(ctx, `SELECT CASE WHEN lower(white) = lower($2) THEN white ELSE black END `+theirs+`
+		AND source = 'chesscom' ORDER BY sort_at DESC, id DESC LIMIT 1`, owner, player).Scan(&st.ChessCom)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return st, err
+	}
+	for _, o := range []struct {
+		where string
+		dst   *[]OpeningStats
+	}{
+		{theirs, &st.Openings},
+		{`FROM games WHERE owner_id = $1 AND lower(white) = lower($2)`, &st.OpeningsWhite},
+		{`FROM games WHERE owner_id = $1 AND lower(black) = lower($2)`, &st.OpeningsBlack},
+	} {
+		if *o.dst, err = s.openings(ctx, `SELECT eco, opening, count(*), `+score+` `+o.where+`
+			GROUP BY eco, opening ORDER BY count(*) DESC, eco NULLS LAST LIMIT 5`, owner, player); err != nil {
+			return st, err
+		}
+	}
+	return st, nil
+}
+
+func (s *Store) openings(ctx context.Context, sql string, owner uuid.UUID, player string) ([]OpeningStats, error) {
+	rows, err := s.pool.Query(ctx, sql, owner, player)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (OpeningStats, error) {
 		var o OpeningStats
 		var unfinished int
 		err := r.Scan(&o.ECO, &o.Opening, &o.Games, &o.Wins, &o.Draws, &o.Losses, &unfinished)
 		return o, err
 	})
-	return st, err
 }
+
+// Years narrows an over-the-board import: tournaments from one year to another, both included;
+// nil leaves that end open.
+type Years struct{ From, To *int }
 
 // Job is an import (contract: ImportJob).
 type Job struct {
@@ -575,7 +821,13 @@ type Job struct {
 	Owner      uuid.UUID  `json:"-"`
 	Site       string     `json:"site"`
 	Username   string     `json:"username"`
+	Player     *string    `json:"player"`
 	MaxGames   int        `json:"max_games"`
+	FromYear   *int       `json:"from_year"`
+	ToYear     *int       `json:"to_year"`
+	Waiting    bool       `json:"waiting"`
+	Searched   *int       `json:"searched"`
+	ToSearch   *int       `json:"to_search"`
 	Status     string     `json:"status"`
 	Fetched    int        `json:"fetched"`
 	Saved      int        `json:"saved"`
@@ -585,11 +837,11 @@ type Job struct {
 	FinishedAt *time.Time `json:"finished_at"`
 }
 
-const jobCols = `id, owner_id, site, username, max_games, status, fetched, saved, duplicates, error, created_at, finished_at`
+const jobCols = `id, owner_id, site, username, player, max_games, from_year, to_year, waiting, searched, to_search, status, fetched, saved, duplicates, error, created_at, finished_at`
 
 func scanJob(row pgx.Row) (Job, error) {
 	var j Job
-	err := row.Scan(&j.ID, &j.Owner, &j.Site, &j.Username, &j.MaxGames, &j.Status, &j.Fetched, &j.Saved,
+	err := row.Scan(&j.ID, &j.Owner, &j.Site, &j.Username, &j.Player, &j.MaxGames, &j.FromYear, &j.ToYear, &j.Waiting, &j.Searched, &j.ToSearch, &j.Status, &j.Fetched, &j.Saved,
 		&j.Duplicates, &j.Error, &j.CreatedAt, &j.FinishedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Job{}, ErrNotFound
@@ -599,8 +851,14 @@ func scanJob(row pgx.Row) (Job, error) {
 
 // CreateImport queues an import with its import.requested event, or, when the same owner already
 // has one live for this site and username, returns that one (created false). The owner's stale
-// imports are ended first; beyond MaxLiveImports live ones it is ErrTooManyImports.
-func (s *Store) CreateImport(ctx context.Context, owner uuid.UUID, site, username string, max int) (Job, bool, error) {
+// imports are ended first; beyond MaxLiveImports live ones it is ErrTooManyImports. player is
+// the name to show for an over-the-board import (username is then a FIDE id), else empty; years
+// may narrow an over-the-board import to the tournaments of some years.
+func (s *Store) CreateImport(ctx context.Context, owner uuid.UUID, site, username, player string, max int, years ...Years) (Job, bool, error) {
+	var y Years
+	if len(years) > 0 {
+		y = years[0]
+	}
 	for attempt := 0; attempt < 3; attempt++ {
 		var job Job
 		created := false
@@ -627,10 +885,10 @@ func (s *Store) CreateImport(ctx context.Context, owner uuid.UUID, site, usernam
 				return ErrTooManyImports
 			}
 			j, err := scanJob(tx.QueryRow(ctx, `
-				INSERT INTO import_jobs (id, owner_id, site, username, max_games, status)
-				VALUES ($1, $2, $3, $4, $5, 'queued')
+				INSERT INTO import_jobs (id, owner_id, site, username, max_games, status, player, from_year, to_year)
+				VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7, $8)
 				ON CONFLICT (owner_id, site, lower(username)) WHERE status IN ('queued', 'running') DO NOTHING
-				RETURNING `+jobCols, uuid.Must(uuid.NewV7()), owner, site, username, max))
+				RETURNING `+jobCols, uuid.Must(uuid.NewV7()), owner, site, username, max, nullable(player), y.From, y.To))
 			if err != nil {
 				return err // ErrNotFound: another request created it a moment ago; try again
 			}
@@ -669,7 +927,7 @@ func expireStale(ctx context.Context, tx pgx.Tx, where string, arg any) error {
 // each with its game.imported event.
 func expireStaleCount(ctx context.Context, tx pgx.Tx, where string, arg any) (int, error) {
 	rows, err := tx.Query(ctx, `UPDATE import_jobs
-		SET status = 'failed', error = $2, finished_at = now(), updated_at = now()
+		SET status = 'failed', error = $2, waiting = false, finished_at = now(), updated_at = now()
 		WHERE `+where+` AND status IN ('queued', 'running') AND updated_at < now() - $3::interval
 		RETURNING `+jobCols, arg, staleReason, StaleAfter.String())
 	if err != nil {
@@ -714,7 +972,31 @@ func (s *Store) StartImport(ctx context.Context, id uuid.UUID) (bool, error) {
 // ImportProgress records the counts so far.
 func (s *Store) ImportProgress(ctx context.Context, id uuid.UUID, fetched, saved, duplicates int) error {
 	_, err := s.pool.Exec(ctx, `UPDATE import_jobs SET fetched = $2, saved = $3, duplicates = $4, updated_at = now()
-		WHERE id = $1`, id, fetched, saved, duplicates)
+		WHERE id = $1 AND status IN ('queued', 'running')`, id, fetched, saved, duplicates)
+	return err
+}
+
+// ImportWaiting records that an import waits for its site (true) or has its turn (false); it also
+// shows the import is alive, so a long wait is not ended as stalled.
+func (s *Store) ImportWaiting(ctx context.Context, id uuid.UUID, waiting bool) error {
+	_, err := s.pool.Exec(ctx, `UPDATE import_jobs SET waiting = $2, updated_at = now()
+		WHERE id = $1 AND status IN ('queued', 'running')`, id, waiting)
+	return err
+}
+
+// ImportLive says whether an import is still queued or running (not ended, by its worker or as
+// stalled).
+func (s *Store) ImportLive(ctx context.Context, id uuid.UUID) (bool, error) {
+	var live bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM import_jobs WHERE id = $1 AND status IN ('queued', 'running'))`,
+		id).Scan(&live)
+	return live, err
+}
+
+// ImportSearch records an over-the-board import's tournaments: read so far, of those found.
+func (s *Store) ImportSearch(ctx context.Context, id uuid.UUID, searched, toSearch int) error {
+	_, err := s.pool.Exec(ctx, `UPDATE import_jobs SET searched = $2, to_search = $3, updated_at = now()
+		WHERE id = $1 AND status IN ('queued', 'running')`, id, searched, toSearch)
 	return err
 }
 
@@ -722,7 +1004,7 @@ func (s *Store) ImportProgress(ctx context.Context, id uuid.UUID, fetched, saved
 func (s *Store) FinishImport(ctx context.Context, id uuid.UUID, status, reason string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		j, err := scanJob(tx.QueryRow(ctx, `UPDATE import_jobs
-			SET status = $2, error = $3, finished_at = now(), updated_at = now()
+			SET status = $2, error = $3, waiting = false, finished_at = now(), updated_at = now()
 			WHERE id = $1 AND status IN ('queued', 'running') RETURNING `+jobCols, id, status, nullable(reason)))
 		if errors.Is(err, ErrNotFound) {
 			return nil // already finished: a redelivered event

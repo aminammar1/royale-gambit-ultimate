@@ -15,6 +15,10 @@ export type ApiClient = {
   /** Sends `body` as JSON; same token handling as `get`. */
   put: <T>(path: string, body: unknown) => Promise<T>;
   post: <T>(path: string, body: unknown) => Promise<T>;
+  /** A DELETE; the answer's JSON, or undefined when it has none (204). */
+  del: <T>(path: string) => Promise<T | undefined>;
+  /** A GET of a picture or any other file, as a Blob. */
+  blob: (path: string, signal?: AbortSignal) => Promise<Blob>;
   /** A GET answered as server-sent events, read until the server ends it or `signal` aborts. */
   stream: (path: string, signal?: AbortSignal) => AsyncGenerator<ServerEvent>;
   /** Whether the gateway answers its liveness check within `timeoutMs`. Never throws. */
@@ -29,18 +33,18 @@ export type ApiClient = {
 export function createApiClient(deps: ApiClientDeps): ApiClient {
   const fetchImpl = deps.fetch ?? globalThis.fetch.bind(globalThis);
 
-  type Body = { method: "GET"; accept?: string } | { method: "PUT" | "POST"; json: string };
+  type Body = { method: "GET"; accept?: string } | { method: "DELETE" } | { method: "PUT" | "POST"; json: string };
 
   async function send(path: string, token: string | undefined, body: Body, signal?: AbortSignal): Promise<Response> {
     const headers = new Headers({ accept: (body.method === "GET" && body.accept) || "application/json" });
     if (token) headers.set("authorization", `Bearer ${token}`);
-    if (body.method !== "GET") headers.set("content-type", "application/json");
+    if ("json" in body) headers.set("content-type", "application/json");
     try {
       return await fetchImpl(`${await deps.baseUrl()}${path}`, {
         method: body.method,
         headers,
         signal,
-        ...(body.method === "GET" ? {} : { body: body.json }),
+        ...("json" in body ? { body: body.json } : {}),
       });
     } catch {
       if (signal?.aborted) throw { kind: "cancelled" } satisfies ApiError;
@@ -64,6 +68,12 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
   const get = <T>(path: string) => call<T>(path, { method: "GET" });
   const put = <T>(path: string, value: unknown) => call<T>(path, { method: "PUT", json: JSON.stringify(value) });
   const post = <T>(path: string, value: unknown) => call<T>(path, { method: "POST", json: JSON.stringify(value) });
+  const del = async <T>(path: string): Promise<T | undefined> => {
+    const response = await authorized(path, { method: "DELETE" });
+    return response.status === 204 ? undefined : ((await response.json()) as T);
+  };
+  const blob = async (path: string, signal?: AbortSignal): Promise<Blob> =>
+    (await authorized(path, { method: "GET", accept: "image/*" }, signal)).blob();
 
   async function* stream(path: string, signal?: AbortSignal): AsyncGenerator<ServerEvent> {
     const response = await authorized(path, { method: "GET", accept: "text/event-stream" }, signal);
@@ -82,5 +92,5 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     }
   }
 
-  return { get, put, post, stream, reachable };
+  return { get, put, post, del, blob, stream, reachable };
 }

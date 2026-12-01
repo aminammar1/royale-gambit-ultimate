@@ -9,7 +9,7 @@ export function AppShell() {
   return (
     <div className="flex h-full">
       <SideNav />
-      <main className="min-w-0 flex-1 overflow-y-auto px-14 max-[1279px]:px-8">
+      <main className="min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] px-14 max-[1279px]:px-8">
         <motion.div
           key={pathname}
           initial={reduce ? false : { opacity: 0, y: 4 }}

@@ -9,7 +9,7 @@
   "properties": {
     "game_id": { "type": "string", "format": "uuid" },
     "user_id": { "type": "string", "format": "uuid", "description": "The owner, the JWT `sub`" },
-    "source": { "type": "string", "enum": ["lichess", "chesscom", "pgn"] },
+    "source": { "type": "string", "enum": ["lichess", "chesscom", "otb", "pgn"] },
     "import_job_id": { "type": ["string", "null"], "format": "uuid", "description": "The import that brought it, if any" },
     "saved_at": { "type": "string", "format": "date-time" }
   }
