@@ -173,6 +173,7 @@ services:
       JWKS_URL: http://auth-profile:8081/.well-known/jwks.json
       # The smoke test points these at a closed port: fuzzing must never reach the real sites.
       LICHESS_URL: ${GAMES_LICHESS_URL:-https://lichess.org}
+      BROADCAST_DB_URL: ${GAMES_BROADCAST_DB_URL-https://database.lichess.org}
       CHESSCOM_URL: ${GAMES_CHESSCOM_URL:-https://api.chess.com}
       EXPLORER_URL: ${GAMES_EXPLORER_URL:-https://explorer.lichess.ovh}
       REDIS_URL: redis://redis:6379/2

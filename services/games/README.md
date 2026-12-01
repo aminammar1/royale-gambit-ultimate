@@ -48,6 +48,7 @@ curl -s -H "Authorization: Bearer $T" 'localhost:8080/v1/games?player=DrNykterst
 | `IMPORT_WORKERS` | `4` | imports run at once (one at a time per site; a waiting import holds a worker) |
 | `MAX_IMPORT_GAMES` | `2000` | games one import reads, at most |
 | `LICHESS_URL`, `CHESSCOM_URL` | the sites | API roots (Lichess also for FIDE players, photos and broadcasts) |
+| `BROADCAST_DB_URL` | `https://database.lichess.org` | Lichess's monthly broadcast games (CC BY-SA 4.0), loaded into the over-the-board index a month at a time, oldest first, checked daily: 1.3 million games, a few GB in Postgres. Empty turns the index off; imports then crawl the broadcast API alone |
 | `USER_AGENT` | names the project page | sent to both sites |
 | `EXPLORER_URL` | `https://explorer.lichess.ovh` | lichess's opening explorer |
 | `REDIS_URL` | unset | explorer, players and pictures cache; unset caches nothing |

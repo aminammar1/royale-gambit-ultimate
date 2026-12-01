@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS otb_months;
+DROP TABLE IF EXISTS otb_games;
