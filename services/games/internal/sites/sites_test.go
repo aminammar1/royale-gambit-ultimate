@@ -36,10 +36,10 @@ func collect(t *testing.T, f sites.Fetcher, user string, max int) ([]string, err
 
 func noWait(context.Context, time.Duration) error { return nil }
 
-func TestLichessStreamsStandardGames(t *testing.T) {
+func TestLichessStreamsStandardAndChess960Games(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Only standard speeds, so max counts standard games (variants are their own perfs).
-		if r.URL.Query().Get("perfType") != "ultraBullet,bullet,blitz,rapid,classical,correspondence" {
+		// Standard speeds and Chess960 only, so max counts those (other variants are their own perfs).
+		if r.URL.Query().Get("perfType") != "ultraBullet,bullet,blitz,rapid,classical,correspondence,chess960" {
 			t.Errorf("perfType %q", r.URL.Query().Get("perfType"))
 		}
 		if r.URL.Path != "/api/games/user/alice" || r.URL.Query().Get("max") != "3" || r.URL.Query().Get("pgnInJson") != "true" {
@@ -48,7 +48,7 @@ func TestLichessStreamsStandardGames(t *testing.T) {
 		if r.Header.Get("User-Agent") != ua || r.Header.Get("Accept") != "application/x-ndjson" {
 			t.Errorf("headers %v", r.Header)
 		}
-		for i, v := range []string{"standard", "chess960", "standard", "fromPosition"} {
+		for i, v := range []string{"standard", "chess960", "crazyhouse", "standard", "fromPosition"} {
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": fmt.Sprint(i), "variant": v, "pgn": game(i)})
 		}
 	}))
@@ -57,8 +57,8 @@ func TestLichessStreamsStandardGames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Chess960 is not standard chess; a standard game from a set position is.
-	if len(got) != 3 || !strings.Contains(got[0], "w0") || !strings.Contains(got[1], "w2") || !strings.Contains(got[2], "w3") {
+	// Chess960 is kept; another variant is not.
+	if len(got) != 3 || !strings.Contains(got[0], "w0") || !strings.Contains(got[1], "w1") || !strings.Contains(got[2], "w3") {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -166,8 +166,8 @@ func TestChessComNewestMonthFirstNewestGameFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// January (3, then 1; 2 is Chess960), then December's newest (5); the cap stops there.
-	want := []string{"w3", "w1", "w5"}
+	// January, newest first (2 is Chess960, kept); the cap stops there.
+	want := []string{"w3", "w2", "w1"}
 	if len(got) != len(want) {
 		t.Fatalf("got %q", got)
 	}
@@ -182,7 +182,7 @@ func TestChessComBetweenYears(t *testing.T) {
 	srv := chessCom(t)
 	defer srv.Close()
 	got, err := collect(t, &sites.ChessCom{Base: srv.URL, UserAgent: ua, Wait: noWait}, "carol", 10)
-	if err != nil || len(got) != 4 {
+	if err != nil || len(got) != 5 {
 		t.Fatalf("all years: %v %q", err, got)
 	}
 	ctx := sites.WithYears(context.Background(), 0, 2024)
@@ -337,9 +337,9 @@ func TestBroadcastsKeepTheirFinishedGamesWithoutComments(t *testing.T) {
 			otb("So, Wesley", "5202213", "Caruana, Fabiano", "2020009", "0-1", "1. d4 d5") + // not his
 			otb("Gukesh D", "46616543", "Carlsen, Magnus", "1503014", "*", "1. c4") + // unfinished
 			strings.Replace(otb("Carlsen, Magnus", "1503014", "Nakamura, Hikaru", "2016192", "1-0", "1. e4"),
-				"[Result", "[Variant \"Chess960\"]\n[Result", 1) + // Freestyle: not standard chess
+				"[Result", "[Variant \"Chess960\"]\n[Result", 1) + // Freestyle: kept
 			strings.Replace(otb("Carlsen, Magnus", "1503014", "Caruana, Fabiano", "2020009", "1-0", "1. e4"),
-				"[Result", "[FEN \"bnrqkrnb/pppppppp/8/8/8/8/PPPPPPPP/BNRQKRNB w KQkq - 0 1\"]\n[Result", 1), // Freestyle, no Variant tag
+				"[Result", "[FEN \"bnrqkrnb/pppppppp/8/8/8/8/PPPPPPPP/BNRQKRNB w KQkq - 0 1\"]\n[Result", 1), // Freestyle, no Variant tag: given one
 		"olderTou": otb("Carlsen, Magnus", "1503014", "Anand, Viswanathan", "5000017", "1/2-1/2", "1. Nf3 Nf6"),
 	})
 	defer srv.Close()
@@ -353,9 +353,17 @@ func TestBroadcastsKeepTheirFinishedGamesWithoutComments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 {
+	if len(got) != 4 {
 		t.Fatalf("got %d games: %q", len(got), got)
 	}
+	// The newest round first: the Freestyle games, the one without a Variant tag given one.
+	if !strings.Contains(got[0], "[Variant \"Chess960\"]") || !strings.Contains(got[0], "BNRQKRNB") {
+		t.Errorf("Freestyle without a Variant tag: %q", got[0])
+	}
+	if !strings.Contains(got[1], "Nakamura") || strings.Count(got[1], "[Variant") != 1 {
+		t.Errorf("Freestyle: %q", got[1])
+	}
+	got = got[2:]
 	// Two tournaments found on the first page (the bad id and the repeat left out), read one by one;
 	// the second page finds none.
 	if strings.Join(steps, " ") != "0/2 1/2 2/2 2/2" {

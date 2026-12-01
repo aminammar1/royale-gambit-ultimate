@@ -121,12 +121,7 @@ func (d *BroadcastDB) Read(ctx context.Context, month string, emit func(OTBGame)
 
 // otbGame reads a game's tags; false when it is not a finished, played game with a broadcast id.
 func otbGame(text, month string) (OTBGame, bool) {
-	tags := map[string]string{}
-	for _, line := range strings.Split(text, "\n") {
-		if m := tagLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
-			tags[m[1]] = m[2]
-		}
-	}
+	tags := tagsOf(text)
 	switch tags["Result"] {
 	case "1-0", "0-1", "1/2-1/2":
 	default:
@@ -143,14 +138,7 @@ func otbGame(text, month string) (OTBGame, bool) {
 	if len(parts) != 5 || parts[0] != "broadcast" || !gameID.MatchString(parts[4]) {
 		return OTBGame{}, false
 	}
-	variant := strings.ToLower(tags["Variant"])
-	if variant == "" {
-		variant = "standard"
-	}
-	// Freestyle games may come without a Variant tag but from a shuffled start.
-	if fen := tags["FEN"]; variant == "standard" && fen != "" && fen != standardStart {
-		variant = "chess960"
-	}
+	variant := variantOf(tags)
 	fide := func(id string) string {
 		if id == "0" {
 			return ""
@@ -167,7 +155,7 @@ func otbGame(text, month string) (OTBGame, bool) {
 	return OTBGame{
 		ID: parts[4], Month: month, White: tags["White"], Black: tags["Black"],
 		WhiteFide: fide(tags["WhiteFideId"]), BlackFide: fide(tags["BlackFideId"]),
-		Played: day, Variant: variant, PGN: text,
+		Played: day, Variant: variant, PGN: withVariantTag(text),
 	}, true
 }
 

@@ -153,7 +153,7 @@ func TestSameMovesSameHash(t *testing.T) {
 func TestBadGamesAreRejectedOneByOne(t *testing.T) {
 	text := lichessGame + "\n" +
 		"[White \"X\"]\n[Black \"Y\"]\n\n1. e4 e5 2. Ke3 *\n\n" + // illegal: the king cannot go to e3
-		"[Variant \"Chess960\"]\n[White \"X\"]\n[Black \"Y\"]\n\n1. e4 *\n\n" +
+		"[Variant \"Crazyhouse\"]\n[White \"X\"]\n[Black \"Y\"]\n\n1. e4 *\n\n" +
 		chessComGame
 	got, err := pgn.Read(strings.NewReader(text), 10)
 	if err != nil {
@@ -525,5 +525,64 @@ func TestADateWithDashes(t *testing.T) {
 	g = one(t, "[White \"a\"]\n[Black \"b\"]\n[Result \"1-0\"]\n[UTCDate \"2024-12-31\"]\n[UTCTime \"18:04:22\"]\n\n1. e4 1-0\n")
 	if want := time.Date(2024, 12, 31, 18, 4, 22, 0, time.UTC); g.PlayedAt == nil || !g.PlayedAt.Equal(want) {
 		t.Fatalf("played at %v, want %v", g.PlayedAt, want)
+	}
+}
+
+const chess960Game = `[Event "Rated blitz game"]
+[Site "https://lichess.org/AbCd1234"]
+[Date "2026.11.20"]
+[White "Alice"]
+[Black "Bob"]
+[Result "1-0"]
+[Variant "Chess960"]
+[FEN "bnrkqbrn/pppppppp/8/8/8/8/PPPPPPPP/BNRKQBRN w GCgc - 0 1"]
+[SetUp "1"]
+
+1. e4 { [%clk 0:03:00] } 1... e5 2. Nf3 (2. d4 exd4) 2... Nf6 3. O-O O-O 4. d4 1-0
+`
+
+func TestChess960IsFiledNotReplayed(t *testing.T) {
+	g, err := pgn.One(chess960Game)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Variant != "chess960" || g.PlyCount != 7 || g.ECO != "" || g.Opening != "" || len(g.Steps) != 0 {
+		t.Fatalf("variant %q plies %d eco %q opening %q steps %d", g.Variant, g.PlyCount, g.ECO, g.Opening, len(g.Steps))
+	}
+	if g.FirstMoves != "1. e4 e5 2. Nf3 Nf6 3. O-O O-O" {
+		t.Errorf("first moves %q", g.FirstMoves)
+	}
+	if g.White != "Alice" || g.Result != "1-0" || g.Hash != "lichess:AbCd1234" || g.PlayedAt == nil {
+		t.Errorf("tags %+v", g)
+	}
+}
+
+func TestEveryNameOfChess960(t *testing.T) {
+	for _, v := range []string{"Chess960", "chess 960", "Fischerandom", "Freestyle", "FREESTYLE"} {
+		g, err := pgn.One(strings.Replace(chess960Game, `"Chess960"`, `"`+v+`"`, 1))
+		if err != nil || g.Variant != "chess960" {
+			t.Errorf("%s: %v %+v", v, err, g)
+		}
+	}
+}
+
+func TestFromPositionStaysStandard(t *testing.T) {
+	g, err := pgn.One(`[White "X"]
+[Black "Y"]
+[Result "*"]
+[SetUp "1"]
+[FEN "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"]
+
+3. Bb5 a6 4. O-O *
+`)
+	if err != nil || g.Variant != "standard" || g.PlyCount != 3 || len(g.Steps) != 3 {
+		t.Fatalf("%v %+v", err, g)
+	}
+}
+
+func TestStandardGamesSayStandard(t *testing.T) {
+	g, err := pgn.One(lichessGame)
+	if err != nil || g.Variant != "standard" {
+		t.Fatalf("%v %q", err, g.Variant)
 	}
 }

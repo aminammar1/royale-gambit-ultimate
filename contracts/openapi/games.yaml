@@ -422,10 +422,14 @@ components:
           items: { $ref: "#/components/schemas/GameSummary" }
     GameSummary:
       type: object
-      required: [id, source, white, black, result, ply_count, first_moves, created_at]
+      required: [id, source, variant, white, black, result, ply_count, first_moves, created_at]
       properties:
         id: { type: string, format: uuid }
         source: { $ref: "#/components/schemas/Source" }
+        variant:
+          type: string
+          enum: [standard, chess960]
+          description: "chess960: a Chess960 (Freestyle) game. It has no opening name and is never counted in My games."
         site_url: { type: [string, "null"], description: "The game on its site, when imported" }
         white: { type: string }
         black: { type: string }

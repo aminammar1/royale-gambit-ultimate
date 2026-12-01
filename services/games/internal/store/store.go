@@ -86,6 +86,7 @@ func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 type Summary struct {
 	ID          uuid.UUID  `json:"id"`
 	Source      string     `json:"source"`
+	Variant     string     `json:"variant"`
 	SiteURL     *string    `json:"site_url"`
 	White       string     `json:"white"`
 	Black       string     `json:"black"`
@@ -112,13 +113,13 @@ type Game struct {
 }
 
 const summaryCols = `id, source, site_url, white, black, white_elo, black_elo, result, played_at, event,
-	time_control, speed, eco, opening, ply_count, first_moves, created_at, sort_at, rating`
+	time_control, speed, eco, opening, ply_count, first_moves, created_at, sort_at, rating, variant`
 
 func scanSummary(row pgx.Row, extra ...any) (Summary, error) {
 	var g Summary
 	dst := append([]any{&g.ID, &g.Source, &g.SiteURL, &g.White, &g.Black, &g.WhiteElo, &g.BlackElo, &g.Result,
 		&g.PlayedAt, &g.Event, &g.TimeControl, &g.Speed, &g.ECO, &g.Opening, &g.PlyCount, &g.FirstMoves, &g.CreatedAt,
-		&g.sortAt, &g.rating},
+		&g.sortAt, &g.rating, &g.Variant},
 		extra...)
 	err := row.Scan(dst...)
 	return g, err
@@ -147,13 +148,14 @@ func (s *Store) SaveGames(ctx context.Context, owner uuid.UUID, source string, j
 			row := tx.QueryRow(ctx, `
 				INSERT INTO games (id, owner_id, game_hash, source, import_job_id, site_url, white, black,
 					white_elo, black_elo, result, played_at, event, time_control, eco, opening, ply_count,
-					first_moves, pgn, indexed, white_fide_id, black_fide_id)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, true, $20, $21)
+					first_moves, pgn, indexed, white_fide_id, black_fide_id, variant)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, true, $20, $21,
+					coalesce(nullif($22, ''), 'standard'))
 				ON CONFLICT (owner_id, game_hash) DO NOTHING
 				RETURNING `+summaryCols,
 				id, owner, g.Hash, source, jobID, nullable(g.SiteURL), g.White, g.Black, g.WhiteElo, g.BlackElo,
 				g.Result, g.PlayedAt, nullable(g.Event), nullable(g.TimeControl), nullable(g.ECO), nullable(g.Opening),
-				g.PlyCount, g.FirstMoves, g.Raw, nullable(g.WhiteFideID), nullable(g.BlackFideID))
+				g.PlyCount, g.FirstMoves, g.Raw, nullable(g.WhiteFideID), nullable(g.BlackFideID), g.Variant)
 			saved, err := scanSummary(row)
 			if errors.Is(err, pgx.ErrNoRows) {
 				res.Duplicates++
