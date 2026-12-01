@@ -34,6 +34,9 @@ import { ExplorerPanel } from "./ExplorerPanel";
 import { ScoreSheet } from "./ScoreSheet";
 import { useServerAnalysis } from "./useServerAnalysis";
 
+/** A Chess960 position is sent without its moves; one empty list keeps the search the same. */
+const NO_MOVES: readonly string[] = [];
+
 const PROMOTIONS = [
   ["q", "Queen"],
   ["r", "Rook"],
@@ -84,11 +87,14 @@ export function AnalysisPage() {
   const [copied, setCopied] = useState<{ what: "FEN" | "PGN"; ok: boolean }>();
 
   const fen = fenAt(game, cursor);
-  const moves = useMemo(() => ucisUpTo(game, cursor), [game, cursor]);
-  // Mate and stalemate come from chess.js (ADR-03), never from the engine's answer.
-  const ended = outcome(fen);
+  // A Chess960 position goes to the server on its own, without moves: it cannot replay 960 moves.
+  const moves = useMemo(() => (game.variant === "chess960" ? NO_MOVES : ucisUpTo(game, cursor)), [game, cursor]);
+  // Mate and stalemate come from chess.js (chessops for Chess960, ADR-03), never from the engine.
+  const variant = game.variant ?? "standard";
+  const is960 = variant === "chess960";
+  const ended = outcome(fen, variant);
   const depth = useSettings((s) => s.engineDepth);
-  const engine = useServerAnalysis(game.startFen, moves, engineOn && !ended, attempt, depth);
+  const engine = useServerAnalysis(is960 ? fen : game.startFen, moves, engineOn && !ended, attempt, depth, is960);
   const lines = ended ? [] : linesOf(engine);
   const last = cursor > 0 ? game.plies[cursor - 1] : undefined;
   const check = inCheck(fen) ? kingSquare(fen, sideToMove(fen)) : undefined;
@@ -123,7 +129,7 @@ export function AnalysisPage() {
   );
 
   const tryMove = (from: string, to: string, piece?: string, gesture: MoveGesture = "click"): boolean => {
-    if (!piece && isPromotion(fen, from, to)) {
+    if (!piece && isPromotion(fen, from, to, variant)) {
       setPromotion({ from, to });
       setSelected(undefined); // the choice of piece replaces the dots
       return false;
@@ -144,7 +150,7 @@ export function AnalysisPage() {
   };
 
   // Where the picked piece can go: dots on the board, for a press or a drag.
-  const targets = useMemo(() => (selected ? legalTargets(fen, selected) : []), [fen, selected]);
+  const targets = useMemo(() => (selected ? legalTargets(fen, selected, variant) : []), [fen, selected, variant]);
 
   /** Plays engine moves from the current position, crossing out what came after. */
   const playLine = (ucis: string[]) => {
@@ -292,7 +298,11 @@ export function AnalysisPage() {
   };
 
   // The opening and its variation at the move on show: the deepest named position up to it.
-  const opening = useMemo(() => (openings ? openingAt(game, cursor, openings) : undefined), [openings, game, cursor]);
+  // Openings are named for standard chess only.
+  const opening = useMemo(
+    () => (openings && !is960 ? openingAt(game, cursor, openings) : undefined),
+    [openings, game, cursor, is960],
+  );
   const movesCount = game.plies.length > 0 ? `${Math.ceil(game.plies.length / 2)} moves` : undefined;
 
   const moveLabel = last ? `${moveNumberLabel(fenAt(game, cursor - 1))} ${last.san}` : "Start position";
@@ -522,11 +532,16 @@ export function AnalysisPage() {
             <EngineColumn
               state={engine}
               fen={fen}
+              variant={variant}
               over={over}
               onRetry={() => setAttempt((n) => n + 1)}
               onTurnOn={() => setEngine(true)}
               onPlay={playLine}
             />
+          ) : is960 ? (
+            <p className="mt-4 font-body text-[length:var(--text-md)] text-ink-2">
+              The explorer covers standard chess only: Chess960 positions have no opening books.
+            </p>
           ) : (
             <ExplorerPanel
               fen={fen}

@@ -1,4 +1,4 @@
-import { moveNumberLabel, numberedMoves, pvToSan } from "../../chess/game";
+import { moveNumberLabel, numberedMoves, pvToSan, type Variant } from "../../chess/game";
 import { formatScore } from "../../chess/score";
 import type { EngineLine } from "../../api";
 import { Button } from "../../ui/Button";
@@ -19,6 +19,8 @@ export function linesOf(state: EngineState): EngineLine[] {
 type Props = {
   state: EngineState;
   fen: string;
+  /** Chess960 lines castle king onto rook. */
+  variant?: Variant;
   /** No legal move in the position (chess.js): mate or stalemate, shown before any engine state. */
   over?: string;
   onRetry: () => void;
@@ -28,11 +30,11 @@ type Props = {
 };
 
 /** The engine column: the best move set large, then the top three lines as a printed table. */
-export function EngineColumn({ state, fen, over, onRetry, onTurnOn, onPlay }: Props) {
+export function EngineColumn({ state, fen, variant, over, onRetry, onTurnOn, onPlay }: Props) {
   const lines = linesOf(state);
   const wanted = useSettings((s) => s.engineDepth);
   const best = lines[0];
-  const bestSan = best ? pvToSan(fen, best.pv.slice(0, 1))[0] : undefined;
+  const bestSan = best ? pvToSan(fen, best.pv.slice(0, 1), variant)[0] : undefined;
   const depth = state.status === "done" ? state.result.depth : best?.depth;
 
   return (
@@ -121,7 +123,7 @@ export function EngineColumn({ state, fen, over, onRetry, onTurnOn, onPlay }: Pr
                     {formatScore(l.score)}
                   </span>
                   <span className="numeric text-[length:var(--text-sm)] leading-relaxed text-ink">
-                    {numberedMoves(fen, pvToSan(fen, l.pv.slice(0, SHOWN))).map((m, i) => (
+                    {numberedMoves(fen, pvToSan(fen, l.pv.slice(0, SHOWN), variant)).map((m, i) => (
                       <span key={i}>
                         {m.number ? <span className="text-ink-2">{m.number} </span> : null}
                         <button

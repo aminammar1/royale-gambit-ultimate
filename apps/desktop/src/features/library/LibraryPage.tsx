@@ -582,7 +582,7 @@ function IndexCard({
           {side ? ` · ${side.color}` : ""}
         </p>
         <p className={`${ruled} truncate font-label text-[length:var(--text-md)] text-ink`}>
-          {g.opening ?? "Opening not named"}
+          {g.variant === "chess960" ? "Chess960" : (g.opening ?? "Opening not named")}
         </p>
         <p className={`${ruled} truncate font-mono text-[length:var(--text-sm)] text-ink-2`}>{g.first_moves || "—"}</p>
         <p className={`${ruled} font-mono text-[length:var(--text-sm)] text-ink-2`}>
