@@ -29,7 +29,10 @@ info:
     from the tournaments Lichess broadcasts (most strong events since 2020); `username` is then
     the player's FIDE id, found with `GET /v1/players/fide?q=`, and `from_year` / `to_year` may narrow
     it to the tournaments of those years. Lichess has broadcast most strong events only since about
-    2020: older games are not there (a PGN file brings them). Engine and clock comments are
+    2020: older games are not there (a PGN file brings them).
+    The games come from Lichess's broadcast database (database.lichess.org, CC BY-SA 4.0), which
+    the service loads month by month, and, for tournaments played since its last month, from
+    the broadcasts themselves. Engine and clock comments are
     dropped, so only the moves are kept. Chess.com accounts whose archive list is missing (some
     titled players) are read month by month back to when the account was opened.
     Any import may be narrowed to the games of `from_year` to `to_year` and to its newest

@@ -28,7 +28,22 @@ type Broadcasts struct {
 	Wait      func(context.Context, time.Duration) error
 	// Pages is how many pages of search results (24 tournaments each) are read; 20 when 0.
 	Pages int
+	// Index, when set, holds the broadcast database's games: they are taken from it, and only
+	// tournaments played after it ends are searched and read one by one.
+	Index OTBIndex
 }
+
+// OTBIndex is the broadcast database, loaded month by month.
+type OTBIndex interface {
+	// OTBGames emits the player's standard games, newest first, between the years from and to
+	// (0 leaves an end open): those whose FIDE id is fideID, or, where a side has none, whose
+	// name has nameKey (NameKey). An error from emit stops it.
+	OTBGames(ctx context.Context, fideID, nameKey string, from, to int, emit func(id, pgn string) error) error
+	// OTBUntil is when the index ends: every broadcast game before it is in the index.
+	OTBUntil(ctx context.Context) (time.Time, error)
+}
+
+var errEnough = errors.New("enough games")
 
 // FidePlayer is a player in Lichess's copy of FIDE's rating list.
 type FidePlayer struct {
@@ -67,6 +82,42 @@ func (b *Broadcasts) Fetch(ctx context.Context, fideID string, max int, emit fun
 	from, to := yearsOf(ctx)
 	seen := map[string]bool{}
 	sent, read, found := 0, 0, 0
+	var until int64 // Unix ms: tournaments that ended before are in the index
+	inIndex := map[string]bool{}
+	if b.Index != nil {
+		end, err := b.Index.OTBUntil(ctx)
+		if err != nil {
+			return err
+		}
+		if !end.IsZero() {
+			until = end.UnixMilli()
+		}
+		err = b.Index.OTBGames(ctx, strconv.Itoa(player.ID), NameKey(player.Name), from, to, func(id, text string) error {
+			if sent >= max {
+				return errEnough
+			}
+			if Known(ctx, "broadcast:"+id) {
+				return nil
+			}
+			if err := emit(text); err != nil {
+				return err
+			}
+			inIndex[id] = true
+			sent++
+			return nil
+		})
+		if err != nil && !errors.Is(err, errEnough) {
+			return err
+		}
+		// The index has answered: the crawl only adds the weeks since it ends, so Lichess limiting
+		// the search is waited out briefly, then the import ends with what it has.
+		c.pause = 5 * time.Second
+		// A tournament that runs over the index's end has its first games there: not read again.
+		outer := ctx
+		ctx = WithKnown(ctx, func(hash string) bool {
+			return inIndex[strings.TrimPrefix(hash, "broadcast:")] || Known(outer, hash)
+		})
+	}
 	for page := 1; page <= pages && sent < max; page++ {
 		var answer struct {
 			NextPage *int `json:"nextPage"`
@@ -79,14 +130,15 @@ func (b *Broadcasts) Fetch(ctx context.Context, fideID string, max int, emit fun
 		}
 		q := url.Values{"q": {surname(player.Name)}, "page": {strconv.Itoa(page)}}
 		if err := c.getJSON(ctx, b.Base+"/api/broadcast/search?"+q.Encode(), &answer); err != nil {
-			return err
+			return b.crawlFailed(err)
 		}
 		// Newest tournament first, whatever order the search gives.
 		tours := answer.Results
 		sort.SliceStable(tours, func(i, j int) bool { return lastDate(tours[i].Tour.Dates) > lastDate(tours[j].Tour.Dates) })
 		var todo []string
 		for _, t := range tours {
-			if tourID.MatchString(t.Tour.ID) && !seen[t.Tour.ID] && within(t.Tour.Dates, from, to) {
+			if tourID.MatchString(t.Tour.ID) && !seen[t.Tour.ID] && within(t.Tour.Dates, from, to) &&
+				(until == 0 || len(t.Tour.Dates) == 0 || lastDate(t.Tour.Dates) >= until) {
 				seen[t.Tour.ID] = true
 				todo = append(todo, t.Tour.ID)
 			}
@@ -100,7 +152,7 @@ func (b *Broadcasts) Fetch(ctx context.Context, fideID string, max int, emit fun
 			n, err := b.tour(ctx, c, id, strconv.Itoa(player.ID), player.Name, max-sent, emit)
 			sent += n
 			if err != nil {
-				return err
+				return b.crawlFailed(err)
 			}
 			read++
 			reportStep(ctx, read, found)
@@ -110,6 +162,14 @@ func (b *Broadcasts) Fetch(ctx context.Context, fideID string, max int, emit fun
 		}
 	}
 	return nil
+}
+
+// crawlFailed is err, but for a rate limit once the index has answered: its games stand.
+func (b *Broadcasts) crawlFailed(err error) error {
+	if b.Index != nil && errors.Is(err, ErrRateLimited) {
+		return nil
+	}
+	return err
 }
 
 var tourID = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
@@ -146,14 +206,7 @@ func surname(name string) string {
 
 // sameName compares two ways of writing a name, whatever the order of its parts, the commas and
 // the case: "Carlsen, Magnus" is "Magnus Carlsen".
-func sameName(a, b string) bool {
-	words := func(s string) string {
-		f := strings.Fields(strings.ToLower(strings.NewReplacer(",", " ", ".", " ").Replace(s)))
-		sort.Strings(f)
-		return strings.Join(f, " ")
-	}
-	return words(a) != "" && words(a) == words(b)
-}
+func sameName(a, b string) bool { return NameKey(a) != "" && NameKey(a) == NameKey(b) }
 
 // tour emits the player's finished games in one tournament, newest round first, at most max; it
 // answers how many it emitted. The tournament's player page lists their games; each is read on

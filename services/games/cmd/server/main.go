@@ -24,6 +24,7 @@ import (
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/config"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/explorer"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/importer"
+	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/otbindex"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/outbox"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/players"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/sites"
@@ -126,10 +127,21 @@ func run() error {
 		defer running.Done()
 		(&outbox.Relay{Store: db, Pub: mq, Log: log, Every: 500 * time.Millisecond}).Run(ctx)
 	}()
+	// Lichess's broadcast database, loaded month by month, a day apart: over-the-board imports
+	// read it first.
+	var index sites.OTBIndex
+	if cfg.BroadcastDBURL != "" {
+		index = db
+		running.Add(1)
+		go func() {
+			defer running.Done()
+			otbindex.Run(ctx, &sites.BroadcastDB{Base: cfg.BroadcastDBURL, UserAgent: cfg.UserAgent}, db, log, 24*time.Hour)
+		}()
+	}
 	worker := &importer.Worker{Store: db, Log: log, Batch: 50, Sites: map[string]sites.Fetcher{
 		"lichess":  &sites.Lichess{Base: cfg.LichessURL, UserAgent: cfg.UserAgent},
 		"chesscom": &sites.ChessCom{Base: cfg.ChessComURL, UserAgent: cfg.UserAgent},
-		"otb":      &sites.Broadcasts{Base: cfg.LichessURL, UserAgent: cfg.UserAgent},
+		"otb":      &sites.Broadcasts{Base: cfg.LichessURL, UserAgent: cfg.UserAgent, Index: index},
 	}}
 	for i := 0; i < cfg.ImportWorkers; i++ {
 		go func() {

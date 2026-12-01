@@ -29,6 +29,19 @@ func TestDefaults(t *testing.T) {
 	if !strings.Contains(c.UserAgent, "github.com/aminammar1/royale-gambit-ultimate") {
 		t.Fatalf("user agent %q", c.UserAgent)
 	}
+	if c.BroadcastDBURL != "https://database.lichess.org" {
+		t.Fatalf("broadcast database %q", c.BroadcastDBURL)
+	}
+}
+
+// The smoke test sets BROADCAST_DB_URL empty: the index is then off, never the real database.
+func TestEmptyBroadcastDBTurnsTheIndexOff(t *testing.T) {
+	required(t)
+	t.Setenv("BROADCAST_DB_URL", "")
+	c, err := config.Load()
+	if err != nil || c.BroadcastDBURL != "" {
+		t.Fatalf("%q %v", c.BroadcastDBURL, err)
+	}
 }
 
 func TestRequired(t *testing.T) {

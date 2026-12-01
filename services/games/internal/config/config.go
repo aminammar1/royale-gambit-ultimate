@@ -32,6 +32,9 @@ type Config struct {
 	ExplorerURL    string
 	AuthProfileURL string
 	InternalToken  string
+	// BroadcastDBURL is Lichess's database of broadcast games, loaded into the over-the-board
+	// index (a few GB of Postgres); empty leaves the index off, and imports crawl the API alone.
+	BroadcastDBURL string
 	// MigrateOnStart applies the migrations at start-up (dev and compose; production runs them
 	// as a step of the deploy, M16).
 	MigrateOnStart bool
@@ -54,6 +57,11 @@ func Load() (Config, error) {
 		ExplorerURL:    getenv("EXPLORER_URL", "https://explorer.lichess.ovh"),
 		AuthProfileURL: getenv("AUTH_PROFILE_URL", "http://auth-profile:8081"),
 		InternalToken:  os.Getenv("INTERNAL_TOKEN"),
+		BroadcastDBURL: "https://database.lichess.org",
+	}
+	// Set but empty turns the index off (getenv would read it as unset).
+	if v, ok := os.LookupEnv("BROADCAST_DB_URL"); ok {
+		c.BroadcastDBURL = v
 	}
 	var errs []error
 	for key, v := range map[string]string{"DATABASE_URL": c.DatabaseURL, "RABBITMQ_URL": c.RabbitURL, "JWKS_URL": c.JWKSURL} {
