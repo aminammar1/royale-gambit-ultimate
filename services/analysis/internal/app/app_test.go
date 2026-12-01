@@ -244,6 +244,7 @@ func TestBadRequests(t *testing.T) {
 		"depth not a number": {`{"fen":"` + startFEN + `","depth":"deep"}`, "invalid-request"},
 		"960 with moves":     {`{"fen":"` + startFEN + `","moves":["e2e4"],"chess960":true}`, "invalid-request"},
 		"960 not a bool":     {`{"fen":"` + startFEN + `","chess960":"yes"}`, "invalid-request"},
+		"960 null":           {`{"fen":"` + startFEN + `","chess960":null}`, "invalid-request"},
 		"960 bad board":      {`{"fen":"8/8/8/8/8/8/8/4K3 w - - 0 1","chess960":true}`, "invalid-position"},
 	} {
 		t.Run(name, func(t *testing.T) { expectProblem(t, post(t, url, c.body, ""), http.StatusBadRequest, c.kind) })
@@ -251,6 +252,7 @@ func TestBadRequests(t *testing.T) {
 	batch := srv.URL + "/v1/analysis/batch"
 	expectProblem(t, post(t, batch, `{"positions":[]}`, ""), http.StatusBadRequest, "invalid-request")
 	expectProblem(t, post(t, batch, `{"positions":[{"fen":"`+startFEN+`","moves":null}]}`, ""), http.StatusBadRequest, "invalid-request")
+	expectProblem(t, post(t, batch, `{"positions":[{"fen":"`+startFEN+`","chess960":null}]}`, ""), http.StatusBadRequest, "invalid-request")
 	p := expectProblem(t, post(t, batch, `{"positions":[{"fen":"`+startFEN+`"},{"fen":"bad"}]}`, ""),
 		http.StatusBadRequest, "invalid-position")
 	if !strings.HasPrefix(p.Detail, "position 1:") {
