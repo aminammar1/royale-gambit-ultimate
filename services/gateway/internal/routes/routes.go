@@ -57,6 +57,9 @@ type Upstreams struct {
 // AnalysisTimeout lets a deep search answer as JSON (SERVICES.md: analysis calls get 30 s).
 const AnalysisTimeout = 30 * time.Second
 
+// GamesTimeout lets a large archive be deleted in one call (about 1,000 games a second).
+const GamesTimeout = 60 * time.Second
+
 // Build is the table for the services that exist. A service joins it in the milestone that
 // creates it.
 func Build(u Upstreams) Table {
@@ -73,7 +76,7 @@ func Build(u Upstreams) Table {
 		// per-user rate limit, always.
 		{Prefix: "/v1/analysis", Upstream: u.Analysis, Auth: Required, Timeout: AnalysisTimeout},
 		// A player's own library (M8): a token always, a guest's included.
-		{Prefix: "/v1/games", Upstream: u.Games, Auth: Required},
+		{Prefix: "/v1/games", Upstream: u.Games, Auth: Required, Timeout: GamesTimeout},
 		{Prefix: "/v1/imports", Upstream: u.Games, Auth: Required},
 		// The opening explorer (M12): a guest's token is enough for the masters database.
 		{Prefix: "/v1/explorer", Upstream: u.Games, Auth: Required},
