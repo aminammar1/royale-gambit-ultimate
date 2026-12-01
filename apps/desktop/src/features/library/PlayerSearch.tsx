@@ -7,7 +7,7 @@ import { USERNAME } from "./ImportPanel";
 
 /** What a suggestion under the search box does when chosen. */
 export type Choice =
-  | { kind: "archive"; name: string }
+  | { kind: "archive"; name: string; mine?: boolean }
   | { kind: "fide"; player: FidePlayer }
   | { kind: "import"; site: "chesscom" | "lichess"; username: string };
 
@@ -15,7 +15,7 @@ type Row = { key: string; group: string; choice: Choice };
 
 /**
  * The Library's one search box, as on the chess sites: its words search the catalogue as they
- * are typed, and the list under it offers players: those already in the archive, titled players
+ * are typed, and the list under it offers players: the player's own names, those already in the archive, titled players
  * from FIDE's list (their tournament games are imported), and the words as a Lichess or Chess.com
  * username to import. The player chosen shows as a tag in the box, and the words then search
  * their games.
@@ -26,6 +26,7 @@ export function PlayerSearch({
   player,
   onClearPlayer,
   onChoose,
+  mine,
 }: {
   text: string;
   onText: (text: string) => void;
@@ -33,6 +34,8 @@ export function PlayerSearch({
   player?: string;
   onClearPlayer: () => void;
   onChoose: (choice: Choice) => void;
+  /** The player's own names, offered first ("My games"), even before a word is typed. */
+  mine: readonly string[];
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -63,11 +66,16 @@ export function PlayerSearch({
     };
   }, [q]);
 
-  const rows: Row[] =
-    q.length < 2
+  const lower = q.toLowerCase();
+  const isMine = (name: string) => mine.some((n) => n.toLowerCase() === name.toLowerCase());
+  const rows: Row[] = [
+    ...mine
+      .filter((name) => name.toLowerCase().includes(lower) && name.toLowerCase() !== player?.toLowerCase())
+      .map((name): Row => ({ key: `m:${name}`, group: "My games", choice: { kind: "archive", name, mine: true } })),
+    ...(q.length < 2
       ? []
       : [
-          ...(archive?.q === q ? archive.names : []).map((name): Row => ({
+          ...(archive?.q === q ? archive.names.filter((n) => !isMine(n)) : []).map((name): Row => ({
             key: `a:${name}`,
             group: "In your archive",
             choice: { kind: "archive", name },
@@ -84,7 +92,8 @@ export function PlayerSearch({
                 choice: { kind: "import", site, username: q },
               }))
             : []),
-        ];
+        ]),
+  ];
   const shown = open && rows.length > 0;
   const at = active < rows.length ? active : -1;
 
@@ -190,7 +199,7 @@ function RowBody({ choice }: { choice: Choice }) {
         <>
           <PlayerPhoto name={choice.name} className="size-8" />
           <span className="font-label text-[length:var(--text-md)] text-ink">{choice.name}</span>
-          <span className="label ml-auto text-ink-2">Their games</span>
+          <span className="label ml-auto text-ink-2">{choice.mine ? "Your games" : "Their games"}</span>
         </>
       );
     case "fide": {

@@ -8,6 +8,7 @@ import {
   creditLine,
   fideName,
   playersLike,
+  sideOf,
   movesLabel,
   progressLine,
   resultLabel,
@@ -208,5 +209,35 @@ describe("an import under way", () => {
     expect(importShare(searching)).toBeUndefined();
     expect(importShare({ ...otb, site: "lichess", searched: null, to_search: null })).toBeUndefined();
     expect(importShare({ ...otb, status: "done" })).toBe(1);
+  });
+});
+
+describe("a game from a player's side", () => {
+  const g = (result: string, white_elo?: number, black_elo?: number) =>
+    ({ ...card("Tal", "Botvinnik"), result, white_elo, black_elo }) as GameSummary;
+
+  it("names the opponent, the colour and the outcome, any case", () => {
+    expect(sideOf(g("1-0", 2700, 2650), "TAL")).toEqual({
+      color: "White",
+      opponent: "Botvinnik",
+      outcome: "Won",
+      ratings: "2700 vs 2650",
+    });
+    expect(sideOf(g("1-0"), "botvinnik")).toMatchObject({
+      color: "Black",
+      opponent: "Tal",
+      outcome: "Lost",
+      ratings: "",
+    });
+    expect(sideOf(g("1/2-1/2"), "Tal")?.outcome).toBe("Drawn");
+    expect(sideOf(g("*"), "Tal")?.outcome).toBe("Unfinished");
+  });
+
+  it("prints the player's rating first, and ? for one not known", () => {
+    expect(sideOf(g("0-1", undefined, 2650), "Botvinnik")?.ratings).toBe("2650 vs ?");
+  });
+
+  it("is nothing when the player is not in the game", () => {
+    expect(sideOf(g("1-0"), "Smyslov")).toBeUndefined();
   });
 });
