@@ -32,6 +32,13 @@ info:
     2020: older games are not there (a PGN file brings them). Engine and clock comments are
     dropped, so only the moves are kept. Chess.com accounts whose archive list is missing (some
     titled players) are read month by month back to when the account was opened.
+    Any import may be narrowed to the games of `from_year` to `to_year` and to its newest
+    `max_games`.
+
+    **Accounts.** `GET /v1/players/accounts?q=` previews the Lichess and Chess.com accounts a
+    username may name, with their titles and, on Chess.com, the name the player gives, so a
+    player picks the right account before importing (a titled player's names differ between
+    the sites).
 
     **Deleting.** `DELETE /v1/games/{id}` deletes one game; `DELETE /v1/games` deletes every
     game of one `player`, or the whole library with `all=true`. Deleted games leave the
@@ -168,6 +175,29 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/players/accounts:
+    get:
+      operationId: searchAccounts
+      summary: Lichess and Chess.com accounts a username may name
+      description: >
+        At most 3 Lichess accounts whose username starts with `q` (the exact one first, then
+        titled ones) and the Chess.com account named exactly `q`, if there is one. A site that does not
+        answer is left out; 503 when neither does.
+      parameters:
+        - { name: q, in: query, required: true, description: "The start of a username", schema: { type: string, pattern: "^[A-Za-z0-9_-]{3,30}$" } }
+      responses:
+        "200":
+          description: The accounts, at most 4
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/Account" } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /v1/players/fide:
     get:
       operationId: searchFidePlayers
@@ -531,6 +561,15 @@ components:
       properties:
         games: { type: integer, minimum: 0 }
         bytes: { type: integer, minimum: 0, description: "Space the games and their explorer index take on the server" }
+    Account:
+      type: object
+      additionalProperties: false
+      required: [site, username, title, name]
+      properties:
+        site: { type: string, enum: [lichess, chesscom] }
+        username: { type: string, pattern: "^[A-Za-z0-9_-]{2,30}$" }
+        title: { type: [string, "null"], description: "GM, IM, WGM… as the site shows it" }
+        name: { type: [string, "null"], description: "The name the player gives on the site (Chess.com only)" }
     FidePlayer:
       type: object
       required: [id, name, title, federation, year, standard, rapid, blitz, photo]
@@ -565,8 +604,8 @@ components:
       properties:
         site: { type: string, enum: [lichess, chesscom, otb] }
         username: { type: string, pattern: "^[A-Za-z0-9_-]{2,30}$", description: "The account; for `otb`, the player's FIDE id (digits only)" }
-        from_year: { type: integer, minimum: 1990, maximum: 2100, description: "For `otb` only: tournaments played this year or later" }
-        to_year: { type: integer, minimum: 1990, maximum: 2100, description: "For `otb` only: tournaments played this year or earlier; not before from_year" }
+        from_year: { type: integer, minimum: 1990, maximum: 2100, description: "Games played this year or later (for `otb`, tournaments)" }
+        to_year: { type: integer, minimum: 1990, maximum: 2100, description: "Games played this year or earlier (for `otb`, tournaments); not before from_year" }
         max_games: { type: integer, minimum: 1, maximum: 2000, default: 2000 }
     ImportJob:
       type: object
@@ -576,8 +615,8 @@ components:
         site: { type: string, enum: [lichess, chesscom, otb] }
         username: { type: string }
         player: { type: [string, "null"], description: "For `otb`, the player's name in FIDE's list" }
-        from_year: { type: [integer, "null"], description: "For `otb`, the first year asked for" }
-        to_year: { type: [integer, "null"], description: "For `otb`, the last year asked for" }
+        from_year: { type: [integer, "null"], description: "The first year asked for" }
+        to_year: { type: [integer, "null"], description: "The last year asked for" }
         waiting: { type: boolean, description: "Waiting for another import from the same site to finish first (one at a time per site)" }
         searched: { type: [integer, "null"], minimum: 0, description: "For `otb`, the tournaments read so far" }
         to_search: { type: [integer, "null"], minimum: 0, description: "For `otb`, the tournaments found to read so far (grows as the search goes on)" }

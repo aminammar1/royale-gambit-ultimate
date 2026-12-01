@@ -62,8 +62,8 @@ func Known(ctx context.Context, hash string) bool {
 
 type yearsKey struct{}
 
-// WithYears limits an over-the-board import to tournaments played from one year to another,
-// both included; 0 leaves that end open.
+// WithYears limits an import to games played from one year to another, both included (over the
+// board, to tournaments played then); 0 leaves that end open.
 func WithYears(ctx context.Context, from, to int) context.Context {
 	return context.WithValue(ctx, yearsKey{}, [2]int{from, to})
 }
@@ -159,6 +159,14 @@ func (l *Lichess) Fetch(ctx context.Context, username string, max int, emit func
 	// Standard speeds only: variants are perfs of their own, so max then counts standard games.
 	q := url.Values{"max": {strconv.Itoa(max)}, "pgnInJson": {"true"}, "clocks": {"false"}, "evals": {"false"},
 		"perfType": {"ultraBullet,bullet,blitz,rapid,classical,correspondence"}}
+	if from, to := yearsOf(ctx); from > 0 || to > 0 {
+		if from > 0 {
+			q.Set("since", strconv.FormatInt(time.Date(from, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli(), 10))
+		}
+		if to > 0 {
+			q.Set("until", strconv.FormatInt(time.Date(to+1, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli(), 10))
+		}
+	}
 	resp, err := c.get(ctx, l.Base+"/api/games/user/"+url.PathEscape(username)+"?"+q.Encode(), "application/x-ndjson")
 	if err != nil {
 		return err
@@ -217,11 +225,17 @@ func (cc *ChessCom) Fetch(ctx context.Context, username string, max int, emit fu
 	if err != nil {
 		return err
 	}
+	from, to := yearsOf(ctx)
 	sent := 0
 	for i := len(archives.Archives) - 1; i >= 0 && sent < max; i-- {
 		month := archives.Archives[i]
 		// Only the site's own archive pages: never a URL the answer points elsewhere.
 		if !strings.HasPrefix(month, prefix) {
+			continue
+		}
+		// A month page is …/games/YYYY/MM: one outside the years asked is not read.
+		if y, err := strconv.Atoi(strings.SplitN(strings.TrimPrefix(month, prefix), "/", 2)[0]); err == nil &&
+			((from > 0 && y < from) || (to > 0 && y > to)) {
 			continue
 		}
 		var page struct {
