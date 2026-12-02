@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use tauri::State;
 
 use super::profile::{self, Adopt, Card, Welcome};
+use super::games;
 use super::settings;
 use super::{Database, Result};
 
@@ -54,4 +55,9 @@ pub fn settings_get(db: State<'_, Database>) -> Result<BTreeMap<String, String>>
 #[tauri::command]
 pub fn settings_set(db: State<'_, Database>, key: String, value: String) -> Result<()> {
     settings::set(&db, &key, &value)
+}
+
+#[tauri::command]
+pub fn game_save(db: State<'_, Database>, game: games::NewGame) -> Result<i64> {
+    games::save(&db, &game)
 }
