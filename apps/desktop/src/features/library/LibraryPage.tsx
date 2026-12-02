@@ -654,7 +654,7 @@ function PlayerPanel({
   // The record answers one player; read again as games arrive, the last answer stays on show
   // (no flash of "…"), and only another player shows as loading.
   const [answer, setAnswer] = useState<{ player: string; stats: PlayerStats }>();
-  const stats = answer?.player === player ? answer.stats : undefined;
+  const record = answer?.player === player ? answer.stats : undefined;
   useEffect(() => {
     let live = true;
     games
@@ -666,21 +666,24 @@ function PlayerPanel({
     };
   }, [player, filed]);
 
-  // A FIDE player's card (title, federation, the photo's credit), when their games name them.
-  const fideId = stats?.fide_id ?? undefined;
-  const [fide, setFide] = useState<FidePlayer>();
+  // A FIDE player's card (title, federation, the photo's credit), when their games name them;
+  // `player` is left out when it could not be read.
+  const fideId = record?.fide_id ?? undefined;
+  const [fide, setFide] = useState<{ id: string; player?: FidePlayer }>();
   useEffect(() => {
     if (!fideId) return;
     let live = true;
     games
       .fide(fideId)
-      .then((p) => live && setFide(p))
-      .catch(() => undefined);
+      .then((p) => live && setFide({ id: fideId, player: p }))
+      .catch(() => live && setFide({ id: fideId }));
     return () => {
       live = false;
     };
   }, [fideId]);
-  const card = fide && fide.id === fideId ? fide : undefined;
+  const card = fide?.id === fideId ? fide?.player : undefined;
+  // The panel fills in once, record and FIDE card together, not name, title and table by turns.
+  const stats = record && (!fideId || fide?.id === fideId) ? record : undefined;
   const picture = fideId
     ? card?.photo
       ? { fide: fideId, size: "medium" as const }
