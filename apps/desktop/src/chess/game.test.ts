@@ -271,6 +271,17 @@ describe("draws the rules make on their own", () => {
     expect(drawReason(twice, 4)).toBeUndefined();
   });
 
+  it("threefold, even when an en passant capture looks possible but is not legal", () => {
+    // After e4 the d4 pawn could take en passant, but it is pinned along the fourth rank, so the
+    // position repeats as the same position.
+    const g = after(
+      ["e4", "Ka5", "Kd1", "Ka4", "Ke1", "Ka5", "Kd1", "Ka4", "Ke1"],
+      "8/8/8/8/k2p3R/8/4P3/4K3 w - - 0 1",
+    );
+    expect(drawReason(g, 9)).toBe("threefold");
+    expect(drawReason(g, 5)).toBeUndefined();
+  });
+
   it("fifty moves without a capture or a pawn move", () => {
     const g = after(["Ra2"], "7k/8/8/8/8/8/8/R6K w - - 99 80");
     expect(drawReason(g, 1)).toBe("fifty-moves");

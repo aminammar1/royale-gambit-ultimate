@@ -295,7 +295,12 @@ export function drawReason(game: Game, cursor: number): DrawReason | undefined {
   for (const p of game.plies.slice(0, cursor)) chess.move(p.san);
   if (chess.isCheckmate()) return undefined;
   if (chess.isInsufficientMaterial()) return "insufficient";
-  if (chess.isThreefoldRepetition()) return "threefold";
+  // Counted here, not by chess.js: its count tells positions apart by an en passant square that
+  // no legal capture uses. The FEN it writes names that square only when the capture is legal.
+  const key = (fen: string) => fen.split(" ").slice(0, 4).join(" ");
+  const here = key(fenAt(game, cursor));
+  const seen = [game.startFen, ...game.plies.slice(0, cursor).map((p) => p.fen)].filter((f) => key(f) === here);
+  if (seen.length >= 3) return "threefold";
   if (chess.isDrawByFiftyMoves()) return "fifty-moves";
   return undefined;
 }

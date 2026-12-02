@@ -125,18 +125,22 @@ function finish(ending: Ending, patch: Partial<PlayState>) {
     );
 }
 
+/** The running side's time is already out, its timer not yet fired: the flag decides first. */
+function flagDown(s: PlayState, at: number): boolean {
+  if (!s.clock?.running || timeLeft(s.clock, s.clock.running, at) > 0) return false;
+  localGame.flag(at);
+  return true;
+}
+
 /** What the players do. Times are performance.now() milliseconds; tests pass their own. */
 export const localGame = {
   /** Plays a move for the side to move; false when it is illegal or the game is over. */
   move(from: string, to: string, promotion?: string, at = now()): boolean {
     const s = get();
     if (s.ending) return false;
-    const mover = toMove(s);
     // A move made after the flag fell (the timer came late) does not count.
-    if (s.clock?.running === mover && timeLeft(s.clock, mover, at) === 0) {
-      localGame.flag(at);
-      return false;
-    }
+    if (flagDown(s, at)) return false;
+    const mover = toMove(s);
     const game = play(s.game, s.game.plies.length, from, to, promotion);
     if (!game) return false;
     const clock = s.clock && press(s.clock, mover, at);
@@ -162,7 +166,7 @@ export const localGame = {
   /** The side to move resigns. */
   resign(at = now()) {
     const s = get();
-    if (s.ending || s.game.plies.length === 0) return;
+    if (s.ending || s.game.plies.length === 0 || flagDown(s, at)) return;
     finish({ result: win(other(toMove(s))), reason: "resignation" }, { clock: stopped(s, at) });
   },
 
@@ -175,7 +179,7 @@ export const localGame = {
 
   answerDraw(accept: boolean, at = now()) {
     const s = get();
-    if (s.ending || !s.drawOffer) return;
+    if (s.ending || !s.drawOffer || flagDown(s, at)) return;
     if (accept) finish({ result: "1/2-1/2", reason: "agreement" }, { clock: stopped(s, at) });
     else set({ drawOffer: undefined });
   },
@@ -184,10 +188,11 @@ export const localGame = {
   takeBack(at = now()): boolean {
     const s = get();
     const n = s.game.plies.length;
-    if (s.ending || n === 0) return false;
+    if (s.ending || n === 0 || flagDown(s, at)) return false;
     const game = { ...s.game, plies: s.game.plies.slice(0, -1) };
     const back = sideToMove(fenAt(game, n - 1));
-    const clock = s.clock && (n === 1 ? stop(s.clock, at) : resume(s.clock, back, at));
+    // Every move after White's first was timed and earned the increment, which goes back with it.
+    const clock = s.clock && (n === 1 ? stop(s.clock, at) : resume(s.clock, back, at, s.clock.increment));
     set({ game, clock, drawOffer: undefined });
     return true;
   },
