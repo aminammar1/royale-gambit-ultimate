@@ -29,6 +29,7 @@ import { ImportPanel, useImport } from "./ImportPanel";
 import { PlayerSearch, type Choice } from "./PlayerSearch";
 import {
   cardDate,
+  cardName,
   countLabel,
   creditLine,
   fideName,
@@ -563,7 +564,6 @@ function IndexCard({
 }) {
   const ruled = "border-b border-rule px-5 py-2";
   const side = player ? sideOf(g, player) : undefined;
-  const players = side ? `vs ${side.opponent}` : `${g.white} – ${g.black}`;
   return (
     <div
       className={`group relative transition-opacity duration-200 ${removing ? "pointer-events-none opacity-50" : ""}`}
@@ -576,11 +576,23 @@ function IndexCard({
         className="group block w-full border border-ink bg-paper text-left transition-colors duration-150 hover:bg-paper-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
         <div className="flex items-baseline justify-between gap-3 px-5 pt-3.5 pb-2.5">
+          {/* Each name gives way on its own, so a long first name never hides the opponent. */}
           <span
             title={`${g.white} – ${g.black}`}
-            className="min-w-0 truncate font-label text-[length:var(--text-md)] font-semibold text-ink"
+            className="flex min-w-0 gap-1.5 font-label text-[length:var(--text-md)] font-semibold whitespace-nowrap text-ink"
           >
-            {players}
+            {side ? (
+              <>
+                <span className="shrink-0">vs</span>
+                <span className="truncate">{cardName(side.opponent)}</span>
+              </>
+            ) : (
+              <>
+                <span className="truncate">{cardName(g.white)}</span>
+                <span className="shrink-0">–</span>
+                <span className="truncate">{cardName(g.black)}</span>
+              </>
+            )}
           </span>
           <span className="shrink-0 font-label text-[length:var(--text-md)] font-semibold tabular-nums">
             {side ? side.outcome : resultLabel(g.result)}
