@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   START_FEN,
+  canMate,
+  drawReason,
   fenAt,
   inCheck,
   isPromotion,
@@ -252,5 +254,61 @@ describe("the pieces on the board", () => {
 
   it("thirty-two at the start", () => {
     expect(placement(START_FEN)).toHaveLength(32);
+  });
+});
+
+describe("draws the rules make on their own", () => {
+  const after = (sans: string[], start = START_FEN) => {
+    const r = load(`[SetUp "1"]\n[FEN "${start}"]\n\n${sans.join(" ")}`);
+    if (!r.ok) throw new Error(r.error);
+    return r.game;
+  };
+
+  it("threefold repetition, counted from the moves", () => {
+    const shuffle = ["Nf3", "Nf6", "Ng1", "Ng8"];
+    const twice = after([...shuffle, ...shuffle]);
+    expect(drawReason(twice, twice.plies.length)).toBe("threefold");
+    expect(drawReason(twice, 4)).toBeUndefined();
+  });
+
+  it("fifty moves without a capture or a pawn move", () => {
+    const g = after(["Ra2"], "7k/8/8/8/8/8/8/R6K w - - 99 80");
+    expect(drawReason(g, 1)).toBe("fifty-moves");
+    expect(drawReason(g, 0)).toBeUndefined();
+  });
+
+  it("insufficient material: kings only, or a lone minor piece", () => {
+    const g = after(["Kxb2"], "7K/8/8/8/8/8/1Q6/2k5 b - - 0 1");
+    expect(drawReason(g, 1)).toBe("insufficient");
+    expect(drawReason(newGame("8/8/8/8/8/8/1N6/K6k w - - 0 1"), 0)).toBe("insufficient");
+    expect(drawReason(newGame("8/8/8/8/8/8/1R6/K6k w - - 0 1"), 0)).toBeUndefined();
+  });
+
+  it("checkmate is not a draw, even on the hundredth half-move", () => {
+    const g = after(["Ra8#"], "6k1/5ppp/8/8/8/8/8/R5K1 w - - 99 80");
+    expect(drawReason(g, 1)).toBeUndefined();
+  });
+});
+
+describe("who can still mate, for a flag that falls (Lichess's rule, from chessops)", () => {
+  it("a king alone, or king and one minor against a bare king, cannot", () => {
+    expect(canMate("8/8/8/8/8/8/8/K6k w - - 0 1", "w")).toBe(false);
+    expect(canMate("8/8/8/8/8/8/1N6/K6k w - - 0 1", "w")).toBe(false);
+    expect(canMate("8/8/8/8/8/8/1B6/K6k w - - 0 1", "w")).toBe(false);
+  });
+
+  it("a pawn, a rook, or a knight against pieces that can block, can", () => {
+    expect(canMate("8/8/8/8/8/8/1P6/K6k w - - 0 1", "w")).toBe(true);
+    expect(canMate("8/8/8/8/8/8/1R6/K6k w - - 0 1", "w")).toBe(true);
+    expect(canMate("8/8/8/8/8/6p1/1N6/K6k w - - 0 1", "w")).toBe(true);
+  });
+});
+
+describe("the PGN of a game ended off the board", () => {
+  it("carries the result it is given, not the board's", () => {
+    const g = play(newGame(), 0, "e2", "e4");
+    if (!g) throw new Error("e4 is legal");
+    expect(toPgn(g, "0-1")).toContain('[Result "0-1"]');
+    expect(toPgn(g)).toContain('[Result "*"]');
   });
 });
