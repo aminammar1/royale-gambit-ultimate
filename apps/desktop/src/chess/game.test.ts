@@ -312,3 +312,43 @@ describe("the PGN of a game ended off the board", () => {
     expect(toPgn(g)).toContain('[Result "*"]');
   });
 });
+
+/** The value, or a failed test saying the move was refused. */
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("the move was refused");
+  return value;
+}
+
+describe("the special moves (M1 acceptance)", () => {
+  it("no castling out of, through or into check", () => {
+    // A black rook on f8 covers f1, the square the king crosses.
+    const through = "5r1k/8/8/8/8/8/8/R3K2R w KQ - 0 1";
+    expect(play(newGame(through), 0, "e1", "g1")).toBeUndefined();
+    expect(legalTargets(through, "e1").map((t) => t.square)).not.toContain("g1");
+    // The other side is free.
+    expect(play(newGame(through), 0, "e1", "c1")?.plies[0].san).toMatch(/^O-O-O/);
+    // In check: no castling at all.
+    const checked = "4r2k/8/8/8/8/8/8/R3K2R w KQ - 0 1";
+    expect(play(newGame(checked), 0, "e1", "g1")).toBeUndefined();
+    expect(play(newGame(checked), 0, "e1", "c1")).toBeUndefined();
+  });
+
+  it("en passant, only on the move right after the double step", () => {
+    const start = "4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1";
+    const doubled = play(newGame(start), 0, "d7", "d5");
+    if (!doubled) throw new Error("d5 is legal");
+    expect(legalTargets(fenAt(doubled, 1), "e5")).toContainEqual({ square: "d6", capture: true });
+    const taken = play(doubled, 1, "e5", "d6");
+    expect(taken?.plies[1].san).toBe("exd6");
+    expect(placement(fenAt(must(taken), 2)).some((p) => p.square === "d5")).toBe(false);
+    // One move later the right is gone.
+    const waited = must(play(must(play(doubled, 1, "e1", "e2")), 2, "e8", "e7"));
+    expect(play(waited, 3, "e5", "d6")).toBeUndefined();
+  });
+
+  it.each(["q", "r", "b", "n"])("a pawn promotes to %s", (piece) => {
+    const g = play(newGame("8/4P3/8/8/8/8/k7/4K3 w - - 0 1"), 0, "e7", "e8", piece);
+    expect(g?.plies[0].san.startsWith(`e8=${piece.toUpperCase()}`)).toBe(true);
+    expect(placement(fenAt(must(g), 1))).toContainEqual({ square: "e8", piece: `w${piece.toUpperCase()}` });
+  });
+});
