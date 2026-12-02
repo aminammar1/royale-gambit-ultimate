@@ -47,11 +47,14 @@ export function press(clock: Clock, side: Side, now: number): Clock {
   return { ...stopped, left, running: other(side), since: now };
 }
 
-/** After a take back `side` is to move again: its time runs from `now`, and nothing is given back. */
-export const resume = (clock: Clock, side: Side, now: number): Clock => ({
-  ...stop(clock, now),
-  running: side,
-});
+/**
+ * After a take back `side` is to move again: its time runs from `now`. Nothing is given back for
+ * the time spent, and `refund` (the increment the taken-back move earned) is taken off again.
+ */
+export function resume(clock: Clock, side: Side, now: number, refund = 0): Clock {
+  const stopped = stop(clock, now);
+  return { ...stopped, left: { ...stopped.left, [side]: Math.max(0, stopped.left[side] - refund) }, running: side };
+}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

@@ -87,6 +87,23 @@ describe("time", () => {
     expect(usePlay.getState().ending).toEqual({ result: "1-0", reason: "timeout" });
   });
 
+  it("a flag already down wins over a resignation, a draw agreed or a take back", () => {
+    moves(["e2e4"], 0);
+    localGame.offerDraw(); // Black offers, then runs out of time
+    localGame.answerDraw(true, 600_000);
+    expect(usePlay.getState().ending).toEqual({ result: "1-0", reason: "timeout" });
+
+    usePlay.setState(fresh(TEN, 1, false), true);
+    moves(["e2e4"], 0);
+    localGame.resign(600_000);
+    expect(usePlay.getState().ending?.reason).toBe("timeout");
+
+    usePlay.setState(fresh(TEN, 1, false), true);
+    moves(["e2e4"], 0);
+    expect(localGame.takeBack(600_000)).toBe(false);
+    expect(usePlay.getState().ending?.reason).toBe("timeout");
+  });
+
   it("untimed games have no clock", () => {
     usePlay.setState(fresh(null, 1, false), true);
     moves(["e2e4"]);
@@ -137,6 +154,14 @@ describe("taking back", () => {
     const s = usePlay.getState();
     expect(s.game.plies.map((p) => p.san)).toEqual(["e4"]);
     expect(s.clock?.running).toBe("b");
+  });
+
+  it("gives back the increment the taken-back move earned, so taking back never gains time", () => {
+    usePlay.setState(fresh({ minutes: 10, increment: 5 }, 1, false), true);
+    moves(["e2e4", "e7e5"], 0); // Black's e5 at 1 s: 600 - 1 + 5
+    expect(usePlay.getState().clock?.left.b).toBe(604_000);
+    localGame.takeBack(1_500);
+    expect(usePlay.getState().clock?.left.b).toBe(599_000);
   });
 
   it("back to the start, the clocks stop", () => {
