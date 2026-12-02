@@ -43,6 +43,25 @@ describe("the board", () => {
     expect(container.querySelectorAll("[data-piece]")).toHaveLength(32);
   });
 
+  it("a move keeps every piece's element where it was, so the browser glides it (a moved element jumps)", () => {
+    const afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    const { container, rerender } = render(
+      <ThemedBoard fen={afterE4} orientation="white" onMove={() => false} label="Board" />,
+    );
+    const before = [...container.querySelectorAll("[data-piece]")];
+    // Black's e7 pawn goes past pieces drawn after it in board order.
+    rerender(
+      <ThemedBoard
+        fen="rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+        orientation="white"
+        onMove={() => false}
+        label="Board"
+      />,
+    );
+    const after = [...container.querySelectorAll("[data-piece]")].map((el) => before.indexOf(el));
+    expect(after).toEqual(before.map((_, i) => i));
+  });
+
   it("pressing a piece of the side to move picks it at once", () => {
     const onPick = vi.fn();
     render(<ThemedBoard fen={START_FEN} orientation="white" onMove={() => false} onPick={onPick} label="Board" />);
