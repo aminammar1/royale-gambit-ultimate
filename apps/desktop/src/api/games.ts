@@ -29,6 +29,7 @@ export type Search = {
   eco?: string;
   source?: GameSummary["source"];
   speed?: Speed;
+  variant?: GameSummary["variant"];
   from?: string;
   to?: string;
   /** Newest first when left out. */
@@ -52,6 +53,7 @@ export function searchQuery(s: Search): string {
   add("eco", s.eco);
   add("source", s.source);
   add("speed", s.speed);
+  add("variant", s.variant);
   add("from", s.from);
   add("to", s.to);
   if (s.sort !== "newest") add("sort", s.sort);

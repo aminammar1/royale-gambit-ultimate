@@ -279,8 +279,9 @@ var (
 	usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{2,30}$`)
 	enums           = map[string][]string{
 		"color": {"white", "black"}, "result": {"win", "loss", "draw"}, "source": {"lichess", "chesscom", "otb", "pgn"},
-		"speed": {"bullet", "blitz", "rapid", "classical", "correspondence"},
-		"sort":  {"newest", "oldest", "rating", "longest", "shortest"},
+		"speed":   {"bullet", "blitz", "rapid", "classical", "correspondence"},
+		"variant": {"standard", "chess960"},
+		"sort":    {"newest", "oldest", "rating", "longest", "shortest"},
 	}
 )
 
@@ -288,7 +289,7 @@ func (s *server) searchGames(c *gin.Context) {
 	q := c.Request.URL.Query()
 	f := store.Filter{
 		Q: q.Get("q"), Player: q.Get("player"), Color: q.Get("color"), Result: q.Get("result"),
-		ECO: q.Get("eco"), Source: q.Get("source"), Speed: q.Get("speed"), Sort: q.Get("sort"),
+		ECO: q.Get("eco"), Source: q.Get("source"), Speed: q.Get("speed"), Variant: q.Get("variant"), Sort: q.Get("sort"),
 		Cursor: q.Get("cursor"), Limit: 50,
 	}
 	// A typed parameter that is present must be valid; empty is not a value.

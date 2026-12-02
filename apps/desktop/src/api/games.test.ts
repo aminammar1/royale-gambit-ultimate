@@ -37,9 +37,9 @@ describe("the search's query string", () => {
     );
   });
 
-  it("sends speed and sort, newest being the server's own order", () => {
-    expect(searchQuery({ eco: "C9", source: "otb", speed: "blitz", sort: "rating" })).toBe(
-      "?eco=C9&source=otb&speed=blitz&sort=rating",
+  it("sends speed, variant and sort, newest being the server's own order", () => {
+    expect(searchQuery({ eco: "C9", source: "otb", speed: "blitz", variant: "chess960", sort: "rating" })).toBe(
+      "?eco=C9&source=otb&speed=blitz&variant=chess960&sort=rating",
     );
     expect(searchQuery({ sort: "newest" })).toBe("");
   });
