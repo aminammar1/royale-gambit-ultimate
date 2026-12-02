@@ -165,7 +165,7 @@ describe("small print", () => {
   it("turns FIDE's Surname, Given into the name people say", () => {
     expect(fideName("Carlsen, Magnus")).toBe("Magnus Carlsen");
     expect(fideName("Gukesh D")).toBe("Gukesh D");
-    expect(cardName("Nepomniachtchi, Ian")).toBe("Nepomniachtchi");
+    expect(cardName("Mendonca, Leon Luke")).toBe("Mendonca, L.");
     expect(cardName("DrNykterstein")).toBe("DrNykterstein");
   });
 });
