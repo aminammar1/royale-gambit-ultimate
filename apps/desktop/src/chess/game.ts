@@ -1,7 +1,10 @@
 // The game model for boards that analyse: a start position and the moves played from it. All
-// rules come from chess.js (ADR-03), and from chessops for Chess960 games only (./chess960);
-// this file never decides what is legal. No React, no Tauri.
+// rules come from chess.js (ADR-03), and from chessops for Chess960 games (./chess960) and for
+// whether a side can still mate (chess.js only says it of both sides at once); this file never
+// decides what is legal. No React, no Tauri.
 import { Chess, validateFen } from "chess.js";
+import { Chess as Position } from "chessops/chess";
+import { parseFen } from "chessops/fen";
 import {
   CHESS960_TAG,
   isChess960Fen,
@@ -180,8 +183,11 @@ export function load(text: string): LoadResult {
   return { ok: true, game: { startFen: start.fen, plies, headers, comments } };
 }
 
-/** The game as PGN, its headers kept. */
-export function toPgn(game: Game): string {
+/**
+ * The game as PGN, its headers kept. `result` is for a game that ended off the board (a flag,
+ * a resignation, a draw agreed); otherwise the board decides it.
+ */
+export function toPgn(game: Game, result?: "1-0" | "0-1" | "1/2-1/2"): string {
   if (game.variant === "chess960") return toPgn960(game);
   const chess = new Chess(game.startFen);
   for (const [key, value] of Object.entries(game.headers)) chess.setHeader(key, value);
@@ -195,8 +201,8 @@ export function toPgn(game: Game): string {
     if (game.comments[p.fen]) chess.setComment(game.comments[p.fen]);
   }
   // The result is the board's, not the header's: a crossed-out game is no longer won.
-  const result = chess.isCheckmate() ? (chess.turn() === "w" ? "0-1" : "1-0") : chess.isDraw() ? "1/2-1/2" : "*";
-  chess.setHeader("Result", result);
+  const board = chess.isCheckmate() ? (chess.turn() === "w" ? "0-1" : "1-0") : chess.isDraw() ? "1/2-1/2" : "*";
+  chess.setHeader("Result", result ?? board);
   return chess.pgn();
 }
 
@@ -275,4 +281,30 @@ export function placement(fen: string): { square: string; piece: string }[] {
     .board()
     .flat()
     .flatMap((sq) => (sq ? [{ square: sq.square, piece: `${sq.color}${sq.type.toUpperCase()}` }] : []));
+}
+
+export type DrawReason = "threefold" | "fifty-moves" | "insufficient";
+
+/**
+ * A draw the rules make on their own after `cursor` plies, as chess sites score it: a position
+ * seen three times, fifty moves with no capture and no pawn move, or no mate left for either side.
+ * Repetition needs the moves, so the game is replayed. Checkmate always wins first. Standard chess.
+ */
+export function drawReason(game: Game, cursor: number): DrawReason | undefined {
+  const chess = new Chess(game.startFen);
+  for (const p of game.plies.slice(0, cursor)) chess.move(p.san);
+  if (chess.isCheckmate()) return undefined;
+  if (chess.isInsufficientMaterial()) return "insufficient";
+  if (chess.isThreefoldRepetition()) return "threefold";
+  if (chess.isDrawByFiftyMoves()) return "fifty-moves";
+  return undefined;
+}
+
+/** Whether `side` could still mate in `fen` by any series of moves (Lichess's rule): when the
+ *  other side's flag falls, that side wins only if it could. */
+export function canMate(fen: string, side: "w" | "b"): boolean {
+  const setup = parseFen(fen);
+  const pos = setup.isOk ? Position.fromSetup(setup.value) : undefined;
+  // A position chessops cannot read is not taken from the player who still has time.
+  return !pos?.isOk || !pos.value.hasInsufficientMaterial(side === "w" ? "white" : "black");
 }
