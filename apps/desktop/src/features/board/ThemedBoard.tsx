@@ -463,11 +463,20 @@ export function ThemedBoard({
               {pieces[p.piece]?.()}
             </div>
           ))}
-          {view.placed.map((p) => (
-            <div key={p.key} data-piece={p.piece} className="absolute top-0 left-0 size-[12.5%]" style={pieceStyle(p)}>
-              {pieces[p.piece]?.()}
-            </div>
-          ))}
+          {/* In key order, not board order: React re-inserts an element whose place in the list
+              changes, and a re-inserted element jumps instead of gliding. */}
+          {[...view.placed]
+            .sort((a, b) => a.key - b.key)
+            .map((p) => (
+              <div
+                key={p.key}
+                data-piece={p.piece}
+                className="absolute top-0 left-0 size-[12.5%]"
+                style={pieceStyle(p)}
+              >
+                {pieces[p.piece]?.()}
+              </div>
+            ))}
         </div>
 
         {dragging ? (
