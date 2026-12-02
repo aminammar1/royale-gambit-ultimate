@@ -121,7 +121,9 @@ export function EvalBar({ score, wdl, depth, flipped, result }: Props) {
       {shown ? (
         <div
           id="eval-panel"
-          className="absolute top-0 left-full z-20 ml-2 w-56 border border-ink bg-paper p-3 text-ink"
+          // Shown by hovering only, it lets the pointer through: it lies over the board, and leaving
+          // the bar for the pieces must close it, not keep it open over them.
+          className={`absolute top-0 left-full z-20 ml-2 w-56 border border-ink bg-paper p-3 text-ink ${open ? "" : "pointer-events-none"}`}
         >
           {result ? (
             <p className="numeric text-[length:var(--text-md)]">Game over · {result}</p>
