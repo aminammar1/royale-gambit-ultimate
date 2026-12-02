@@ -63,6 +63,12 @@ export function fideName(name: string): string {
   return i > 0 ? `${name.slice(i + 1).trim()} ${name.slice(0, i).trim()}` : name;
 }
 
+/** A name as an index card prints it: a FIDE name by its surname ("Carlsen, Magnus" is Carlsen). */
+export function cardName(name: string): string {
+  const i = name.indexOf(",");
+  return i > 0 ? name.slice(0, i).trim() : name;
+}
+
 // The Library's small print: what an index card says, and whose archive a search is about.
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
