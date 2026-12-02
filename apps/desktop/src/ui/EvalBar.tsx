@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { formatScore, whiteWinPercent, type Score } from "../chess/score";
+import { barScore, formatScore, whiteWinPercent, type Score } from "../chess/score";
 
 type Result = "1-0" | "0-1" | "½-½";
 
@@ -47,6 +47,7 @@ export function EvalBar({ score, wdl, depth, flipped, result }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const white = result ? { "1-0": 100, "0-1": 0, "½-½": 50 }[result] : score ? whiteWinPercent(score) : 50;
   const text = result ?? (score ? formatScore(score) : "");
+  const short = result ?? (score ? barScore(score) : "");
   const whiteLeads = white >= 50;
   const shown = (open || (hover && !muted)) && (score !== undefined || result !== undefined);
   const toggle = () => {
@@ -106,14 +107,14 @@ export function EvalBar({ score, wdl, depth, flipped, result }: Props) {
           style={{ height: `${white}%` }}
         />
         <span aria-hidden className="absolute top-1/2 right-0 left-0 h-px bg-[var(--board-ink)] mix-blend-difference" />
-        {text ? (
+        {short ? (
           <span
             aria-hidden
             className={`numeric absolute right-0 left-0 text-center text-[0.625rem] leading-none font-semibold ${
               whiteLeads !== flipped ? "bottom-1" : "top-1"
             } ${whiteLeads ? "text-[var(--board-ink)]" : "text-[var(--board-light)]"}`}
           >
-            {text.replace("+", "")}
+            {short}
           </span>
         ) : null}
       </button>
@@ -121,7 +122,10 @@ export function EvalBar({ score, wdl, depth, flipped, result }: Props) {
       {shown ? (
         <div
           id="eval-panel"
-          className="absolute top-0 left-full z-20 ml-2 w-56 border border-ink bg-paper p-3 text-ink"
+          // Shown by hovering only, it lets the pointer through: it lies over the board, and leaving
+          // the bar for the pieces must close it, not keep it open over them. Above every board
+          // layer: arrows (20), gliding pieces (30, kept until the next move), a dragged one (40).
+          className={`absolute top-0 left-full z-50 ml-2 w-56 border border-ink bg-paper p-3 text-ink ${open ? "" : "pointer-events-none"}`}
         >
           {result ? (
             <p className="numeric text-[length:var(--text-md)]">Game over · {result}</p>

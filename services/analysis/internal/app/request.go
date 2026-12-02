@@ -46,6 +46,16 @@ func (o *optInt) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, &o.v)
 }
 
+// flag is an optional boolean: absent is false, `null` is not allowed (the contract says boolean).
+type flag bool
+
+func (f *flag) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		return errors.New("must be true or false, not null")
+	}
+	return json.Unmarshal(b, (*bool)(f))
+}
+
 // moveList is an optional array of moves: absent is fine, `null` is not.
 type moveList []string
 
@@ -63,8 +73,9 @@ type searchIn struct {
 }
 
 type positionIn struct {
-	FEN   string   `json:"fen"`
-	Moves moveList `json:"moves"`
+	FEN      string   `json:"fen"`
+	Moves    moveList `json:"moves"`
+	Chess960 flag     `json:"chess960"`
 }
 
 type positionRequest struct {
@@ -136,7 +147,11 @@ func (in positionIn) check() (checked, error) {
 			return checked{}, invalidRequest("move %d (%q) is not a UCI move like e2e4 or e7e8q", i+1, m)
 		}
 	}
-	p, err := position.Resolve(in.FEN, in.Moves)
+	resolve := func() (checked, error) { return position.Resolve(in.FEN, in.Moves) }
+	if in.Chess960 {
+		resolve = func() (checked, error) { return position.Resolve960(in.FEN, in.Moves) }
+	}
+	p, err := resolve()
 	if err != nil {
 		return checked{}, badRequest{"invalid-position", "Invalid position", err.Error()}
 	}

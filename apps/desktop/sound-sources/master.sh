@@ -52,8 +52,13 @@ ff -i "$here/elboss-capture.ogg" -i "$(body 2)" -filter_complex \
   "[0]atrim=0:0.3,$(lp 7000)[c];[1]atrim=0:0.3,highpass=f=280,highpass=f=280,highpass=f=280,volume=-6dB[b];[c][b]amix=inputs=2:normalize=0,afade=t=out:st=0.26:d=0.04" \
   -ac 1 -ar 48000 "$tmp/check.wav"
 level "$tmp/check.wav" "$out/check-0.ogg" -30.5
-# Castling: the king, then the rook beside it a beat later, lighter.
-ff -i "$tmp/move1.wav" -i "$tmp/move3.wav" -filter_complex "[1]volume=-2dB,adelay=110|110[r];[0][r]amix=inputs=2:normalize=0" "$tmp/castle.wav"
+# Castling: two soft touches as the king and rook are taken up and carried (17 and 15 dB under a
+# move), then one firm knock as they are set down, 90 ms in; warmer than a move (more 300-800 Hz,
+# less 0.8-2k), fitted to the castling profile of chess sites. Two equal knocks sounded like a
+# stutter (Amine 2026-12-02).
+ff -i "$tmp/move3.wav" -i "$tmp/move0.wav" -i "$tmp/move1.wav" -filter_complex \
+  "[0]volume=-17dB[a];[1]volume=-15dB,adelay=34|34[b];[2]adelay=90|90[c];[a][b][c]amix=inputs=3:normalize=0,equalizer=f=520:t=q:w=1.2:g=8,equalizer=f=1500:t=q:w=1:g=-5" \
+  "$tmp/castle.wav"
 level "$tmp/castle.wav" "$out/castle-0.ogg" -31.5
 # Promotion: the pawn set down, then the new piece's small higher tap.
 ff -i "$tmp/move0.wav" -af "asetrate=48000*1.3,aresample=48000,volume=-6dB" "$tmp/tap.wav"

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { analysis as client, type Analysis, type EngineLine } from "../../api";
+import type { AnalysisRequest } from "../../api/analysis";
 import { describeError, toApiError } from "../../api/problem";
 
 export type EngineState =
@@ -33,6 +34,16 @@ function remember(key: string, result: Analysis) {
   if (answered.size > KEEP) answered.delete(answered.keys().next().value as string);
 }
 
+/** What the server is asked: a position and the moves from it, marked when it is Chess960. */
+export function serverRequest(
+  startFen: string,
+  moves: readonly string[],
+  depth: number,
+  chess960: boolean,
+): AnalysisRequest {
+  return { fen: startFen, moves: [...moves], ...(chess960 ? { chess960: true } : {}), depth, multipv: LINES };
+}
+
 /**
  * The server engine on the board's position: it starts when the position settles, streams lines
  * as they deepen, and stops the server's search as soon as the position changes or the engine is
@@ -47,10 +58,12 @@ export function useServerAnalysis(
   attempt = 0,
   /** How deep to search; a different depth is a different search. */
   depth = 20,
+  /** A Chess960 game: `startFen` and `moves` are searchFrom's (the moves since its last castling). */
+  chess960 = false,
 ): EngineState {
   // State is tagged with the search it belongs to; anything from an older search reads as a new
   // search just starting. The effect only sets state from timers and the engine's callbacks.
-  const position = `${startFen}|${moves.join(" ")}|${depth}`;
+  const position = `${startFen}|${moves.join(" ")}|${depth}|${chess960}`;
   const key = `${position}|${attempt}`;
   const [state, setState] = useState<{ key: string; value: EngineState }>();
 
@@ -63,16 +76,13 @@ export function useServerAnalysis(
     const ask = (tries: number) => {
       const lines = new Map<number, EngineLine>();
       client
-        .analyse(
-          { fen: startFen, moves: [...moves], depth, multipv: LINES },
-          {
-            signal: abort.signal,
-            onInfo: (line) => {
-              lines.set(line.multipv, line);
-              set({ status: "thinking", lines: [...lines.values()].sort((a, b) => a.multipv - b.multipv) });
-            },
+        .analyse(serverRequest(startFen, moves, depth, chess960), {
+          signal: abort.signal,
+          onInfo: (line) => {
+            lines.set(line.multipv, line);
+            set({ status: "thinking", lines: [...lines.values()].sort((a, b) => a.multipv - b.multipv) });
           },
-        )
+        })
         .then((result) => {
           remember(position, result);
           set({ status: "done", result });

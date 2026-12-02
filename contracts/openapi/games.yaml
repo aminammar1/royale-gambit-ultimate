@@ -111,6 +111,7 @@ paths:
         - { name: eco, in: query, description: "ECO code, or its first letters (`C`, `C9`, `C95`)", schema: { type: string, pattern: "^[A-E][0-9]{0,2}$" } }
         - { name: source, in: query, schema: { $ref: "#/components/schemas/Source" } }
         - { name: speed, in: query, description: "How fast the game was played, read from its time control", schema: { $ref: "#/components/schemas/Speed" } }
+        - { name: variant, in: query, description: "Only standard games, or only Chess960 games", schema: { type: string, enum: [standard, chess960] } }
         - { name: from, in: query, description: "Played on or after (UTC date)", schema: { type: string, format: date } }
         - { name: to, in: query, description: "Played on or before (UTC date)", schema: { type: string, format: date } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
@@ -422,10 +423,14 @@ components:
           items: { $ref: "#/components/schemas/GameSummary" }
     GameSummary:
       type: object
-      required: [id, source, white, black, result, ply_count, first_moves, created_at]
+      required: [id, source, variant, white, black, result, ply_count, first_moves, created_at]
       properties:
         id: { type: string, format: uuid }
         source: { $ref: "#/components/schemas/Source" }
+        variant:
+          type: string
+          enum: [standard, chess960]
+          description: "chess960: a Chess960 (Freestyle) game. It has no opening name and is never counted in My games."
         site_url: { type: [string, "null"], description: "The game on its site, when imported" }
         white: { type: string }
         black: { type: string }

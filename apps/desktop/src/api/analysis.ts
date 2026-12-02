@@ -8,6 +8,8 @@ export type EngineLine = components["schemas"]["Line"];
 export type AnalysisRequest = {
   fen: string;
   moves?: string[];
+  /** A Chess960 position: `fen` alone, without moves (contracts/openapi/analysis.yaml). */
+  chess960?: boolean;
   depth?: number;
   multipv?: number;
 };

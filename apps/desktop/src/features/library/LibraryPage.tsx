@@ -29,6 +29,7 @@ import { ImportPanel, useImport } from "./ImportPanel";
 import { PlayerSearch, type Choice } from "./PlayerSearch";
 import {
   cardDate,
+  cardName,
   countLabel,
   creditLine,
   fideName,
@@ -71,6 +72,12 @@ const SPEEDS: readonly (readonly [Speed | "", string])[] = [
   ...(Object.entries(SPEED_NAMES) as [Speed, string][]),
 ];
 
+const VARIANTS: readonly (readonly [GameSummary["variant"] | "", string])[] = [
+  ["", "Any"],
+  ["standard", "Standard"],
+  ["chess960", "Chess960"],
+];
+
 const SORTS: readonly (readonly [Sort, string])[] = [
   ["newest", "Newest first"],
   ["oldest", "Oldest first"],
@@ -91,6 +98,13 @@ const WHEN = [
 type When = (typeof WHEN)[number][0];
 
 const PAGE = 30;
+
+/** Each side's points on an index card, White's then Black's; an unfinished game has none. */
+const POINTS: Partial<Record<string, readonly [string, string]>> = {
+  "1-0": ["1", "0"],
+  "0-1": ["0", "1"],
+  "1/2-1/2": ["½", "½"],
+};
 
 function useDebounced<T>(value: T, ms: number): T {
   const [settled, setSettled] = useState(value);
@@ -164,6 +178,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   const [eco, setEco] = useState<string>();
   const [source, setSource] = useState<GameSummary["source"] | "">("");
   const [speed, setSpeed] = useState<Speed | "">("");
+  const [variant, setVariant] = useState<GameSummary["variant"] | "">("");
   const [sort, setSort] = useState<Sort>("newest");
   const [when, setWhen] = useState<When>("");
   const [fromDay, setFromDay] = useState("");
@@ -186,6 +201,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     eco,
     source: source || undefined,
     speed: speed || undefined,
+    variant: variant || undefined,
     ...(when === "dates"
       ? { from: fromDay || undefined, to: toDay || undefined }
       : when
@@ -200,6 +216,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     eco !== undefined ||
     source !== "" ||
     speed !== "" ||
+    variant !== "" ||
     when !== "" ||
     sort !== "newest";
   function clearFilters() {
@@ -208,6 +225,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     setEco(undefined);
     setSource("");
     setSpeed("");
+    setVariant("");
     setWhen("");
     setFromDay("");
     setToDay("");
@@ -381,6 +399,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
             </>
           ) : null}
           <Pick label="Source" value={source} options={SOURCES} onChange={setSource} />
+          <Pick label="Variant" value={variant} options={VARIANTS} onChange={setVariant} />
           <Pick label="Played" value={when} options={WHEN} onChange={setWhen} />
           {when === "dates" ? (
             <span className="flex items-center gap-2">
@@ -505,7 +524,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   );
 }
 
-/** One filter as a small menu: Played as, Result, Speed, From, Sort. */
+/** One filter as a small menu: Played as, Result, Source, Variant, Played, Sort. */
 function Pick<T extends string>({
   label,
   options,
@@ -552,7 +571,6 @@ function IndexCard({
 }) {
   const ruled = "border-b border-rule px-5 py-2";
   const side = player ? sideOf(g, player) : undefined;
-  const players = side ? `vs ${side.opponent}` : `${g.white} – ${g.black}`;
   return (
     <div
       className={`group relative transition-opacity duration-200 ${removing ? "pointer-events-none opacity-50" : ""}`}
@@ -564,25 +582,36 @@ function IndexCard({
         aria-label={`${side ? `${player} ${side.outcome.toLowerCase()} with ${side.color} against ${side.opponent}` : `${g.white} against ${g.black}, ${resultLabel(g.result)}`}${g.opening ? `, ${g.opening}` : ""}. Open in Analysis`}
         className="group block w-full border border-ink bg-paper text-left transition-colors duration-150 hover:bg-paper-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        <div className="flex items-baseline justify-between gap-3 px-5 pt-3.5 pb-2.5">
-          <span
-            title={`${g.white} – ${g.black}`}
-            className="min-w-0 truncate font-label text-[length:var(--text-md)] font-semibold text-ink"
-          >
-            {players}
-          </span>
-          <span className="shrink-0 font-label text-[length:var(--text-md)] font-semibold tabular-nums">
-            {side ? side.outcome : resultLabel(g.result)}
-          </span>
+        {/* White and Black each on a line of their own with their points, as chess sites list
+            games, so a long name never hides the other; a player's own line is the quieter one. */}
+        <div title={`${g.white} – ${g.black}`} className="px-5 pt-3 pb-2.5 font-label text-[length:var(--text-md)] leading-snug">
+          {(
+            [
+              ["White", g.white, 0],
+              ["Black", g.black, 1],
+            ] as const
+          ).map(([color, name, i]) => (
+            <p
+              key={color}
+              className={`flex items-center gap-2 ${side?.color === color ? "text-ink-2" : "font-semibold text-ink"}`}
+            >
+              <span
+                aria-hidden
+                className={`size-2.5 shrink-0 border border-ink ${color === "White" ? "bg-[var(--board-light)]" : "bg-[var(--board-ink)]"}`}
+              />
+              <span className="min-w-0 flex-1 truncate">{cardName(name)}</span>
+              <span className="shrink-0 tabular-nums">{POINTS[g.result]?.[i]}</span>
+            </p>
+          ))}
         </div>
         <div className="rule-double" />
         <p className={`${ruled} label text-ink-2`}>
           {g.eco ? `${g.eco} · ` : ""}
           {cardDate(g.played_at)}
-          {side ? ` · ${side.color}` : ""}
+          {side ? ` · ${side.color} · ${side.outcome}` : ""}
         </p>
         <p className={`${ruled} truncate font-label text-[length:var(--text-md)] text-ink`}>
-          {g.opening ?? "Opening not named"}
+          {g.variant === "chess960" ? "Chess960" : (g.opening ?? "Opening not named")}
         </p>
         <p className={`${ruled} truncate font-mono text-[length:var(--text-sm)] text-ink-2`}>{g.first_moves || "—"}</p>
         <p className={`${ruled} font-mono text-[length:var(--text-sm)] text-ink-2`}>
@@ -643,7 +672,7 @@ function PlayerPanel({
   // The record answers one player; read again as games arrive, the last answer stays on show
   // (no flash of "…"), and only another player shows as loading.
   const [answer, setAnswer] = useState<{ player: string; stats: PlayerStats }>();
-  const stats = answer?.player === player ? answer.stats : undefined;
+  const record = answer?.player === player ? answer.stats : undefined;
   useEffect(() => {
     let live = true;
     games
@@ -655,21 +684,24 @@ function PlayerPanel({
     };
   }, [player, filed]);
 
-  // A FIDE player's card (title, federation, the photo's credit), when their games name them.
-  const fideId = stats?.fide_id ?? undefined;
-  const [fide, setFide] = useState<FidePlayer>();
+  // A FIDE player's card (title, federation, the photo's credit), when their games name them;
+  // `player` is left out when it could not be read.
+  const fideId = record?.fide_id ?? undefined;
+  const [fide, setFide] = useState<{ id: string; player?: FidePlayer }>();
   useEffect(() => {
     if (!fideId) return;
     let live = true;
     games
       .fide(fideId)
-      .then((p) => live && setFide(p))
-      .catch(() => undefined);
+      .then((p) => live && setFide({ id: fideId, player: p }))
+      .catch(() => live && setFide({ id: fideId }));
     return () => {
       live = false;
     };
   }, [fideId]);
-  const card = fide && fide.id === fideId ? fide : undefined;
+  const card = fide?.id === fideId ? fide?.player : undefined;
+  // The panel fills in once, record and FIDE card together, not name, title and table by turns.
+  const stats = record && (!fideId || fide?.id === fideId) ? record : undefined;
   const picture = fideId
     ? card?.photo
       ? { fide: fideId, size: "medium" as const }

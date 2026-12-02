@@ -26,6 +26,8 @@ func TestOTBIndexByFideIDOrNameNewestFirst(t *testing.T) {
 		// Another player of the same name, with an id of their own: not his.
 		otbGame("other001", "2021-03", "Carlsen, Magnus", "999", "C", "3", "standard", d(2021, 3, 4)),
 		otbGame("chess960", "2021-03", "Carlsen, Magnus", "1503014", "D", "4", "chess960", d(2021, 3, 5)),
+		// Another variant (none is kept today, but the index must not hand one over).
+		otbGame("crazyhs1", "2021-03", "Carlsen, Magnus", "1503014", "E", "5", "crazyhouse", d(2021, 3, 6)),
 		otbGame("old00001", "2021-03", "Carlsen, Magnus", "1503014", "A", "1", "standard", d(2021, 3, 2)),
 	}); err != nil {
 		t.Fatal(err)
@@ -48,13 +50,13 @@ func TestOTBIndexByFideIDOrNameNewestFirst(t *testing.T) {
 		}
 		return strings.Join(got, " ")
 	}
-	if got := ids(0, 0); got != "new00001 name0001 old00001" {
+	if got := ids(0, 0); got != "new00001 chess960 name0001 old00001" {
 		t.Errorf("all years: %s", got)
 	}
 	if got := ids(2022, 0); got != "new00001" {
 		t.Errorf("since 2022: %s", got)
 	}
-	if got := ids(0, 2021); got != "name0001 old00001" {
+	if got := ids(0, 2021); got != "chess960 name0001 old00001" {
 		t.Errorf("up to 2021: %s", got)
 	}
 	if until, err := db.OTBUntil(ctx); err != nil || !until.Equal(d(2024, 8, 1)) {
