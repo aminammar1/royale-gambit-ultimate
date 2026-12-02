@@ -19,7 +19,7 @@ import {
   ucisUpTo,
   type Game,
 } from "./game";
-import { formatScore, whiteWinPercent } from "./score";
+import { barScore, formatScore, whiteWinPercent } from "./score";
 import { sideStanding } from "../ui/EvalBar";
 import operaGame from "../../../../contracts/fixtures/pgn/opera-game.pgn?raw";
 import rulesTour from "../../../../contracts/fixtures/pgn/rules-tour.pgn?raw";
@@ -130,6 +130,15 @@ describe("scores", () => {
     expect(formatScore({ cp: 0 })).toBe("0.00");
     expect(formatScore({ mate: 5 })).toBe("#5");
     expect(formatScore({ mate: -3 })).toBe("#−3");
+  });
+
+  it("print short on the eval bar, three characters at most", () => {
+    expect(barScore({ cp: 69 })).toBe("0.7");
+    expect(barScore({ cp: -125 })).toBe("1.3");
+    expect(barScore({ cp: 994 })).toBe("9.9");
+    expect(barScore({ cp: 996 })).toBe("10");
+    expect(barScore({ cp: -2450 })).toBe("25");
+    expect(barScore({ mate: -3 })).toBe("M3");
   });
 
   it("fill the bar from White's chances", () => {
