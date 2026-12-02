@@ -99,6 +99,13 @@ type When = (typeof WHEN)[number][0];
 
 const PAGE = 30;
 
+/** Each side's points on an index card, White's then Black's; an unfinished game has none. */
+const POINTS: Partial<Record<string, readonly [string, string]>> = {
+  "1-0": ["1", "0"],
+  "0-1": ["0", "1"],
+  "1/2-1/2": ["½", "½"],
+};
+
 function useDebounced<T>(value: T, ms: number): T {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
@@ -575,34 +582,33 @@ function IndexCard({
         aria-label={`${side ? `${player} ${side.outcome.toLowerCase()} with ${side.color} against ${side.opponent}` : `${g.white} against ${g.black}, ${resultLabel(g.result)}`}${g.opening ? `, ${g.opening}` : ""}. Open in Analysis`}
         className="group block w-full border border-ink bg-paper text-left transition-colors duration-150 hover:bg-paper-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        <div className="flex items-baseline justify-between gap-3 px-5 pt-3.5 pb-2.5">
-          {/* Each name gives way on its own, so a long first name never hides the opponent. */}
-          <span
-            title={`${g.white} – ${g.black}`}
-            className="flex min-w-0 gap-1.5 font-label text-[length:var(--text-md)] font-semibold whitespace-nowrap text-ink"
-          >
-            {side ? (
-              <>
-                <span className="shrink-0">vs</span>
-                <span className="truncate">{cardName(side.opponent)}</span>
-              </>
-            ) : (
-              <>
-                <span className="truncate">{cardName(g.white)}</span>
-                <span className="shrink-0">–</span>
-                <span className="truncate">{cardName(g.black)}</span>
-              </>
-            )}
-          </span>
-          <span className="shrink-0 font-label text-[length:var(--text-md)] font-semibold tabular-nums">
-            {side ? side.outcome : resultLabel(g.result)}
-          </span>
+        {/* White and Black each on a line of their own with their points, as chess sites list
+            games, so a long name never hides the other; a player's own line is the quieter one. */}
+        <div title={`${g.white} – ${g.black}`} className="px-5 pt-3 pb-2.5 font-label text-[length:var(--text-md)] leading-snug">
+          {(
+            [
+              ["White", g.white, 0],
+              ["Black", g.black, 1],
+            ] as const
+          ).map(([color, name, i]) => (
+            <p
+              key={color}
+              className={`flex items-center gap-2 ${side?.color === color ? "text-ink-2" : "font-semibold text-ink"}`}
+            >
+              <span
+                aria-hidden
+                className={`size-2.5 shrink-0 border border-ink ${color === "White" ? "bg-[var(--board-light)]" : "bg-[var(--board-ink)]"}`}
+              />
+              <span className="min-w-0 flex-1 truncate">{cardName(name)}</span>
+              <span className="shrink-0 tabular-nums">{POINTS[g.result]?.[i]}</span>
+            </p>
+          ))}
         </div>
         <div className="rule-double" />
         <p className={`${ruled} label text-ink-2`}>
           {g.eco ? `${g.eco} · ` : ""}
           {cardDate(g.played_at)}
-          {side ? ` · ${side.color}` : ""}
+          {side ? ` · ${side.color} · ${side.outcome}` : ""}
         </p>
         <p className={`${ruled} truncate font-label text-[length:var(--text-md)] text-ink`}>
           {g.variant === "chess960" ? "Chess960" : (g.opening ?? "Opening not named")}
