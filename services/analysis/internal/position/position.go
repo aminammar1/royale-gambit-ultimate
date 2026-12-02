@@ -35,6 +35,8 @@ type Position struct {
 	History string
 	// Terminal is true when the side to move has no legal move (checkmate or stalemate).
 	Terminal bool
+	// Chess960 is a Chess960 position (Resolve960): searched with UCI_Chess960 on.
+	Chess960 bool
 }
 
 // ErrInvalid wraps every reason a position is refused; the message is safe to show.
@@ -206,6 +208,165 @@ func castling(b *chess.Board, rights string) string {
 	for _, r := range "KQkq" {
 		if strings.ContainsRune(rights, r) && keep[r] {
 			out.WriteRune(r)
+		}
+	}
+	if out.Len() == 0 {
+		return "-"
+	}
+	return out.String()
+}
+
+// Resolve960 checks a Chess960 position and plays moves on it. No maintained Go library knows
+// 960 castling, so the board is checked as any other with the castling rights set aside, and
+// the moves are replayed without castling: a castling move is refused (the caller sends the
+// moves since the last castling or change of castling rights, which is all repetition needs). A
+// right is kept only where the king of its colour stands on its back rank with a rook of its
+// colour on the right's file (KQkq name the outermost rooks), and is lost when that king or rook
+// moves or the rook is taken. Rights are written as Shredder letters, which Stockfish reads with
+// UCI_Chess960.
+func Resolve960(fen string, moves []string) (Position, error) {
+	fields := strings.Fields(fen)
+	if len(fields) != 6 {
+		return Position{}, invalid("a FEN has six fields, this one has %d", len(fields))
+	}
+	rights := fields[2]
+	fields[2] = "-"
+	opt, err := chess.FEN(strings.Join(fields, " "))
+	if err != nil {
+		return Position{}, invalid("the FEN does not parse")
+	}
+	pos := chess.NewGame(opt).Position()
+	if err := searchable(pos); err != nil {
+		return Position{}, err
+	}
+	if err := clocks(fields[4], fields[5]); err != nil {
+		return Position{}, err
+	}
+	fields[3] = enPassant(pos.Board(), pos.Turn(), fields[3])
+	if opt, err = chess.FEN(strings.Join(fields, " ")); err != nil {
+		return Position{}, invalid("the FEN does not parse")
+	}
+	game := chess.NewGame(opt)
+	rights = castling960(game.Position().Board(), rights)
+	start := append([]string(nil), fields...)
+	start[2] = rights
+	for i, m := range moves {
+		from, to := square(m[:2]), square(m[2:4])
+		board := game.Position().Board()
+		if err := game.PushNotationMove(m, chess.UCINotation{}, nil); err != nil {
+			return Position{}, invalid("move %d (%s) is not legal in that position (castling is sent as the position after it)", i+1, m)
+		}
+		rights = afterMove(rights, board.Piece(from), from, to)
+	}
+	final := game.Position()
+	fields = strings.Fields(final.String())
+	if fields[3] != "-" && !canTakeEnPassant(final) {
+		fields[3] = "-"
+	}
+	fields[2] = rights
+	side := byte('w')
+	if final.Turn() == chess.Black {
+		side = 'b'
+	}
+	halfmove, _ := strconv.Atoi(fields[4])
+	return Position{
+		StartFEN:   strings.Join(start, " "),
+		Moves:      append([]string(nil), moves...),
+		FEN:        strings.Join(fields, " "),
+		EPD:        strings.Join(fields[:4], " "),
+		SideToMove: side,
+		Halfmove:   halfmove,
+		History:    history(game.Positions(), halfmove),
+		// The library cannot see a castling move: with a right left, the engine decides.
+		Terminal: rights == "-" && len(final.ValidMoves()) == 0,
+		Chess960: true,
+	}, nil
+}
+
+func square(name string) chess.Square {
+	return chess.Square(int(name[1]-'1')*8 + int(name[0]-'a'))
+}
+
+// afterMove drops the Shredder rights a move ends: all of a side's when its king moves, one when
+// its rook leaves the right's square or is taken there.
+func afterMove(rights string, moved chess.Piece, from, to chess.Square) string {
+	var out strings.Builder
+	for _, r := range rights {
+		color, rank := chess.White, 0
+		if r >= 'a' && r <= 'z' {
+			color, rank = chess.Black, 7
+		}
+		if r == '-' || (moved.Type() == chess.King && moved.Color() == color) {
+			continue
+		}
+		rookSquare := chess.Square(rank*8 + int(r&^0x20-'A'))
+		if from == rookSquare || to == rookSquare {
+			continue
+		}
+		out.WriteRune(r)
+	}
+	if out.Len() == 0 {
+		return "-"
+	}
+	return out.String()
+}
+
+// castling960 keeps the rights whose king and rook stand on their back rank, as Shredder letters,
+// White's first, each side's from the h-file to the a-file.
+func castling960(b *chess.Board, rights string) string {
+	kept := map[chess.Color]map[int]bool{chess.White: {}, chess.Black: {}}
+	for _, r := range rights {
+		color, rank := chess.White, 0
+		if r >= 'a' && r <= 'z' {
+			color, rank = chess.Black, 7
+		}
+		king, rook := chess.WhiteKing, chess.WhiteRook
+		if color == chess.Black {
+			king, rook = chess.BlackKing, chess.BlackRook
+		}
+		at := func(file int) chess.Piece { return b.Piece(chess.Square(rank*8 + file)) }
+		kingFile := -1
+		for f := 0; f < 8; f++ {
+			if at(f) == king {
+				kingFile = f
+			}
+		}
+		if kingFile < 0 {
+			continue
+		}
+		file := -1
+		switch u := r &^ 0x20; {
+		case u == 'K': // the outermost rook on the king's h-side
+			for f := 7; f > kingFile && file < 0; f-- {
+				if at(f) == rook {
+					file = f
+				}
+			}
+		case u == 'Q': // the outermost rook on the king's a-side
+			for f := 0; f < kingFile && file < 0; f++ {
+				if at(f) == rook {
+					file = f
+				}
+			}
+		case u >= 'A' && u <= 'H':
+			if f := int(u - 'A'); f != kingFile && at(f) == rook {
+				file = f
+			}
+		}
+		if file >= 0 {
+			kept[color][file] = true
+		}
+	}
+	var out strings.Builder
+	for _, color := range []chess.Color{chess.White, chess.Black} {
+		for f := 7; f >= 0; f-- {
+			if kept[color][f] {
+				letter := byte('A' + f)
+				if color == chess.Black {
+					letter += 'a' - 'A'
+				}
+				out.WriteByte(letter)
+			}
 		}
 	}
 	if out.Len() == 0 {

@@ -6,6 +6,7 @@ import {
   importShare,
   cardDate,
   creditLine,
+  cardName,
   fideName,
   playersLike,
   sideOf,
@@ -164,6 +165,8 @@ describe("small print", () => {
   it("turns FIDE's Surname, Given into the name people say", () => {
     expect(fideName("Carlsen, Magnus")).toBe("Magnus Carlsen");
     expect(fideName("Gukesh D")).toBe("Gukesh D");
+    expect(cardName("Mendonca, Leon Luke")).toBe("Mendonca, L.");
+    expect(cardName("DrNykterstein")).toBe("DrNykterstein");
   });
 });
 

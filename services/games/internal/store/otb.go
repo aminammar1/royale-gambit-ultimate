@@ -72,7 +72,7 @@ func (s *Store) OTBUntil(ctx context.Context) (time.Time, error) {
 // OTBGames implements sites.OTBIndex.
 func (s *Store) OTBGames(ctx context.Context, fideID, nameKey string, from, to int, emit func(id, pgn string) error) error {
 	rows, err := s.pool.Query(ctx, `SELECT id, pgn FROM otb_games
-		WHERE variant = 'standard'
+		WHERE variant IN ('standard', 'chess960')
 		AND (white_fide = $1 OR black_fide = $1
 			OR ($2 <> '' AND ((white_fide IS NULL AND white_key = $2) OR (black_fide IS NULL AND black_key = $2))))
 		AND ($3 = 0 OR played >= make_date($3, 1, 1))

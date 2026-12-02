@@ -220,3 +220,17 @@ func TestBroadcastsLimitedAfterTheIndexEndWithItsGames(t *testing.T) {
 		t.Fatalf("without an index: %v", err)
 	}
 }
+
+// Games indexed before Freestyle games were tagged leave the index tagged.
+func TestIndexedFreestyleWithoutATagIsTagged(t *testing.T) {
+	srv := broadcasts(t, nil)
+	defer srv.Close()
+	old := "[White \"Carlsen, Magnus\"]\n[FEN \"bnrqkrnb/pppppppp/8/8/8/8/PPPPPPPP/BNRQKRNB w KQkq - 0 1\"]\n\n1. e4 1-0\n"
+	idx := &index{until: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC), games: [][2]string{{"free0001", old}}}
+	var got []string
+	err := (&sites.Broadcasts{Base: srv.URL, UserAgent: ua, Wait: noWait, Index: idx}).Fetch(context.Background(), "1503014", 1,
+		func(p string) error { got = append(got, p); return nil })
+	if err != nil || len(got) != 1 || !strings.HasPrefix(got[0], "[Variant \"Chess960\"]\n") {
+		t.Fatalf("%v %q", err, got)
+	}
+}

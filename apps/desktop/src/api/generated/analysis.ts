@@ -95,8 +95,13 @@ export interface components {
              * @example rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
              */
             fen: string;
-            /** @description UCI moves played from `fen`; the position analysed is the one after them. */
+            /** @description UCI moves played from `fen`; the position analysed is the one after them. With `chess960`, none may be a castling move. */
             moves?: string[];
+            /**
+             * @description A Chess960 (Freestyle) position: `fen` uses castling rights in Shredder letters (A-H, a-h) or KQkq for the outermost rooks. `moves` are those since the last castling or change of castling rights (all that repetition needs): a castling move among them is refused (400 invalid-position). Castling in the lines is the king's move onto its rook (e1h1).
+             * @default false
+             */
+            chess960: boolean;
         };
         PositionRequest: components["schemas"]["Position"] & components["schemas"]["Search"];
         BatchRequest: components["schemas"]["Search"] & {

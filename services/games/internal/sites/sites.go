@@ -156,9 +156,10 @@ type Lichess struct {
 // Fetch implements Fetcher.
 func (l *Lichess) Fetch(ctx context.Context, username string, max int, emit func(string) error) error {
 	c := client{userAgent: l.UserAgent, http: l.HTTP, wait: l.Wait, pause: time.Minute}
-	// Standard speeds only: variants are perfs of their own, so max then counts standard games.
+	// Standard speeds and Chess960 only: other variants are perfs of their own, so max then counts
+	// these games.
 	q := url.Values{"max": {strconv.Itoa(max)}, "pgnInJson": {"true"}, "clocks": {"false"}, "evals": {"false"},
-		"perfType": {"ultraBullet,bullet,blitz,rapid,classical,correspondence"}}
+		"perfType": {"ultraBullet,bullet,blitz,rapid,classical,correspondence,chess960"}}
 	if from, to := yearsOf(ctx); from > 0 || to > 0 {
 		if from > 0 {
 			q.Set("since", strconv.FormatInt(time.Date(from, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli(), 10))
@@ -183,8 +184,8 @@ func (l *Lichess) Fetch(ctx context.Context, username string, max int, emit func
 		if json.Unmarshal(sc.Bytes(), &g) != nil || g.PGN == "" {
 			continue
 		}
-		// A standard game from a set position is still standard chess.
-		if g.Variant != "standard" && g.Variant != "fromPosition" {
+		// A standard game from a set position is still standard chess; Chess960 is kept too.
+		if g.Variant != "standard" && g.Variant != "fromPosition" && g.Variant != "chess960" {
 			continue
 		}
 		if err := emit(g.PGN); err != nil {
@@ -252,7 +253,7 @@ func (cc *ChessCom) Fetch(ctx context.Context, username string, max int, emit fu
 		}
 		for j := len(page.Games) - 1; j >= 0 && sent < max; j-- {
 			g := page.Games[j]
-			if g.Rules != "chess" || g.PGN == "" {
+			if (g.Rules != "chess" && g.Rules != "chess960") || g.PGN == "" {
 				continue
 			}
 			if err := emit(g.PGN); err != nil {

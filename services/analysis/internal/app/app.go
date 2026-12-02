@@ -120,7 +120,7 @@ func (s *server) analyse(ctx context.Context, prio pool.Priority, p checked, opt
 	}
 	res, err := s.Engines.Do(ctx, prio, engine.Request{
 		FEN: p.StartFEN, Moves: p.Moves, SideToMove: p.SideToMove,
-		Depth: opt.Depth, MovetimeMs: opt.MovetimeMs, MultiPV: opt.MultiPV, LimitMs: s.LimitMs,
+		Depth: opt.Depth, MovetimeMs: opt.MovetimeMs, MultiPV: opt.MultiPV, LimitMs: s.LimitMs, Chess960: p.Chess960,
 	}, onInfo)
 	if err != nil {
 		return Analysis{}, err

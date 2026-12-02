@@ -35,7 +35,7 @@ type Broadcasts struct {
 
 // OTBIndex is the broadcast database, loaded month by month.
 type OTBIndex interface {
-	// OTBGames emits the player's standard games, newest first, between the years from and to
+	// OTBGames emits the player's standard and Chess960 games, newest first, between the years from and to
 	// (0 leaves an end open): those whose FIDE id is fideID, or, where a side has none, whose
 	// name has nameKey (NameKey). An error from emit stops it.
 	OTBGames(ctx context.Context, fideID, nameKey string, from, to int, emit func(id, pgn string) error) error
@@ -99,7 +99,7 @@ func (b *Broadcasts) Fetch(ctx context.Context, fideID string, max int, emit fun
 			if Known(ctx, "broadcast:"+id) {
 				return nil
 			}
-			if err := emit(text); err != nil {
+			if err := emit(withVariantTag(text)); err != nil {
 				return err
 			}
 			inIndex[id] = true
@@ -247,7 +247,7 @@ func (b *Broadcasts) tour(ctx context.Context, c client, id, fideID, name string
 		if err != nil {
 			return sent, fmt.Errorf("reading Lichess's answer: %w", err)
 		}
-		text := movesOnly(strings.TrimSpace(strings.ReplaceAll(string(raw), "\r\n", "\n")))
+		text := withVariantTag(movesOnly(strings.TrimSpace(strings.ReplaceAll(string(raw), "\r\n", "\n"))))
 		if !theirs(text, fideID, name) || !played(text) {
 			continue
 		}
@@ -263,16 +263,49 @@ var gameID = regexp.MustCompile(`^[A-Za-z0-9]{8}$`)
 
 const standardStart = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
-var tagLine = regexp.MustCompile(`^\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*$`)
+// shuffledStart is a Chess960 start: every piece on its back rank, every pawn on its own rank.
+var shuffledStart = regexp.MustCompile(`^[rnbqk]{8}/p{8}/8/8/8/8/P{8}/[RNBQK]{8} `)
 
-// theirs says whether a game is the player's, finished, and standard chess.
-func theirs(text, fideID, name string) bool {
+// variantOf is "standard", "chess960", or another variant's name, in lower case. Freestyle games
+// are broadcast as Chess960, or without a Variant tag but from a shuffled start.
+func variantOf(tags map[string]string) string {
+	switch v := strings.ReplaceAll(strings.ToLower(tags["Variant"]), " ", ""); v {
+	case "", "standard", "fromposition":
+		if fen := tags["FEN"]; fen != "" && fen != standardStart && shuffledStart.MatchString(fen) {
+			return "chess960"
+		}
+		return "standard"
+	case "chess960", "fischerandom", "fischerrandom", "freestyle":
+		return "chess960"
+	default:
+		return v
+	}
+}
+
+// withVariantTag gives a Chess960 game without a Variant tag one, so it is read as Chess960.
+func withVariantTag(text string) string {
+	tags := tagsOf(text)
+	if tags["Variant"] != "" || variantOf(tags) != "chess960" {
+		return text
+	}
+	return "[Variant \"Chess960\"]\n" + text
+}
+
+func tagsOf(text string) map[string]string {
 	tags := map[string]string{}
 	for _, line := range strings.Split(text, "\n") {
 		if m := tagLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
 			tags[m[1]] = m[2]
 		}
 	}
+	return tags
+}
+
+var tagLine = regexp.MustCompile(`^\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*$`)
+
+// theirs says whether a game is the player's, finished, and standard chess.
+func theirs(text, fideID, name string) bool {
+	tags := tagsOf(text)
 	switch tags["Result"] {
 	case "1-0", "0-1", "1/2-1/2":
 	default:
@@ -282,14 +315,8 @@ func theirs(text, fideID, name string) bool {
 	if strings.EqualFold(tags["Termination"], "unplayed") {
 		return false
 	}
-	// Freestyle (Chess960) events are broadcast too, some without a Variant tag but from their
-	// shuffled start (a FEN tag); the archive keeps standard chess.
-	switch strings.ToLower(tags["Variant"]) {
-	case "", "standard":
-	default:
-		return false
-	}
-	if fen := tags["FEN"]; fen != "" && fen != standardStart {
+	// Freestyle (Chess960) games are kept; other variants are not.
+	if v := variantOf(tags); v != "standard" && v != "chess960" {
 		return false
 	}
 	for _, side := range []string{"White", "Black"} {
