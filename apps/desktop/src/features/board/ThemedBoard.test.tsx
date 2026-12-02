@@ -206,3 +206,53 @@ describe("the board", () => {
     expect([...container.querySelectorAll("[data-marked]")].map((e) => e.getAttribute("data-square"))).toEqual(["c4"]);
   });
 });
+
+describe("promotion on the board", () => {
+  const promoting = "8/4P3/8/8/8/8/k7/4K3 w - - 0 1";
+
+  it("offers the four pieces over the board; a click picks one", () => {
+    const onPromote = vi.fn();
+    render(
+      <ThemedBoard
+        fen={promoting}
+        orientation="white"
+        onMove={() => false}
+        promotion={{ square: "e8", color: "w" }}
+        onPromote={onPromote}
+        label="Board"
+      />,
+    );
+    const choice = screen.getByRole("dialog", { name: "Promote the pawn" });
+    expect([...choice.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Queen",
+      "Knight",
+      "Rook",
+      "Bishop",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Knight" }));
+    expect(onPromote).toHaveBeenLastCalledWith("n");
+  });
+
+  it("a press elsewhere on the board, or Escape, takes the move back", () => {
+    const onPromote = vi.fn();
+    const onMove = vi.fn(() => false);
+    const { container } = render(
+      <ThemedBoard
+        fen={promoting}
+        orientation="white"
+        onMove={onMove}
+        promotion={{ square: "e8", color: "w" }}
+        onPromote={onPromote}
+        label="Board"
+      />,
+    );
+    const backdrop = container.querySelector("[data-promotion-backdrop]");
+    if (!backdrop) throw new Error("no backdrop");
+    fireEvent.pointerDown(backdrop, { ...at("a1"), button: 0, pointerId: 1 });
+    expect(onPromote).toHaveBeenLastCalledWith(undefined);
+    expect(onMove).not.toHaveBeenCalled();
+    onPromote.mockClear();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onPromote).toHaveBeenLastCalledWith(undefined);
+  });
+});
