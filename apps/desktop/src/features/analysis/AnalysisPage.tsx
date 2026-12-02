@@ -1,7 +1,7 @@
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { explorer, games, type ExplorerDb, type TopGame } from "../../api";
+import { explorer, games, type EngineLine, type ExplorerDb, type TopGame } from "../../api";
 import { describeError, toApiError } from "../../api/problem";
 import { loadOpenings, openingAt, positionKey, type OpeningTable } from "../../chess/openings";
 import { useEdition } from "../../app/edition";
@@ -40,6 +40,9 @@ const PROMOTIONS = [
   ["b", "Bishop"],
   ["n", "Knight"],
 ] as const;
+
+/** The depth from which a search's lines move the eval bar; below the smallest depth on offer. */
+const BAR_DEPTH = 10;
 
 const navButton =
   "flex h-11 w-14 items-center justify-center rounded-[var(--radius)] border border-ink-2 text-ink hover:border-ink disabled:opacity-40";
@@ -93,6 +96,12 @@ export function AnalysisPage() {
   const depth = useSettings((s) => s.engineDepth);
   const engine = useServerAnalysis(search.fen, search.moves, engineOn && !ended, attempt, depth, is960);
   const lines = ended ? [] : linesOf(engine);
+  // The eval bar keeps the last settled line while a new search starts, so a move does not drop
+  // it to 0.00 and the first shallow lines do not swing it; a finished search always counts.
+  const settled = lines[0] && (engine.status === "done" || lines[0].depth >= BAR_DEPTH) ? lines[0] : undefined;
+  const [held, setHeld] = useState<EngineLine>();
+  const barLine = settled ?? (engine.status === "thinking" ? held : undefined);
+  if (barLine !== held) setHeld(barLine);
   const last = cursor > 0 ? game.plies[cursor - 1] : undefined;
   const check = inCheck(fen) ? kingSquare(fen, sideToMove(fen)) : undefined;
   const over =
@@ -413,9 +422,9 @@ export function AnalysisPage() {
         >
           <div className="mx-auto flex w-full max-w-[min(100%,calc(100vh-14rem))] items-stretch gap-3">
             <EvalBar
-              score={lines[0]?.score}
-              wdl={lines[0]?.wdl}
-              depth={lines[0]?.depth}
+              score={barLine?.score}
+              wdl={barLine?.wdl}
+              depth={barLine?.depth}
               flipped={flipped}
               result={result}
             />
