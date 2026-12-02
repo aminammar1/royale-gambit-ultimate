@@ -71,6 +71,12 @@ const SPEEDS: readonly (readonly [Speed | "", string])[] = [
   ...(Object.entries(SPEED_NAMES) as [Speed, string][]),
 ];
 
+const VARIANTS: readonly (readonly [GameSummary["variant"] | "", string])[] = [
+  ["", "Any"],
+  ["standard", "Standard"],
+  ["chess960", "Chess960"],
+];
+
 const SORTS: readonly (readonly [Sort, string])[] = [
   ["newest", "Newest first"],
   ["oldest", "Oldest first"],
@@ -164,6 +170,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   const [eco, setEco] = useState<string>();
   const [source, setSource] = useState<GameSummary["source"] | "">("");
   const [speed, setSpeed] = useState<Speed | "">("");
+  const [variant, setVariant] = useState<GameSummary["variant"] | "">("");
   const [sort, setSort] = useState<Sort>("newest");
   const [when, setWhen] = useState<When>("");
   const [fromDay, setFromDay] = useState("");
@@ -186,6 +193,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     eco,
     source: source || undefined,
     speed: speed || undefined,
+    variant: variant || undefined,
     ...(when === "dates"
       ? { from: fromDay || undefined, to: toDay || undefined }
       : when
@@ -200,6 +208,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     eco !== undefined ||
     source !== "" ||
     speed !== "" ||
+    variant !== "" ||
     when !== "" ||
     sort !== "newest";
   function clearFilters() {
@@ -208,6 +217,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     setEco(undefined);
     setSource("");
     setSpeed("");
+    setVariant("");
     setWhen("");
     setFromDay("");
     setToDay("");
@@ -381,6 +391,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
             </>
           ) : null}
           <Pick label="Source" value={source} options={SOURCES} onChange={setSource} />
+          <Pick label="Variant" value={variant} options={VARIANTS} onChange={setVariant} />
           <Pick label="Played" value={when} options={WHEN} onChange={setWhen} />
           {when === "dates" ? (
             <span className="flex items-center gap-2">
@@ -505,7 +516,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   );
 }
 
-/** One filter as a small menu: Played as, Result, Speed, From, Sort. */
+/** One filter as a small menu: Played as, Result, Source, Variant, Played, Sort. */
 function Pick<T extends string>({
   label,
   options,

@@ -620,6 +620,8 @@ export interface operations {
                 source?: components["schemas"]["Source"];
                 /** @description How fast the game was played, read from its time control */
                 speed?: components["schemas"]["Speed"];
+                /** @description Only standard games, or only Chess960 games */
+                variant?: "standard" | "chess960";
                 /** @description Played on or after (UTC date) */
                 from?: string;
                 /** @description Played on or before (UTC date) */

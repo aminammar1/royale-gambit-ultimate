@@ -43,4 +43,11 @@ func TestChess960GamesAreFiledNotInMyGames(t *testing.T) {
 	if err != nil || res.Saved[0].Variant != "standard" {
 		t.Fatalf("standard %v %+v", err, res)
 	}
+	// The Library's variant filter.
+	for v, want := range map[string]string{"chess960": "Alice", "standard": "X"} {
+		page, _, err = db.Search(ctx, owner, store.Filter{Variant: v})
+		if err != nil || len(page) != 1 || page[0].White != want {
+			t.Fatalf("variant %s: %v %+v", v, err, page)
+		}
+	}
 }

@@ -379,15 +379,16 @@ func (s *Store) Popular(ctx context.Context, days int) ([]PopularGame, error) {
 
 // Filter narrows a search (contract: searchGames).
 type Filter struct {
-	Q      string
-	Player string
-	Color  string // white or black, the side Player had
-	Result string // win, loss or draw, from Player's side
-	ECO    string // a code or its first letters
-	Source string
-	Speed  string // bullet, blitz, rapid, classical or correspondence
-	From   *time.Time
-	To     *time.Time // a day, inclusive
+	Q       string
+	Player  string
+	Color   string // white or black, the side Player had
+	Result  string // win, loss or draw, from Player's side
+	ECO     string // a code or its first letters
+	Source  string
+	Speed   string // bullet, blitz, rapid, classical or correspondence
+	Variant string // standard or chess960
+	From    *time.Time
+	To      *time.Time // a day, inclusive
 	// Sort is newest (when empty), oldest, rating, longest or shortest.
 	Sort   string
 	Limit  int
@@ -575,6 +576,9 @@ func filterQuery(owner uuid.UUID, f Filter) *query {
 	}
 	if f.Speed != "" {
 		*where = append(*where, "speed = "+arg(f.Speed))
+	}
+	if f.Variant != "" {
+		*where = append(*where, "variant = "+arg(f.Variant))
 	}
 	return q
 }
