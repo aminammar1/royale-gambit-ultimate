@@ -23,6 +23,15 @@ export type BoardArrow = { from: string; to: string; best: boolean };
 export type BoardTarget = { square: string; capture: boolean };
 /** How a move was made: a piece dragged and let go lands at once; a click glides. */
 export type MoveGesture = "click" | "drop";
+export type PromotionPiece = "q" | "n" | "r" | "b";
+
+// In the order chess sites stack them, from the promotion square inward.
+const PROMOTION_PIECES = [
+  ["q", "Queen"],
+  ["n", "Knight"],
+  ["r", "Rook"],
+  ["b", "Bishop"],
+] as const;
 
 // Fast away, soft landing: the piece is nearly there by three quarters of the glide.
 const GLIDE_EASE = "cubic-bezier(0.25, 0.8, 0.25, 1)";
@@ -64,6 +73,10 @@ type Props = {
   /** False for a board only to look at: nothing is picked up. */
   interactive?: boolean;
   arrows?: readonly BoardArrow[];
+  /** A pawn waiting on the last rank: the pieces it may become stand over the board there. */
+  promotion?: { square: string; color: "w" | "b" };
+  /** The piece chosen, or undefined when the player pressed elsewhere or Escape. */
+  onPromote?: (piece: PromotionPiece | undefined) => void;
   /** The board's display switches; the saved ones (Board & pieces) when left out. */
   display?: BoardDisplay;
   id?: string;
@@ -141,6 +154,8 @@ export function ThemedBoard({
   onPick,
   interactive = true,
   arrows = [],
+  promotion,
+  onPromote,
   display,
   id = "board",
   label,
@@ -198,6 +213,15 @@ export function ThemedBoard({
   useEffect(() => {
     if (interactive) primeBoardSounds();
   }, [interactive]);
+
+  useEffect(() => {
+    if (!promotion) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onPromote?.(undefined);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [promotion, onPromote]);
 
   // The dragged piece follows the pointer without React: its position is written straight to it.
   const placeFloat = () => {
@@ -484,6 +508,41 @@ export function ThemedBoard({
             {/* Lifted a little: a touch larger than on its square. */}
             <div className="size-full scale-[1.06]">{pieces[dragging.piece]?.()}</div>
           </div>
+        ) : null}
+
+        {promotion ? (
+          <>
+            <div
+              aria-hidden
+              data-promotion-backdrop
+              className="absolute inset-0 z-50"
+              style={{ backgroundColor: "color-mix(in srgb, var(--paper) 55%, transparent)" }}
+              onPointerDown={(event) => {
+                event.stopPropagation();
+                onPromote?.(undefined);
+              }}
+            />
+            <div role="dialog" aria-label="Promote the pawn">
+              {PROMOTION_PIECES.map(([piece, name], i) => {
+                const { col, row } = cellOf(promotion.square, orientation);
+                return (
+                  <button
+                    key={piece}
+                    type="button"
+                    aria-label={name}
+                    autoFocus={i === 0}
+                    className="absolute top-0 left-0 z-[51] size-[12.5%] border border-ink bg-paper hover:bg-paper-2"
+                    // From the promotion square toward the middle of the board.
+                    style={{ transform: `translate(${col * 100}%, ${(row === 0 ? i : row - i) * 100}%)` }}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => onPromote?.(piece)}
+                  >
+                    {pieces[`${promotion.color}${piece.toUpperCase()}`]?.()}
+                  </button>
+                );
+              })}
+            </div>
+          </>
         ) : null}
 
         {/* Keyed by position: each position gets a fresh layer, so nothing drawn for the last one stays. */}
