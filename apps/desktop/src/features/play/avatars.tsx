@@ -1,28 +1,29 @@
 import {
+  Alien,
   Bird,
-  Bot,
+  Bug,
+  Butterfly,
   Cat,
+  Cow,
   Crown,
   Dog,
   Feather,
+  Fire,
   Fish,
-  Flame,
   Ghost,
-  Glasses,
-  Laugh,
+  Horse,
   Moon,
-  Mountain,
-  Panda,
+  Mountains,
   Rabbit,
+  Robot,
   Rocket,
-  Smile,
-  Snail,
-  Squirrel,
+  Smiley,
+  SmileyWink,
   Star,
   Sun,
-  Turtle,
-  type LucideIcon,
-} from "lucide-react";
+  Sunglasses,
+  type Icon,
+} from "@phosphor-icons/react";
 import { useSettings } from "../../db/settings";
 import { piecesFor } from "../board/pieces";
 
@@ -36,29 +37,30 @@ const PIECE_NAMES: Record<(typeof PIECES)[number], string> = {
   N: "Knight",
   P: "Pawn",
 };
-const ICONS: Record<string, [string, LucideIcon]> = {
-  smile: ["Smile", Smile],
-  laugh: ["Laugh", Laugh],
-  glasses: ["Glasses", Glasses],
+const ICONS: Record<string, [string, Icon]> = {
+  smile: ["Smile", Smiley],
+  wink: ["Wink", SmileyWink],
+  glasses: ["Sunglasses", Sunglasses],
   crown: ["Crown", Crown],
   ghost: ["Ghost", Ghost],
-  bot: ["Robot", Bot],
+  alien: ["Alien", Alien],
+  bot: ["Robot", Robot],
   cat: ["Cat", Cat],
   dog: ["Dog", Dog],
   rabbit: ["Rabbit", Rabbit],
-  panda: ["Panda", Panda],
-  squirrel: ["Squirrel", Squirrel],
+  horse: ["Horse", Horse],
+  cow: ["Cow", Cow],
   bird: ["Bird", Bird],
   fish: ["Fish", Fish],
-  turtle: ["Turtle", Turtle],
-  snail: ["Snail", Snail],
+  butterfly: ["Butterfly", Butterfly],
+  bug: ["Bug", Bug],
   feather: ["Feather", Feather],
-  flame: ["Flame", Flame],
+  flame: ["Flame", Fire],
   rocket: ["Rocket", Rocket],
   star: ["Star", Star],
   sun: ["Sun", Sun],
   moon: ["Moon", Moon],
-  mountain: ["Mountain", Mountain],
+  mountain: ["Mountains", Mountains],
 };
 
 /** Every picture by its stored name (`local_players.avatar`), with what it shows. */
@@ -84,7 +86,7 @@ function Picture({ id, name }: { id?: string; name: string }) {
   const icon = id ? ICONS[id] : undefined;
   if (icon) {
     const Icon = icon[1];
-    return <Icon aria-hidden className="size-[60%]" strokeWidth={1.6} />;
+    return <Icon aria-hidden className="size-[62%]" weight="fill" />;
   }
   return (
     <span className="font-masthead text-[length:var(--avatar-text)] leading-none font-bold">{initials(name)}</span>

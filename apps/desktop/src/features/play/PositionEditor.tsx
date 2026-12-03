@@ -1,4 +1,4 @@
-import { Eraser } from "lucide-react";
+import { Eraser } from "@phosphor-icons/react";
 import { useState } from "react";
 import { START_FEN, placement } from "../../chess/game";
 import { boardFen } from "../../chess/starts";
@@ -78,7 +78,7 @@ export function PositionEditor({
             brush === "erase" ? "border-ink bg-paper-2" : "border-transparent hover:border-ink-2"
           }`}
         >
-          <Eraser aria-hidden size={20} strokeWidth={1.75} />
+          <Eraser aria-hidden size={20} weight="fill" />
         </button>
       ) : null}
     </div>

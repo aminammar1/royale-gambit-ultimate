@@ -1,6 +1,7 @@
-import { Flag, Handshake, Undo2 } from "lucide-react";
+import { ArrowCounterClockwise, ChartLine, Flag, Handshake } from "@phosphor-icons/react";
 import { AnimatePresence } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { useEdition } from "../../app/edition";
 import { editionDate } from "../../app/editionDate";
 import { playBoardSound, soundFor } from "../../audio/boardSounds";
@@ -219,6 +220,7 @@ const MATCH_CARD_MS = 1600;
  */
 function GameView() {
   const edition = useEdition();
+  const navigate = useNavigate();
   const s = usePlay();
   const sounds = useSettings((x) => x.sounds);
   const speed = useSettings((x) => x.pieceSpeed);
@@ -324,6 +326,9 @@ function GameView() {
     if (played && ply && sounds) void playBoardSound(soundFor(ply.san), gesture === "drop" ? 0 : landingMs());
     return played;
   };
+
+  // The finished game on the Analysis page, at its last move, as chess sites offer after a game.
+  const analyze = () => navigate("/analyze", { state: { pgn: gamePgn(usePlay.getState()) } });
 
   const takeBack = () => {
     const ply = s.game.plies.at(-1);
@@ -433,6 +438,7 @@ function GameView() {
                     save={saveLine(s.save)}
                     onRematch={localGame.rematch}
                     onNewGame={localGame.newGame}
+                    onAnalyze={analyze}
                     onClose={() => setResultClosed(s.gameNo)}
                   />
                 ) : null}
@@ -478,12 +484,17 @@ function GameView() {
               </div>
             ) : null}
             {s.ending ? (
-              <div className="grid grid-cols-2 gap-2">
-                <Button variant="primary" className="h-12" onClick={localGame.rematch}>
-                  Rematch
+              <>
+                <Button variant="primary" className="flex h-12 items-center justify-center gap-2" onClick={analyze}>
+                  <ChartLine aria-hidden size={16} weight="fill" /> Analyze the game
                 </Button>
-                <NewGameButton inProgress={false} variant="secondary" className="h-12" />
-              </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button className="h-12" onClick={localGame.rematch}>
+                    Rematch
+                  </Button>
+                  <NewGameButton inProgress={false} variant="secondary" className="h-12" />
+                </div>
+              </>
             ) : (
               <>
                 <Button
@@ -492,7 +503,7 @@ function GameView() {
                   className="flex items-center justify-center gap-2"
                   aria-label="Take back move"
                 >
-                  <Undo2 aria-hidden size={16} strokeWidth={1.75} /> Take back move
+                  <ArrowCounterClockwise aria-hidden size={16} weight="fill" /> Take back move
                 </Button>
                 <div className="grid grid-cols-2 gap-2">
                   <Button
@@ -501,7 +512,7 @@ function GameView() {
                     className="flex items-center justify-center gap-2"
                     aria-label="Offer draw"
                   >
-                    <Handshake aria-hidden size={16} strokeWidth={1.75} /> Draw
+                    <Handshake aria-hidden size={16} weight="fill" /> Draw
                   </Button>
                   {inProgress ? (
                     <ConfirmButton
@@ -510,7 +521,7 @@ function GameView() {
                       armedLabel={`${SIDE[toMove]} resigns? Click again`}
                       className="label flex h-11 items-center justify-center gap-2 border border-ink-2 px-4 text-[length:var(--text-sm)] text-ink hover:border-ink"
                     >
-                      <Flag aria-hidden size={16} strokeWidth={1.75} /> Resign
+                      <Flag aria-hidden size={16} weight="fill" /> Resign
                     </ConfirmButton>
                   ) : (
                     <Button disabled>Resign</Button>
