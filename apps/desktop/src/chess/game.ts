@@ -16,6 +16,7 @@ import {
   start960,
   targets960,
   toPgn960,
+  drawReason960,
 } from "./chess960";
 
 export const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -188,7 +189,7 @@ export function load(text: string): LoadResult {
  * a resignation, a draw agreed); otherwise the board decides it.
  */
 export function toPgn(game: Game, result?: "1-0" | "0-1" | "1/2-1/2"): string {
-  if (game.variant === "chess960") return toPgn960(game);
+  if (game.variant === "chess960") return toPgn960(game, result);
   const chess = new Chess(game.startFen);
   for (const [key, value] of Object.entries(game.headers)) chess.setHeader(key, value);
   if (game.startFen !== START_FEN) {
@@ -275,9 +276,10 @@ export function kingSquare(fen: string, side: "w" | "b"): string | undefined {
   return undefined;
 }
 
-/** Every piece on the board and its square, as `wK`, `bP`…, read by chess.js. */
+/** Every piece on the board and its square, as `wK`, `bP`…, read by chess.js. Any board, even
+ *  one no game can have (the board editor's, with no king yet): it lists pieces, it plays nothing. */
 export function placement(fen: string): { square: string; piece: string }[] {
-  return new Chess(boardOnly(fen))
+  return new Chess(boardOnly(fen), { skipValidation: true })
     .board()
     .flat()
     .flatMap((sq) => (sq ? [{ square: sq.square, piece: `${sq.color}${sq.type.toUpperCase()}` }] : []));
@@ -288,9 +290,10 @@ export type DrawReason = "threefold" | "fifty-moves" | "insufficient";
 /**
  * A draw the rules make on their own after `cursor` plies, as chess sites score it: a position
  * seen three times, fifty moves with no capture and no pawn move, or no mate left for either side.
- * Repetition needs the moves, so the game is replayed. Checkmate always wins first. Standard chess.
+ * Repetition needs the moves, so the game is replayed. Checkmate always wins first.
  */
 export function drawReason(game: Game, cursor: number): DrawReason | undefined {
+  if (game.variant === "chess960") return drawReason960(game, cursor);
   const chess = new Chess(game.startFen);
   for (const p of game.plies.slice(0, cursor)) chess.move(p.san);
   if (chess.isCheckmate()) return undefined;
