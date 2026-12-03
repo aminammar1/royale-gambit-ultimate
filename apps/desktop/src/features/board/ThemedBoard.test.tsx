@@ -119,6 +119,19 @@ describe("the board", () => {
     expect(onMove).toHaveBeenCalledWith("e2", "e4", "drop");
   });
 
+  it("while a piece is dragged, its square is left empty: no faded copy stays behind (as on chess sites)", () => {
+    const { container } = render(
+      <ThemedBoard fen={START_FEN} orientation="white" onMove={() => false} onPick={() => {}} label="Board" />,
+    );
+    down("f1");
+    act(() => void move("e2"));
+    act(() => void move("d3"));
+    const onSquare = [...container.querySelectorAll<HTMLElement>("[data-piece='wB']")].find(
+      (el) => el.style.transform === "translate(500%, 700%)",
+    );
+    expect(onSquare?.style.opacity).toBe("0");
+  });
+
   it("a flipped board reads squares from Black's side", () => {
     const onPick = vi.fn();
     const black = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
