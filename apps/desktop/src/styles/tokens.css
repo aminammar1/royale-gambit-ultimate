@@ -55,6 +55,9 @@
   --board-coord-light: #1b1a17;
   --board-coord-dark: #e9e1cc;
   --board-arrow: #8a8270;
+  /* The board's material, laid over the squares under the pieces: wood grain on the wood
+     themes (an SVG noise stretched along the grain, in the theme's own brown), none on print. */
+  --board-texture: none;
   /* Laid over the squares, under the pieces: nothing by day; at night a shade, so a light board
      does not glare on the dark page while the pieces keep their full contrast. */
   --board-shade: transparent;
@@ -132,6 +135,7 @@
 }
 [data-board="wood"] {
   --board-highlight: #f2d45c;
+  --board-texture: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800' preserveAspectRatio='none'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.004 0.12' numOctaves='4' seed='7'/><feColorMatrix values='0 0 0 0 0.24  0 0 0 0 0.15  0 0 0 0 0.08  0.7 0 0 0 -0.32'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
   --board-light: #e2c9a1;
   --board-dark: #9c6f47;
   --board-light-image: none;
@@ -175,6 +179,7 @@
 }
 [data-board="walnut"] {
   --board-highlight: #e9c64c;
+  --board-texture: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800' preserveAspectRatio='none'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.004 0.12' numOctaves='4' seed='7'/><feColorMatrix values='0 0 0 0 0.24  0 0 0 0 0.15  0 0 0 0 0.08  0.8 0 0 0 -0.32'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
   --board-light: #dfbd94;
   --board-dark: #946642;
   --board-light-image: none;
@@ -185,6 +190,7 @@
 }
 [data-board="champion"] {
   --board-highlight: #f0d65e;
+  --board-texture: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800' preserveAspectRatio='none'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.004 0.12' numOctaves='4' seed='7'/><feColorMatrix values='0 0 0 0 0.24  0 0 0 0 0.15  0 0 0 0 0.08  0.55 0 0 0 -0.32'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
   --board-light: #f4ebd0;
   --board-dark: #b0894c;
   --board-light-image: none;
