@@ -1,5 +1,6 @@
 import {
   ArrowUpDown,
+  ChevronDown,
   Dices,
   Hourglass,
   Infinity as Endless,
@@ -19,11 +20,10 @@ import { START_FEN } from "../../chess/game";
 import { ODDS, randomChess960 } from "../../chess/starts";
 import { MAX_RATING, MIN_RATING, type LocalPlayer } from "../../db/players";
 import { Button } from "../../ui/Button";
-import { Kicker } from "../../ui/Kicker";
 import { Masthead } from "../../ui/Masthead";
 import { ThemedBoard } from "../board/ThemedBoard";
 import { ConfirmButton } from "../library/ConfirmButton";
-import { categoryOf, controlLabel, type Side, type TimeControl } from "./clock";
+import { categoryOf, controlLabel, formatClock, type Side, type TimeControl } from "./clock";
 import { eloChange, signed } from "./elo";
 import {
   canRate,
@@ -139,93 +139,128 @@ function Section({ title, children, aside }: { title: string; children: ReactNod
   );
 }
 
-function TimeControls({ value }: { value: TimeControl | null }) {
-  const set = (timeControl: TimeControl | null) => localGame.setSetup({ timeControl });
+/**
+ * The time control, as on Chess.com: one button saying what is chosen ("10 min (Rapid)"); pressed,
+ * it opens every choice by kind in place, and a pick closes it.
+ */
+function TimePicker({ value }: { value: TimeControl | null }) {
+  const [open, setOpen] = useState(false);
+  const pick = (timeControl: TimeControl | null, close = true) => {
+    localGame.setSetup({ timeControl });
+    if (close) setOpen(false);
+  };
   const custom = value && !isPreset(value) ? value : undefined;
-  const key = (tc: TimeControl | null) => controlLabel(tc);
+  const category = categoryOf(value);
+  const Icon = CATEGORIES.find((c) => c.name === category)?.icon ?? (value ? SlidersHorizontal : Endless);
+  const choice = (on: boolean) =>
+    `numeric h-10 border text-[length:var(--text-md)] transition-colors duration-150 ${
+      on ? "border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"
+    }`;
   return (
-    <div role="radiogroup" aria-label="Time control" className="grid gap-2">
-      {CATEGORIES.map(({ name, icon: Icon, controls }) => (
-        <div key={name} className="grid grid-cols-[6.5rem_1fr] items-center">
-          <span className="label flex items-center gap-2 text-ink-2">
-            <Icon aria-hidden size={16} strokeWidth={1.75} />
-            {name}
-          </span>
-          <div className="flex">
-            {controls.map(([minutes, increment], i) => {
-              const tc = { minutes, increment };
-              const on = key(tc) === key(value);
-              return (
-                <button
-                  key={key(tc)}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  aria-label={`${name} ${minutes} + ${increment}`}
-                  onClick={() => set(tc)}
-                  className={`numeric min-w-[4.25rem] border px-2 py-1.5 text-[length:var(--text-sm)] transition-colors duration-150 ${i > 0 ? "-ml-px" : ""} ${
-                    on ? "relative border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"
-                  }`}
-                >
-                  {minutes} + {increment}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-      <div className="grid grid-cols-[6.5rem_1fr] items-center">
-        <span className="label flex items-center gap-2 text-ink-2">
-          <SlidersHorizontal aria-hidden size={16} strokeWidth={1.75} />
-          Other
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="time-controls"
+        aria-label={`Time control: ${value ? `${controlLabel(value)} (${category})` : "Untimed"}`}
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-14 w-full items-center justify-center gap-3 border border-ink-2 px-4 text-ink transition-colors duration-150 hover:border-ink"
+      >
+        <Icon aria-hidden size={20} strokeWidth={1.75} />
+        <span className="font-masthead text-[length:var(--text-xl)] font-bold">
+          {value ? `${controlLabel(value)}` : "Untimed"}
         </span>
-        <div className="flex">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={value === null}
-            onClick={() => set(null)}
-            className={`label flex items-center gap-1.5 border px-3 py-1.5 text-[length:var(--text-sm)] ${
-              value === null ? "relative border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"
-            }`}
-          >
-            <Endless aria-hidden size={15} strokeWidth={1.75} /> Untimed
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={!!custom}
-            onClick={() => set(custom ?? { minutes: 7, increment: 3 })}
-            className={`label -ml-px border px-3 py-1.5 text-[length:var(--text-sm)] ${
-              custom ? "relative border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"
-            }`}
-          >
-            Custom
-          </button>
-        </div>
-      </div>
-      {custom ? (
-        <div className="flex items-center gap-2 pl-[6.5rem] font-body text-[length:var(--text-sm)] text-ink">
-          <input
-            type="number"
-            aria-label="Minutes"
-            min={1}
-            max={180}
-            value={custom.minutes}
-            onChange={(e) => set({ ...custom, minutes: clamp(e.target.valueAsNumber, 1, 180) })}
-            className="numeric w-16 rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1"
-          />
-          <span>min +</span>
-          <input
-            type="number"
-            aria-label="Seconds added per move"
-            min={0}
-            max={60}
-            value={custom.increment}
-            onChange={(e) => set({ ...custom, increment: clamp(e.target.valueAsNumber, 0, 60) })}
-            className="numeric w-16 rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1"
-          />
-          <span>s a move</span>
+        {value ? <span className="label text-ink-2">{category}</span> : null}
+        <ChevronDown
+          aria-hidden
+          size={18}
+          strokeWidth={1.75}
+          className={`ml-auto transition-transform duration-150 ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+      {open ? (
+        <div
+          id="time-controls"
+          role="radiogroup"
+          aria-label="Time control"
+          className="grid gap-3 border-x border-b border-ink-2 p-3"
+        >
+          {CATEGORIES.map(({ name, icon: CategoryIcon, controls }) => (
+            <div key={name}>
+              <p className="label mb-1.5 flex items-center gap-2 text-ink-2">
+                <CategoryIcon aria-hidden size={15} strokeWidth={1.75} />
+                {name}
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {controls.map(([minutes, increment]) => {
+                  const on = !!value && value.minutes === minutes && value.increment === increment;
+                  return (
+                    <button
+                      key={controlLabel({ minutes, increment })}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      aria-label={`${controlLabel({ minutes, increment })} (${name})`}
+                      onClick={() => pick({ minutes, increment })}
+                      className={choice(on)}
+                    >
+                      {controlLabel({ minutes, increment })}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          <div>
+            <p className="label mb-1.5 flex items-center gap-2 text-ink-2">
+              <SlidersHorizontal aria-hidden size={15} strokeWidth={1.75} />
+              More
+            </p>
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={value === null}
+                onClick={() => pick(null)}
+                className={`${choice(value === null)} flex items-center justify-center gap-1.5`}
+              >
+                <Endless aria-hidden size={16} strokeWidth={1.75} /> None
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!!custom}
+                onClick={() => pick(custom ?? { minutes: 7, increment: 3 }, false)}
+                className={choice(!!custom)}
+              >
+                Custom
+              </button>
+            </div>
+            {custom ? (
+              <div className="mt-2 flex items-center gap-2 font-body text-[length:var(--text-sm)] text-ink">
+                <input
+                  type="number"
+                  aria-label="Minutes"
+                  min={1}
+                  max={180}
+                  value={custom.minutes}
+                  onChange={(e) => pick({ ...custom, minutes: clamp(e.target.valueAsNumber, 1, 180) }, false)}
+                  className="numeric w-16 rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1"
+                />
+                <span>min +</span>
+                <input
+                  type="number"
+                  aria-label="Seconds added per move"
+                  min={0}
+                  max={60}
+                  value={custom.increment}
+                  onChange={(e) => pick({ ...custom, increment: clamp(e.target.valueAsNumber, 0, 60) }, false)}
+                  className="numeric w-16 rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1"
+                />
+                <span>s a move</span>
+              </div>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </div>
@@ -302,8 +337,8 @@ function StartOptions({ start }: { start: StartChoice }) {
   );
 }
 
-/** A side of the board on the setup page: who sits there, picked from the list. */
-function SeatStrip({ side, seat, players }: { side: Side; seat: Seat; players: LocalPlayer[] }) {
+/** A side of the board on the setup page: who sits there (picked from the list), and their clock. */
+function SeatStrip({ side, seat, players, clock }: { side: Side; seat: Seat; players: LocalPlayer[]; clock: string }) {
   return (
     <div className="flex items-center justify-between gap-4 py-2">
       <label className="flex min-w-0 items-baseline gap-3">
@@ -312,7 +347,7 @@ function SeatStrip({ side, seat, players }: { side: Side; seat: Seat; players: L
           aria-label={`${SIDE[side]} player`}
           value={seat.id ?? ""}
           onChange={(e) => localGame.seat(side, e.target.value === "" ? undefined : Number(e.target.value))}
-          className="min-w-0 cursor-pointer truncate border-b border-ink-2 bg-transparent pr-2 font-masthead text-[length:var(--text-2xl)] font-bold text-ink hover:border-ink focus:outline-none focus-visible:border-ink"
+          className="min-w-0 cursor-pointer truncate border-b border-ink-2 bg-transparent pr-2 font-masthead text-[length:var(--text-xl)] font-bold text-ink hover:border-ink focus:outline-none focus-visible:border-ink"
         >
           <option value="">Guest</option>
           {players.map((p) => (
@@ -321,8 +356,13 @@ function SeatStrip({ side, seat, players }: { side: Side; seat: Seat; players: L
             </option>
           ))}
         </select>
+        {seat.rating !== undefined ? (
+          <span className="numeric text-[length:var(--text-sm)] text-ink-2">({seat.rating})</span>
+        ) : null}
       </label>
-      <span className="numeric text-[length:var(--text-xl)] text-ink">{seat.rating ?? "—"}</span>
+      <span className="numeric min-w-[8rem] border border-ink px-4 py-1.5 text-center text-[length:var(--text-2xl)] leading-none text-ink">
+        {clock}
+      </span>
     </div>
   );
 }
@@ -518,7 +558,7 @@ export function SetupPage() {
   const seats = { w: seatOf(setup.white), b: seatOf(setup.black) };
   const blocked = startProblem(setup);
   const unfinished = game.plies.length > 0 && !ending;
-  const category = categoryOf(setup.timeControl);
+  const clockFace = setup.timeControl ? formatClock(setup.timeControl.minutes * 60_000) : "—";
 
   return (
     <>
@@ -540,31 +580,10 @@ export function SetupPage() {
         }
       />
 
-      <div className="grid gap-x-8 gap-y-8 py-6 grid-cols-[minmax(17rem,0.8fr)_minmax(0,1.25fr)_21rem] [grid-template-areas:'players_board_options'] max-[1279px]:grid-cols-[minmax(0,1fr)_20rem] max-[1279px]:[grid-template-areas:'board_options''players_options']">
-        <section aria-label="The players" className="[grid-area:players]">
-          <Kicker aside={players.length ? "Elo" : undefined}>The players</Kicker>
-          {playersError ? (
-            <p className="py-3 font-body text-[length:var(--text-sm)] text-ink-2">
-              The list could not be read: {playersError}
-            </p>
-          ) : null}
-          {players.length === 0 && !playersError ? (
-            <p className="py-4 font-body text-[length:var(--text-md)] text-ink-2 italic">
-              No one yet. Add the people who play at this board; each keeps a rating.
-            </p>
-          ) : (
-            <ol>
-              {players.map((p, i) => (
-                <PlayerRow key={`${p.id}:${p.name}:${p.rating}`} player={p} no={i + 1} />
-              ))}
-            </ol>
-          )}
-          <AddPlayer />
-        </section>
-
-        <section aria-label="Start position" className="[grid-area:board]">
-          <div className="mx-auto w-full max-w-[min(100%,calc(100vh-19rem))]">
-            <SeatStrip side="b" seat={seats.b} players={players} />
+      <div className="grid grid-cols-[minmax(0,1fr)_24rem] gap-x-8 py-6 max-[1279px]:grid-cols-[minmax(0,1fr)_21rem]">
+        <section aria-label="Start position" className="border-r border-rule pr-8">
+          <div className="mx-auto w-full max-w-[min(100%,calc(100vh-15rem))]">
+            <SeatStrip side="b" seat={seats.b} players={players} clock={clockFace} />
             {setup.start.kind === "custom" ? (
               <PositionEditor
                 board={setup.start.board}
@@ -580,66 +599,91 @@ export function SetupPage() {
                 label="The start position"
               />
             )}
-            <SeatStrip side="w" seat={seats.w} players={players} />
+            <SeatStrip side="w" seat={seats.w} players={players} clock={clockFace} />
           </div>
         </section>
 
-        <aside aria-label="This game" className="flex flex-col [grid-area:options]">
-          <Kicker>This game</Kicker>
-          <Section
-            title="Sides"
-            aside={
-              <span className="flex gap-1">
-                <Button
-                  variant="secondary"
-                  className="flex items-center gap-1.5 px-2.5 py-1"
-                  onClick={localGame.swapSides}
-                >
-                  <ArrowUpDown aria-hidden size={15} strokeWidth={1.75} /> Swap
-                </Button>
-                <Button
-                  variant="secondary"
-                  className="flex items-center gap-1.5 px-2.5 py-1"
-                  onClick={() => localGame.randomSides()}
-                >
-                  <Shuffle aria-hidden size={15} strokeWidth={1.75} /> Random
-                </Button>
-              </span>
-            }
-          >
-            <p className="font-body text-[length:var(--text-sm)] text-ink-2">
-              {seats.w.name} has White, {seats.b.name} Black. Pick the players beside the board.
+        <aside aria-label="This game" className="flex flex-col gap-3">
+          <TimePicker value={setup.timeControl} />
+          {blocked ? (
+            <p role="status" className="font-body text-[length:var(--text-sm)] text-ink">
+              {blocked}
             </p>
-          </Section>
-          <Section title="Time control" aside={<span className="label text-ink-2">{category}</span>}>
-            <TimeControls value={setup.timeControl} />
-          </Section>
-          <Section title="Start position">
-            <StartOptions start={setup.start} />
-          </Section>
-          <RatedSwitch setup={setup} seats={seats} />
-          <div className="flex items-center justify-between border-b border-rule py-3">
-            <span className="label text-ink">Auto-flip</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={autoFlip}
-              aria-label="Auto-flip"
-              onClick={() => localGame.setAutoFlip(!autoFlip)}
-              className="label min-w-14 border border-ink-2 px-3 py-1 text-ink hover:border-ink"
+          ) : null}
+          <Button
+            variant="primary"
+            className="h-14 w-full text-[length:var(--text-lg)]"
+            disabled={!!blocked}
+            onClick={localGame.start}
+          >
+            Start game
+          </Button>
+
+          <div className="mt-3">
+            <Section
+              title="Sides"
+              aside={
+                <span className="flex gap-1">
+                  <Button
+                    variant="secondary"
+                    className="flex items-center gap-1.5 px-2.5 py-1"
+                    onClick={localGame.swapSides}
+                  >
+                    <ArrowUpDown aria-hidden size={15} strokeWidth={1.75} /> Swap
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    className="flex items-center gap-1.5 px-2.5 py-1"
+                    onClick={() => localGame.randomSides()}
+                  >
+                    <Shuffle aria-hidden size={15} strokeWidth={1.75} /> Random
+                  </Button>
+                </span>
+              }
             >
-              {autoFlip ? "On" : "Off"}
-            </button>
-          </div>
-          <div className="mt-auto pt-6">
-            {blocked ? (
-              <p role="status" className="mb-2 font-body text-[length:var(--text-sm)] text-ink">
-                {blocked}
+              <p className="font-body text-[length:var(--text-sm)] text-ink-2">
+                {seats.w.name} has White, {seats.b.name} Black. Pick the players beside the board.
               </p>
-            ) : null}
-            <Button variant="primary" className="h-12 w-full" disabled={!!blocked} onClick={localGame.start}>
-              Start · {category === "Untimed" ? "Untimed" : `${category} ${controlLabel(setup.timeControl)}`}
-            </Button>
+            </Section>
+            <Section title="Start position">
+              <StartOptions start={setup.start} />
+            </Section>
+            <RatedSwitch setup={setup} seats={seats} />
+            <div className="flex items-center justify-between border-b border-rule py-3">
+              <span className="label text-ink">Auto-flip</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoFlip}
+                aria-label="Auto-flip"
+                onClick={() => localGame.setAutoFlip(!autoFlip)}
+                className="label min-w-14 border border-ink-2 px-3 py-1 text-ink hover:border-ink"
+              >
+                {autoFlip ? "On" : "Off"}
+              </button>
+            </div>
+            <Section
+              title="Players on this computer"
+              aside={players.length ? <span className="label text-ink-2">Elo</span> : undefined}
+            >
+              {playersError ? (
+                <p className="font-body text-[length:var(--text-sm)] text-ink-2">
+                  The list could not be read: {playersError}
+                </p>
+              ) : null}
+              {players.length === 0 && !playersError ? (
+                <p className="font-body text-[length:var(--text-sm)] text-ink-2 italic">
+                  No one yet. Add the people who play at this board; each keeps a rating.
+                </p>
+              ) : (
+                <ol className="border-t border-rule">
+                  {players.map((p, i) => (
+                    <PlayerRow key={`${p.id}:${p.name}:${p.rating}`} player={p} no={i + 1} />
+                  ))}
+                </ol>
+              )}
+              <AddPlayer />
+            </Section>
           </div>
         </aside>
       </div>

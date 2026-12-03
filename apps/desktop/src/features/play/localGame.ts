@@ -182,7 +182,11 @@ function finish(ending: Ending, patch: Partial<PlayState>) {
   const plies = (patch.game ?? before.game).plies.length;
   const rated =
     before.rated && plies >= 2 && w.rating !== undefined && b.rating !== undefined
-      ? eloChange({ rating: w.rating, games: w.games ?? 0 }, { rating: b.rating, games: b.games ?? 0 }, SCORE[ending.result])
+      ? eloChange(
+          { rating: w.rating, games: w.games ?? 0 },
+          { rating: b.rating, games: b.games ?? 0 },
+          SCORE[ending.result],
+        )
       : undefined;
   set({ ...patch, ending, drawOffer: undefined, save: "saving", ratingChange: rated });
   const s = get();

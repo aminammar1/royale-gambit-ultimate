@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryOf, formatClock, press, resume, startClock, stop, timeLeft } from "./clock";
+import { categoryOf, controlLabel, formatClock, press, resume, startClock, stop, timeLeft } from "./clock";
 
 const tenPlusFive = startClock({ minutes: 10, increment: 5 });
 
@@ -77,5 +77,13 @@ describe("categoryOf", () => {
     expect(categoryOf({ minutes: 15, increment: 10 })).toBe("Rapid");
     expect(categoryOf({ minutes: 30, increment: 0 })).toBe("Classical");
     expect(categoryOf(null)).toBe("Untimed");
+  });
+});
+
+describe("controlLabel", () => {
+  it("prints a time control as chess sites do", () => {
+    expect(controlLabel({ minutes: 10, increment: 0 })).toBe("10 min");
+    expect(controlLabel({ minutes: 3, increment: 2 })).toBe("3 | 2");
+    expect(controlLabel(null)).toBe("Untimed");
   });
 });

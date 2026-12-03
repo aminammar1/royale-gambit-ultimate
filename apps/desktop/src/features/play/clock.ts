@@ -80,5 +80,6 @@ export function categoryOf(tc: TimeControl | null): Category {
   return seconds < 180 ? "Bullet" : seconds < 480 ? "Blitz" : seconds < 1500 ? "Rapid" : "Classical";
 }
 
-/** "10 + 5", or "Untimed". */
-export const controlLabel = (tc: TimeControl | null) => (tc ? `${tc.minutes} + ${tc.increment}` : "Untimed");
+/** A time control as chess sites print it: "10 min", "3 | 2", or "Untimed". */
+export const controlLabel = (tc: TimeControl | null) =>
+  !tc ? "Untimed" : tc.increment ? `${tc.minutes} | ${tc.increment}` : `${tc.minutes} min`;
