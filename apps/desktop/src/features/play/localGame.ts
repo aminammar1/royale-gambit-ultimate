@@ -28,7 +28,7 @@ export type Reason = "checkmate" | "stalemate" | DrawReason | "timeout" | "resig
 export type Ending = { result: Result; reason: Reason };
 
 /** Who sits at a side: a player from the list (id, and the rating they sat down with), or a guest. */
-export type Seat = { id?: number; name: string; rating?: number; games?: number };
+export type Seat = { id?: number; name: string; rating?: number; games?: number; avatar?: string | null };
 export const GUEST: Seat = { name: "Guest" };
 
 /** How the game starts: the standard position, a Chess960 one by number, odds, or a set-up board. */
@@ -213,9 +213,9 @@ function finish(ending: Ending, patch: Partial<PlayState>) {
     );
 }
 
-const seatOf = (players: readonly LocalPlayer[], id: number | undefined): Seat => {
+export const seatOf = (players: readonly LocalPlayer[], id: number | undefined): Seat => {
   const p = players.find((x) => x.id === id);
-  return p ? { id: p.id, name: p.name, rating: p.rating, games: p.games } : GUEST;
+  return p ? { id: p.id, name: p.name, rating: p.rating, games: p.games, avatar: p.avatar } : GUEST;
 };
 
 /** The running side's time is already out, its timer not yet fired: the flag decides first. */

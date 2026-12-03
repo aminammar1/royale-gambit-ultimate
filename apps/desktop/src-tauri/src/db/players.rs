@@ -18,6 +18,8 @@ pub struct Player {
     pub rating: i64,
     /// Rated games played.
     pub games: i64,
+    /// The picture's name from the app's set (`src/features/play/avatars.tsx`); none shows initials.
+    pub avatar: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -25,6 +27,8 @@ pub struct Player {
 pub struct PlayerInput {
     pub name: String,
     pub rating: i64,
+    #[serde(default)]
+    pub avatar: Option<String>,
 }
 
 fn invalid(field: &str, message: &str) -> DbError {
@@ -51,6 +55,16 @@ fn checked(input: &PlayerInput) -> Result<String> {
         return Err(invalid("name", "at most 40 letters, on one line"));
     }
     check_rating("rating", input.rating)?;
+    if let Some(avatar) = &input.avatar {
+        let named = !avatar.is_empty()
+            && avatar.len() <= 32
+            && avatar
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        if !named {
+            return Err(invalid("avatar", "not one of the pictures"));
+        }
+    }
     Ok(name.to_string())
 }
 
@@ -67,7 +81,7 @@ fn taken(err: rusqlite::Error) -> DbError {
 pub fn list(db: &Database) -> Result<Vec<Player>> {
     let conn = db.conn()?;
     let mut stmt = conn.prepare(
-        "SELECT id, name, rating, games FROM local_players ORDER BY name COLLATE NOCASE",
+        "SELECT id, name, rating, games, avatar FROM local_players ORDER BY name COLLATE NOCASE",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok(Player {
@@ -75,6 +89,7 @@ pub fn list(db: &Database) -> Result<Vec<Player>> {
             name: r.get(1)?,
             rating: r.get(2)?,
             games: r.get(3)?,
+            avatar: r.get(4)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -84,8 +99,8 @@ pub fn add(db: &Database, input: &PlayerInput, now: i64) -> Result<Player> {
     let name = checked(input)?;
     let conn = db.conn()?;
     conn.execute(
-        "INSERT INTO local_players (name, rating, created_at) VALUES (?1, ?2, ?3)",
-        params![name, input.rating, now],
+        "INSERT INTO local_players (name, rating, avatar, created_at) VALUES (?1, ?2, ?3, ?4)",
+        params![name, input.rating, input.avatar, now],
     )
     .map_err(taken)?;
     Ok(Player {
@@ -93,6 +108,7 @@ pub fn add(db: &Database, input: &PlayerInput, now: i64) -> Result<Player> {
         name,
         rating: input.rating,
         games: 0,
+        avatar: input.avatar.clone(),
     })
 }
 
@@ -101,8 +117,8 @@ pub fn update(db: &Database, id: i64, input: &PlayerInput) -> Result<()> {
     let conn = db.conn()?;
     let n = conn
         .execute(
-            "UPDATE local_players SET name = ?1, rating = ?2 WHERE id = ?3",
-            params![name, input.rating, id],
+            "UPDATE local_players SET name = ?1, rating = ?2, avatar = ?3 WHERE id = ?4",
+            params![name, input.rating, input.avatar, id],
         )
         .map_err(taken)?;
     if n == 0 {
@@ -125,6 +141,7 @@ mod tests {
         PlayerInput {
             name: name.into(),
             rating,
+            avatar: None,
         }
     }
 
@@ -162,6 +179,16 @@ mod tests {
         assert_eq!(field(add(&db, &input(&"x".repeat(41), 1200), 2)), "name");
         assert_eq!(field(add(&db, &input("Zoé", 99), 2)), "rating");
         assert_eq!(field(add(&db, &input("Zoé", 3501), 2)), "rating");
+        let with = |avatar: &str| PlayerInput {
+            avatar: Some(avatar.into()),
+            ..input("Zoé", 1200)
+        };
+        assert_eq!(field(add(&db, &with("../x.png"), 2)), "avatar");
+        assert_eq!(field(add(&db, &with(""), 2)), "avatar");
+        let zoe = add(&db, &with("piece-knight"), 2).unwrap();
+        assert_eq!(zoe.avatar.as_deref(), Some("piece-knight"));
+        update(&db, zoe.id, &input("Zoé", 1200)).unwrap();
+        assert_eq!(list(&db).unwrap()[1].avatar, None);
         assert!(matches!(
             update(&db, 999, &input("Zoé", 1200)),
             Err(DbError::Invalid { field, .. }) if field == "id"

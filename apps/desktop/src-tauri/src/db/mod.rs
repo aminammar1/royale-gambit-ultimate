@@ -24,6 +24,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("migrations/0005_settings.sql")),
     M::up(include_str!("migrations/0006_local_games.sql")),
     M::up(include_str!("migrations/0007_local_players.sql")),
+    M::up(include_str!("migrations/0008_player_avatar.sql")),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]

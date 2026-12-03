@@ -4,12 +4,18 @@ import {
   Dices,
   Hourglass,
   Infinity as Endless,
+  LayoutGrid,
   Pencil,
+  Play,
+  RefreshCw,
   Rocket,
   Shuffle,
   SlidersHorizontal,
   Timer,
   Trash2,
+  Trophy,
+  UserPlus,
+  Users,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -18,16 +24,20 @@ import { useEdition } from "../../app/edition";
 import { editionDate } from "../../app/editionDate";
 import { START_FEN } from "../../chess/game";
 import { ODDS, randomChess960 } from "../../chess/starts";
-import { MAX_RATING, MIN_RATING, type LocalPlayer } from "../../db/players";
+import { MAX_RATING, MIN_RATING, type LocalPlayer, type PlayerInput } from "../../db/players";
+import { useSettings } from "../../db/settings";
 import { Button } from "../../ui/Button";
 import { Masthead } from "../../ui/Masthead";
 import { ThemedBoard } from "../board/ThemedBoard";
+import { piecesFor } from "../board/pieces";
+import { Avatar, AvatarPicker } from "./avatars";
 import { ConfirmButton } from "../library/ConfirmButton";
 import { categoryOf, controlLabel, formatClock, type Side, type TimeControl } from "./clock";
 import { eloChange, signed } from "./elo";
 import {
   canRate,
   localGame,
+  seatOf,
   startFenOf,
   startProblem,
   usePlay,
@@ -127,15 +137,68 @@ function Chips<T extends string>({
   );
 }
 
-function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
+/** One option of the game, as a row: its icon, its name and what it means now, its control. */
+function OptionRow({
+  icon: Icon,
+  title,
+  detail,
+  control,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  detail?: ReactNode;
+  control?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
-    <section className="border-b border-rule py-4" aria-label={title}>
-      <div className="mb-3 flex items-baseline justify-between">
-        <h2 className="label text-ink">{title}</h2>
-        {aside}
+    <section aria-label={title} className="px-4 py-3.5">
+      <div className="flex items-center gap-3">
+        <Icon aria-hidden size={18} strokeWidth={1.75} className="shrink-0 text-ink" />
+        <div className="min-w-0 flex-1">
+          <h2 className="label text-ink">{title}</h2>
+          {detail ? (
+            <p className="mt-0.5 font-body text-[length:var(--text-sm)] leading-snug text-ink-2">{detail}</p>
+          ) : null}
+        </div>
+        {control}
       </div>
-      {children}
+      {children ? <div className="mt-3 pl-[30px]">{children}</div> : null}
     </section>
+  );
+}
+
+/** An on/off switch: a square knob that slides, inked when on. */
+function Switch({
+  label,
+  on,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  on: boolean;
+  disabled?: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onChange}
+      className={`relative h-6 w-11 shrink-0 rounded-[var(--radius)] border border-ink transition-colors duration-150 disabled:opacity-40 ${
+        on ? "bg-ink" : "bg-paper"
+      }`}
+    >
+      <span
+        aria-hidden
+        className={`absolute top-[3px] left-[3px] size-4 rounded-[1px] transition-transform duration-150 ${
+          on ? "translate-x-5 bg-paper" : "bg-ink"
+        }`}
+      />
+    </button>
   );
 }
 
@@ -340,101 +403,163 @@ function StartOptions({ start }: { start: StartChoice }) {
 /** A side of the board on the setup page: who sits there (picked from the list), and their clock. */
 function SeatStrip({ side, seat, players, clock }: { side: Side; seat: Seat; players: LocalPlayer[]; clock: string }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-2">
-      <label className="flex min-w-0 items-baseline gap-3">
-        <span className="label w-12 shrink-0 text-ink-2">{SIDE[side]}</span>
-        <select
-          aria-label={`${SIDE[side]} player`}
-          value={seat.id ?? ""}
-          onChange={(e) => localGame.seat(side, e.target.value === "" ? undefined : Number(e.target.value))}
-          className="min-w-0 cursor-pointer truncate border-b border-ink-2 bg-transparent pr-2 font-masthead text-[length:var(--text-xl)] font-bold text-ink hover:border-ink focus:outline-none focus-visible:border-ink"
-        >
-          <option value="">Guest</option>
-          {players.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        {seat.rating !== undefined ? (
-          <span className="numeric text-[length:var(--text-sm)] text-ink-2">({seat.rating})</span>
-        ) : null}
-      </label>
-      <span className="numeric min-w-[8rem] border border-ink px-4 py-1.5 text-center text-[length:var(--text-2xl)] leading-none text-ink">
+    <div className="flex items-center justify-between gap-3 py-2.5">
+      <div className="flex min-w-0 items-center gap-3">
+        <Avatar name={seat.name} avatar={seat.avatar} size={44} />
+        <div className="min-w-0">
+          <label className="relative flex min-w-0 items-center">
+            <span className="sr-only">{SIDE[side]} player</span>
+            <select
+              aria-label={`${SIDE[side]} player`}
+              value={seat.id ?? ""}
+              onChange={(e) => localGame.seat(side, e.target.value === "" ? undefined : Number(e.target.value))}
+              className="max-w-full min-w-0 cursor-pointer appearance-none truncate bg-transparent font-masthead text-[length:var(--text-xl)] leading-tight font-bold text-ink hover:underline focus:outline-none focus-visible:underline"
+            >
+              <option value="">Guest</option>
+              {players.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              aria-hidden
+              size={16}
+              strokeWidth={2}
+              className="pointer-events-none ml-1 shrink-0 text-ink-2"
+            />
+          </label>
+          <p className="flex items-center gap-2 text-[length:var(--text-sm)] text-ink-2">
+            <SideKing side={side} />
+            <span className="label">{SIDE[side]}</span>
+            {seat.rating !== undefined ? <span className="numeric">· {seat.rating}</span> : null}
+          </p>
+        </div>
+      </div>
+      <span className="numeric min-w-[6.5rem] shrink-0 rounded-[var(--radius)] border border-ink px-3 py-1.5 text-center text-[length:var(--text-xl)] leading-none text-ink @3xl:min-w-[8rem] @3xl:text-[length:var(--text-2xl)]">
         {clock}
       </span>
     </div>
   );
 }
 
-/** One player in the list, with their rating; edited in place. */
-function PlayerRow({ player, no }: { player: LocalPlayer; no: number }) {
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(player.name);
-  const [rating, setRating] = useState(String(player.rating));
+/** The side's own king, small, so White and Black read the same in both editions. */
+function SideKing({ side }: { side: Side }) {
+  const king = piecesFor(useSettings((x) => x.pieces))[`${side}K`];
+  return (
+    <span aria-hidden className="block size-4 shrink-0">
+      {king ? king() : null}
+    </span>
+  );
+}
+
+/** A player's name, rating and picture, as a form: adding one, or changing one in place. */
+function PlayerForm({
+  initial,
+  submit,
+  onDone,
+  onCancel,
+  submitLabel,
+  prefix,
+}: {
+  initial: PlayerInput;
+  submit: (player: PlayerInput) => Promise<unknown>;
+  onDone: () => void;
+  onCancel: () => void;
+  submitLabel: string;
+  prefix: string;
+}) {
+  const [name, setName] = useState(initial.name);
+  const [rating, setRating] = useState(String(initial.rating));
+  const [avatar, setAvatar] = useState(initial.avatar ?? null);
   const [error, setError] = useState<string>();
   const save = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      await localGame.updatePlayer(player.id, { name, rating: Number(rating) });
-      setEditing(false);
+      await submit({ name, rating: Number(rating), avatar });
       setError(undefined);
+      onDone();
     } catch (err) {
       setError(problem(err));
     }
   };
+  return (
+    <form onSubmit={(e) => void save(e)} className="grid grid-cols-[minmax(0,1fr)] gap-3 py-3" aria-label={submitLabel}>
+      <div className="flex items-center gap-3">
+        <Avatar name={name || "?"} avatar={avatar} size={44} />
+        <input
+          aria-label={`${prefix}name`}
+          placeholder="Name"
+          value={name}
+          maxLength={40}
+          autoFocus
+          onChange={(e) => setName(e.target.value)}
+          className="h-10 min-w-0 flex-1 rounded-[var(--radius)] border border-ink-2 bg-paper px-3 font-body text-ink placeholder:text-ink-2 focus:border-ink focus:outline-none"
+        />
+        <input
+          aria-label={`${prefix}rating`}
+          type="number"
+          min={MIN_RATING}
+          max={MAX_RATING}
+          value={rating}
+          onChange={(e) => setRating(e.target.value)}
+          className="numeric h-10 w-20 shrink-0 rounded-[var(--radius)] border border-ink-2 bg-paper px-2 text-ink focus:border-ink focus:outline-none"
+        />
+      </div>
+      <AvatarPicker name={name} value={avatar} onPick={setAvatar} />
+      <p className="font-body text-[length:var(--text-sm)] text-ink-2">
+        {error ?? `Rating ${MIN_RATING} to ${MAX_RATING}; rated games move it.`}
+      </p>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" className="px-3 py-1.5" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" disabled={!name.trim()} className="px-4 py-1.5">
+          {submitLabel}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** One player in the list: picture, name, games, rating; edited in place. */
+function PlayerRow({ player, no }: { player: LocalPlayer; no: number }) {
+  const [editing, setEditing] = useState(false);
   if (editing)
     return (
-      <li className="border-b border-rule py-3">
-        <form onSubmit={(e) => void save(e)} className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto] items-center gap-2">
-          <input
-            aria-label="Name"
-            value={name}
-            maxLength={40}
-            onChange={(e) => setName(e.target.value)}
-            className="min-w-0 rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1 font-body text-ink"
-          />
-          <input
-            aria-label="Rating"
-            type="number"
-            min={MIN_RATING}
-            max={MAX_RATING}
-            value={rating}
-            onChange={(e) => setRating(e.target.value)}
-            className="numeric rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1 text-ink"
-          />
-          <span className="flex gap-1">
-            <Button type="submit" variant="primary" className="px-3 py-1">
-              Save
-            </Button>
-            <Button variant="ghost" className="px-2 py-1" onClick={() => setEditing(false)}>
-              Cancel
-            </Button>
-          </span>
-        </form>
-        {error ? <p className="mt-1 font-body text-[length:var(--text-sm)] text-ink-2">{error}</p> : null}
+      <li className="border-b border-rule px-4 last:border-b-0">
+        <PlayerForm
+          initial={player}
+          submit={(p) => localGame.updatePlayer(player.id, p)}
+          onDone={() => setEditing(false)}
+          onCancel={() => setEditing(false)}
+          submitLabel="Save"
+          prefix=""
+        />
       </li>
     );
   return (
     <li
       aria-label={`No. ${no}, ${player.name}, ${player.rating}`}
-      className="group grid grid-cols-[minmax(0,1fr)_4rem_auto] items-center gap-2 border-b border-rule py-2.5"
+      className="group flex items-center gap-3 border-b border-rule px-4 py-2.5 last:border-b-0"
     >
-      <span className="min-w-0">
-        <span className="block truncate font-masthead text-[length:var(--text-xl)] font-bold text-ink">
+      <Avatar name={player.name} avatar={player.avatar} size={40} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-masthead text-[length:var(--text-lg)] leading-tight font-bold text-ink">
           {player.name}
         </span>
-        <span className="block truncate font-body text-[length:var(--text-sm)] text-ink-2 italic">
+        <span className="block truncate font-body text-[length:var(--text-sm)] text-ink-2">
           {player.games === 0 ? "No rated games yet" : `${player.games} rated game${player.games === 1 ? "" : "s"}`}
         </span>
       </span>
-      <span className="numeric text-right text-[length:var(--text-xl)] font-medium text-ink">{player.rating}</span>
-      <span className="flex justify-end gap-1 opacity-60 group-hover:opacity-100 focus-within:opacity-100">
+      <span className="numeric text-[length:var(--text-lg)] font-medium text-ink">{player.rating}</span>
+      <span className="flex gap-0.5 opacity-50 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
         <button
           type="button"
           aria-label={`Edit ${player.name}`}
+          title="Edit"
           onClick={() => setEditing(true)}
-          className="p-1.5 text-ink hover:bg-paper-2"
+          className="rounded-[var(--radius)] p-1.5 text-ink hover:bg-paper-2"
         >
           <Pencil aria-hidden size={15} strokeWidth={1.75} />
         </button>
@@ -442,7 +567,7 @@ function PlayerRow({ player, no }: { player: LocalPlayer; no: number }) {
           onConfirm={() => void localGame.removePlayer(player.id)}
           label={`Remove ${player.name}`}
           armedLabel={`Remove ${player.name}? Click again`}
-          className="label p-1.5 text-ink hover:bg-paper-2 data-[armed=true]:border data-[armed=true]:border-ink data-[armed=true]:px-2"
+          className="label rounded-[var(--radius)] p-1.5 text-ink hover:bg-paper-2 data-[armed=true]:border data-[armed=true]:border-ink data-[armed=true]:px-2"
         >
           <Trash2 aria-hidden size={15} strokeWidth={1.75} />
         </ConfirmButton>
@@ -451,98 +576,67 @@ function PlayerRow({ player, no }: { player: LocalPlayer; no: number }) {
   );
 }
 
-function AddPlayer() {
-  const [name, setName] = useState("");
-  const [rating, setRating] = useState("1200");
-  const [error, setError] = useState<string>();
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    try {
-      await localGame.addPlayer({ name, rating: Number(rating) });
-      setName("");
-      setRating("1200");
-      setError(undefined);
-    } catch (err) {
-      setError(problem(err));
-    }
-  };
+/** The people who play at this computer, and adding one. */
+function Players({ players, error }: { players: LocalPlayer[]; error?: string }) {
+  const [adding, setAdding] = useState(false);
   return (
-    <form onSubmit={(e) => void add(e)} className="pt-4" aria-label="Add a player">
-      <p className="label text-ink-2">Add a player</p>
-      <div className="mt-2 grid grid-cols-[minmax(0,1fr)_5.5rem_auto] gap-2">
-        <input
-          aria-label="New player's name"
-          placeholder="Name"
-          value={name}
-          maxLength={40}
-          onChange={(e) => setName(e.target.value)}
-          className="min-w-0 rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1.5 font-body text-ink placeholder:text-ink-2"
-        />
-        <input
-          aria-label="New player's rating"
-          type="number"
-          min={MIN_RATING}
-          max={MAX_RATING}
-          value={rating}
-          onChange={(e) => setRating(e.target.value)}
-          className="numeric rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1.5 text-ink"
-        />
-        <Button type="submit" variant="secondary" disabled={!name.trim()} className="px-3 py-1.5">
-          Add
-        </Button>
+    <section aria-label="Players on this computer" className="rounded-[var(--radius)] border border-ink-2">
+      <div className="flex items-center gap-3 border-b border-rule px-4 py-3">
+        <Users aria-hidden size={18} strokeWidth={1.75} className="text-ink" />
+        <h2 className="label flex-1 text-ink">Players</h2>
+        {!adding ? (
+          <Button variant="secondary" className="flex items-center gap-1.5 px-2.5 py-1" onClick={() => setAdding(true)}>
+            <UserPlus aria-hidden size={15} strokeWidth={1.75} /> Add a player
+          </Button>
+        ) : null}
       </div>
-      <p className="mt-1 font-body text-[length:var(--text-sm)] text-ink-2">
-        {error ?? `Your own rating, ${MIN_RATING} to ${MAX_RATING}. Rated games move it.`}
-      </p>
-    </form>
+      {error ? (
+        <p className="px-4 py-3 font-body text-[length:var(--text-sm)] text-ink-2">
+          The list could not be read: {error}
+        </p>
+      ) : null}
+      {adding ? (
+        <div className="border-b border-rule px-4">
+          <PlayerForm
+            initial={{ name: "", rating: 1200, avatar: null }}
+            submit={(p) => localGame.addPlayer(p)}
+            onDone={() => setAdding(false)}
+            onCancel={() => setAdding(false)}
+            submitLabel="Add"
+            prefix="New player's "
+          />
+        </div>
+      ) : null}
+      {players.length === 0 && !error && !adding ? (
+        <p className="px-4 py-4 font-body text-[length:var(--text-sm)] text-ink-2 italic">
+          No one yet. Add the people who play at this board; each keeps a rating and a picture.
+        </p>
+      ) : players.length ? (
+        <ol>
+          {players.map((p, i) => (
+            <PlayerRow key={`${p.id}:${p.name}:${p.rating}:${p.avatar ?? ""}`} player={p} no={i + 1} />
+          ))}
+        </ol>
+      ) : null}
+    </section>
   );
 }
 
-function RatedSwitch({ setup, seats }: { setup: Setup; seats: Record<Side, Seat> }) {
-  const allowed = canRate(setup);
-  const on = setup.rated && allowed;
+function stakesLine(setup: Setup, seats: Record<Side, Seat>): string {
+  if (!canRate(setup)) return "Only between two listed players, from the usual start or Chess960.";
   const { w, b } = seats;
-  const stakes =
-    on && w.rating !== undefined && b.rating !== undefined
-      ? ([1, 0.5, 0] as const).map((score) =>
-          eloChange(
-            { rating: w.rating ?? 0, games: w.games ?? 0 },
-            { rating: b.rating ?? 0, games: b.games ?? 0 },
-            score,
-          ),
-        )
-      : undefined;
-  return (
-    <Section
-      title="Rated"
-      aside={
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label="Rated"
-          disabled={!allowed}
-          onClick={() => localGame.setSetup({ rated: !setup.rated })}
-          className="label min-w-14 border border-ink-2 px-3 py-1 text-ink hover:border-ink disabled:opacity-50"
-        >
-          {on ? "On" : "Off"}
-        </button>
-      }
-    >
-      <p className="font-body text-[length:var(--text-sm)] text-ink-2">
-        {!allowed
-          ? "Rated games are between two players from the list, from the usual start or Chess960."
-          : stakes
-            ? `${w.name}: win ${signed(stakes[0].w)} · draw ${signed(stakes[1].w)} · loss ${signed(stakes[2].w)}`
-            : "A friendly game: no rating moves."}
-      </p>
-    </Section>
+  if (!setup.rated || w.rating === undefined || b.rating === undefined) return "A friendly game: no rating moves.";
+  const [win, draw, loss] = ([1, 0.5, 0] as const).map(
+    (score) =>
+      eloChange({ rating: w.rating ?? 0, games: w.games ?? 0 }, { rating: b.rating ?? 0, games: b.games ?? 0 }, score)
+        .w,
   );
+  return `${w.name}: win ${signed(win)} · draw ${signed(draw)} · loss ${signed(loss)}`;
 }
 
 /**
- * Play's first page (as `bots-roster.png` sets out the bot list): who plays, with what time and
- * from which position, the board showing the start and each player at their side.
+ * Play's first page, laid out as on Chess.com: the board with both players and their clocks, and
+ * beside it (under it, in a narrow window) the time control, Start, the options and the players.
  */
 export function SetupPage() {
   const edition = useEdition();
@@ -551,17 +645,14 @@ export function SetupPage() {
     void localGame.loadPlayers();
   }, []);
 
-  const seatOf = (id?: number): Seat => {
-    const p = players.find((x) => x.id === id);
-    return p ? { id: p.id, name: p.name, rating: p.rating, games: p.games } : { name: "Guest" };
-  };
-  const seats = { w: seatOf(setup.white), b: seatOf(setup.black) };
+  const seats = { w: seatOf(players, setup.white), b: seatOf(players, setup.black) };
   const blocked = startProblem(setup);
   const unfinished = game.plies.length > 0 && !ending;
   const clockFace = setup.timeControl ? formatClock(setup.timeControl.minutes * 60_000) : "—";
+  const iconButton = "flex size-9 items-center justify-center p-0!";
 
   return (
-    <>
+    <div className="@container">
       <Masthead
         kicker="Section B · Play"
         title="A game at this board"
@@ -580,9 +671,9 @@ export function SetupPage() {
         }
       />
 
-      <div className="grid grid-cols-[minmax(0,1fr)_24rem] gap-x-8 py-6 max-[1279px]:grid-cols-[minmax(0,1fr)_21rem]">
-        <section aria-label="Start position" className="border-r border-rule pr-8">
-          <div className="mx-auto w-full max-w-[min(100%,calc(100vh-15rem))]">
+      <div className="mx-auto grid max-w-[max(18rem,min(40rem,calc(100vh-20rem)))] gap-8 py-6 @4xl:max-w-none @4xl:grid-cols-[minmax(0,1fr)_22rem] @6xl:grid-cols-[minmax(0,1fr)_25rem]">
+        <section aria-label="Start position" className="min-w-0">
+          <div className="mx-auto w-full max-w-[min(100%,calc(100vh-20rem))] min-w-[18rem]">
             <SeatStrip side="b" seat={seats.b} players={players} clock={clockFace} />
             {setup.start.kind === "custom" ? (
               <PositionEditor
@@ -603,90 +694,77 @@ export function SetupPage() {
           </div>
         </section>
 
-        <aside aria-label="This game" className="flex flex-col gap-3">
+        <aside aria-label="This game" className="flex min-w-0 flex-col gap-3">
           <TimePicker value={setup.timeControl} />
+          <Button
+            variant="primary"
+            className="flex h-14 w-full items-center justify-center gap-2.5 text-[length:var(--text-lg)]"
+            disabled={!!blocked}
+            onClick={localGame.start}
+          >
+            <Play aria-hidden size={18} strokeWidth={2} fill="currentColor" /> Start game
+          </Button>
           {blocked ? (
             <p role="status" className="font-body text-[length:var(--text-sm)] text-ink">
               {blocked}
             </p>
           ) : null}
-          <Button
-            variant="primary"
-            className="h-14 w-full text-[length:var(--text-lg)]"
-            disabled={!!blocked}
-            onClick={localGame.start}
-          >
-            Start game
-          </Button>
 
-          <div className="mt-3">
-            <Section
+          <div className="mt-2 divide-y divide-rule rounded-[var(--radius)] border border-ink-2">
+            <OptionRow
+              icon={ArrowUpDown}
               title="Sides"
-              aside={
+              detail={`${seats.w.name} White · ${seats.b.name} Black`}
+              control={
                 <span className="flex gap-1">
                   <Button
                     variant="secondary"
-                    className="flex items-center gap-1.5 px-2.5 py-1"
+                    className={iconButton}
                     onClick={localGame.swapSides}
+                    aria-label="Swap sides"
+                    title="Swap sides"
                   >
-                    <ArrowUpDown aria-hidden size={15} strokeWidth={1.75} /> Swap
+                    <ArrowUpDown aria-hidden size={15} strokeWidth={1.75} />
                   </Button>
                   <Button
                     variant="secondary"
-                    className="flex items-center gap-1.5 px-2.5 py-1"
+                    className={iconButton}
                     onClick={() => localGame.randomSides()}
+                    aria-label="Random sides"
+                    title="Random sides"
                   >
-                    <Shuffle aria-hidden size={15} strokeWidth={1.75} /> Random
+                    <Shuffle aria-hidden size={15} strokeWidth={1.75} />
                   </Button>
                 </span>
               }
-            >
-              <p className="font-body text-[length:var(--text-sm)] text-ink-2">
-                {seats.w.name} has White, {seats.b.name} Black. Pick the players beside the board.
-              </p>
-            </Section>
-            <Section title="Start position">
+            />
+            <OptionRow icon={LayoutGrid} title="Start position">
               <StartOptions start={setup.start} />
-            </Section>
-            <RatedSwitch setup={setup} seats={seats} />
-            <div className="flex items-center justify-between border-b border-rule py-3">
-              <span className="label text-ink">Auto-flip</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={autoFlip}
-                aria-label="Auto-flip"
-                onClick={() => localGame.setAutoFlip(!autoFlip)}
-                className="label min-w-14 border border-ink-2 px-3 py-1 text-ink hover:border-ink"
-              >
-                {autoFlip ? "On" : "Off"}
-              </button>
-            </div>
-            <Section
-              title="Players on this computer"
-              aside={players.length ? <span className="label text-ink-2">Elo</span> : undefined}
-            >
-              {playersError ? (
-                <p className="font-body text-[length:var(--text-sm)] text-ink-2">
-                  The list could not be read: {playersError}
-                </p>
-              ) : null}
-              {players.length === 0 && !playersError ? (
-                <p className="font-body text-[length:var(--text-sm)] text-ink-2 italic">
-                  No one yet. Add the people who play at this board; each keeps a rating.
-                </p>
-              ) : (
-                <ol className="border-t border-rule">
-                  {players.map((p, i) => (
-                    <PlayerRow key={`${p.id}:${p.name}:${p.rating}`} player={p} no={i + 1} />
-                  ))}
-                </ol>
-              )}
-              <AddPlayer />
-            </Section>
+            </OptionRow>
+            <OptionRow
+              icon={Trophy}
+              title="Rated"
+              detail={stakesLine(setup, seats)}
+              control={
+                <Switch
+                  label="Rated"
+                  on={setup.rated && canRate(setup)}
+                  disabled={!canRate(setup)}
+                  onChange={() => localGame.setSetup({ rated: !setup.rated })}
+                />
+              }
+            />
+            <OptionRow
+              icon={RefreshCw}
+              title="Auto-flip"
+              detail="The board turns to the side to move."
+              control={<Switch label="Auto-flip" on={autoFlip} onChange={() => localGame.setAutoFlip(!autoFlip)} />}
+            />
           </div>
+
+          <Players players={players} error={playersError} />
         </aside>
       </div>
-    </>
+    </div>
   );
 }
