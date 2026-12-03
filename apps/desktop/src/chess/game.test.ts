@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   START_FEN,
+  canMate,
+  drawReason,
   fenAt,
   inCheck,
   isPromotion,
@@ -252,5 +254,112 @@ describe("the pieces on the board", () => {
 
   it("thirty-two at the start", () => {
     expect(placement(START_FEN)).toHaveLength(32);
+  });
+});
+
+describe("draws the rules make on their own", () => {
+  const after = (sans: string[], start = START_FEN) => {
+    const r = load(`[SetUp "1"]\n[FEN "${start}"]\n\n${sans.join(" ")}`);
+    if (!r.ok) throw new Error(r.error);
+    return r.game;
+  };
+
+  it("threefold repetition, counted from the moves", () => {
+    const shuffle = ["Nf3", "Nf6", "Ng1", "Ng8"];
+    const twice = after([...shuffle, ...shuffle]);
+    expect(drawReason(twice, twice.plies.length)).toBe("threefold");
+    expect(drawReason(twice, 4)).toBeUndefined();
+  });
+
+  it("threefold, even when an en passant capture looks possible but is not legal", () => {
+    // After e4 the d4 pawn could take en passant, but it is pinned along the fourth rank, so the
+    // position repeats as the same position.
+    const g = after(
+      ["e4", "Ka5", "Kd1", "Ka4", "Ke1", "Ka5", "Kd1", "Ka4", "Ke1"],
+      "8/8/8/8/k2p3R/8/4P3/4K3 w - - 0 1",
+    );
+    expect(drawReason(g, 9)).toBe("threefold");
+    expect(drawReason(g, 5)).toBeUndefined();
+  });
+
+  it("fifty moves without a capture or a pawn move", () => {
+    const g = after(["Ra2"], "7k/8/8/8/8/8/8/R6K w - - 99 80");
+    expect(drawReason(g, 1)).toBe("fifty-moves");
+    expect(drawReason(g, 0)).toBeUndefined();
+  });
+
+  it("insufficient material: kings only, or a lone minor piece", () => {
+    const g = after(["Kxb2"], "7K/8/8/8/8/8/1Q6/2k5 b - - 0 1");
+    expect(drawReason(g, 1)).toBe("insufficient");
+    expect(drawReason(newGame("8/8/8/8/8/8/1N6/K6k w - - 0 1"), 0)).toBe("insufficient");
+    expect(drawReason(newGame("8/8/8/8/8/8/1R6/K6k w - - 0 1"), 0)).toBeUndefined();
+  });
+
+  it("checkmate is not a draw, even on the hundredth half-move", () => {
+    const g = after(["Ra8#"], "6k1/5ppp/8/8/8/8/8/R5K1 w - - 99 80");
+    expect(drawReason(g, 1)).toBeUndefined();
+  });
+});
+
+describe("who can still mate, for a flag that falls (Lichess's rule, from chessops)", () => {
+  it("a king alone, or king and one minor against a bare king, cannot", () => {
+    expect(canMate("8/8/8/8/8/8/8/K6k w - - 0 1", "w")).toBe(false);
+    expect(canMate("8/8/8/8/8/8/1N6/K6k w - - 0 1", "w")).toBe(false);
+    expect(canMate("8/8/8/8/8/8/1B6/K6k w - - 0 1", "w")).toBe(false);
+  });
+
+  it("a pawn, a rook, or a knight against pieces that can block, can", () => {
+    expect(canMate("8/8/8/8/8/8/1P6/K6k w - - 0 1", "w")).toBe(true);
+    expect(canMate("8/8/8/8/8/8/1R6/K6k w - - 0 1", "w")).toBe(true);
+    expect(canMate("8/8/8/8/8/6p1/1N6/K6k w - - 0 1", "w")).toBe(true);
+  });
+});
+
+describe("the PGN of a game ended off the board", () => {
+  it("carries the result it is given, not the board's", () => {
+    const g = play(newGame(), 0, "e2", "e4");
+    if (!g) throw new Error("e4 is legal");
+    expect(toPgn(g, "0-1")).toContain('[Result "0-1"]');
+    expect(toPgn(g)).toContain('[Result "*"]');
+  });
+});
+
+/** The value, or a failed test saying the move was refused. */
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("the move was refused");
+  return value;
+}
+
+describe("the special moves (M1 acceptance)", () => {
+  it("no castling out of, through or into check", () => {
+    // A black rook on f8 covers f1, the square the king crosses.
+    const through = "5r1k/8/8/8/8/8/8/R3K2R w KQ - 0 1";
+    expect(play(newGame(through), 0, "e1", "g1")).toBeUndefined();
+    expect(legalTargets(through, "e1").map((t) => t.square)).not.toContain("g1");
+    // The other side is free.
+    expect(play(newGame(through), 0, "e1", "c1")?.plies[0].san).toMatch(/^O-O-O/);
+    // In check: no castling at all.
+    const checked = "4r2k/8/8/8/8/8/8/R3K2R w KQ - 0 1";
+    expect(play(newGame(checked), 0, "e1", "g1")).toBeUndefined();
+    expect(play(newGame(checked), 0, "e1", "c1")).toBeUndefined();
+  });
+
+  it("en passant, only on the move right after the double step", () => {
+    const start = "4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1";
+    const doubled = play(newGame(start), 0, "d7", "d5");
+    if (!doubled) throw new Error("d5 is legal");
+    expect(legalTargets(fenAt(doubled, 1), "e5")).toContainEqual({ square: "d6", capture: true });
+    const taken = play(doubled, 1, "e5", "d6");
+    expect(taken?.plies[1].san).toBe("exd6");
+    expect(placement(fenAt(must(taken), 2)).some((p) => p.square === "d5")).toBe(false);
+    // One move later the right is gone.
+    const waited = must(play(must(play(doubled, 1, "e1", "e2")), 2, "e8", "e7"));
+    expect(play(waited, 3, "e5", "d6")).toBeUndefined();
+  });
+
+  it.each(["q", "r", "b", "n"])("a pawn promotes to %s", (piece) => {
+    const g = play(newGame("8/4P3/8/8/8/8/k7/4K3 w - - 0 1"), 0, "e7", "e8", piece);
+    expect(g?.plies[0].san.startsWith(`e8=${piece.toUpperCase()}`)).toBe(true);
+    expect(placement(fenAt(must(g), 1))).toContainEqual({ square: "e8", piece: `w${piece.toUpperCase()}` });
   });
 });

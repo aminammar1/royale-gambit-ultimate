@@ -24,7 +24,18 @@ function rows(game: Game): Row[] {
 }
 
 /** The score sheet: every move a button that takes the board there; the current move boxed. */
-export function ScoreSheet({ game, cursor, onGo }: { game: Game; cursor: number; onGo: (ply: number) => void }) {
+export function ScoreSheet({
+  game,
+  cursor,
+  onGo,
+  empty = "No moves yet. Play one on the board, or set up a position below.",
+}: {
+  game: Game;
+  cursor: number;
+  onGo: (ply: number) => void;
+  /** What the sheet says before the first move. */
+  empty?: string;
+}) {
   const current = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     // Braces matter: scrollIntoView returns a promise in newer engines, and an effect may only
@@ -53,7 +64,7 @@ export function ScoreSheet({ game, cursor, onGo }: { game: Game; cursor: number;
   if (list.length === 0) {
     return (
       <p className="mt-4 font-body text-[length:var(--text-sm)] text-ink-2 italic">
-        No moves yet. Play one on the board, or set up a position below.
+        {empty}
       </p>
     );
   }

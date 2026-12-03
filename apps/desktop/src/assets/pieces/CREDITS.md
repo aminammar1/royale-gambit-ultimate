@@ -12,5 +12,7 @@ Staunton folders are not free).
 | rhosgfx | RhosGFX (https://rhosgfx.itch.io/) | CC0 1.0 |
 | staunton-wood, staunton-basic | James Clarke, "Opensource 3D Staunton Chess Pieces" (https://github.com/clarkerubber/Staunton-Pieces), `Renders/<Wood|Basic>/Scaled/180`, renamed to `wK.png`... and cropped to square by `scripts/fit_3d_pieces.py` | MIT, Copyright (c) 2014 clarkerubber |
 
-The default "Classic" set is react-chessboard's own (MIT). Sets under GPL, share-alike or
-non-commercial licences (cburnett, merida, staunty, california...) are not bundled.
+The default "Classic" set is the pictures Amine supplied (2026-12-03, 150 px PNGs); its rights are
+his to settle before any release.
+"Lichess" is react-chessboard's own set (MIT). Sets under GPL, share-alike or non-commercial
+licences (cburnett's SVGs, merida, cardinal, staunty, california...) are not bundled.

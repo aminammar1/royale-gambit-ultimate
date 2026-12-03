@@ -3,6 +3,8 @@
 //! through the commands in `commands`, via `src/db/` on the TypeScript side.
 
 pub mod commands;
+pub mod games;
+pub mod players;
 pub mod profile;
 pub mod settings;
 
@@ -20,6 +22,9 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("migrations/0003_card_owner_label.sql")),
     M::up(include_str!("migrations/0004_card_synced.sql")),
     M::up(include_str!("migrations/0005_settings.sql")),
+    M::up(include_str!("migrations/0006_local_games.sql")),
+    M::up(include_str!("migrations/0007_local_players.sql")),
+    M::up(include_str!("migrations/0008_player_avatar.sql")),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]

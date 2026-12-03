@@ -23,16 +23,27 @@ export type BoardArrow = { from: string; to: string; best: boolean };
 export type BoardTarget = { square: string; capture: boolean };
 /** How a move was made: a piece dragged and let go lands at once; a click glides. */
 export type MoveGesture = "click" | "drop";
+export type PromotionPiece = "q" | "n" | "r" | "b";
 
-// Fast away, soft landing: the piece is nearly there by three quarters of the glide.
-const GLIDE_EASE = "cubic-bezier(0.25, 0.8, 0.25, 1)";
+// In the order chess sites stack them, from the promotion square inward.
+const PROMOTION_PIECES = [
+  ["q", "Queen"],
+  ["n", "Knight"],
+  ["r", "Rook"],
+  ["b", "Bishop"],
+] as const;
+
+// Ease in and out (Lichess's easeInOutCubic): the piece sets off, travels across the board and
+// settles. A front-loaded curve was most of the way there in the first frame, so the piece seemed
+// to jump, a picture swapped between squares (Amine, 2026-12-03).
+const GLIDE_EASE = "cubic-bezier(0.65, 0, 0.35, 1)";
 const reducedMotion = () =>
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 /** When a gliding piece touches down at the chosen speed, for its sound. */
 export const landingMs = (): number =>
   reducedMotion() ? 0 : Math.round(GLIDE_MS[useSettings.getState().pieceSpeed] * 0.75);
-// Pixels the pointer travels before a press becomes a drag.
-const DRAG_START_PX = 4;
+// Pixels the pointer travels before a press becomes a drag (chessground's draggable.distance).
+const DRAG_START_PX = 3;
 // A context menu this soon after a drawing ends is that drawing's own (Windows sends it on release).
 const AFTER_DRAWING_MS = 400;
 
@@ -64,6 +75,10 @@ type Props = {
   /** False for a board only to look at: nothing is picked up. */
   interactive?: boolean;
   arrows?: readonly BoardArrow[];
+  /** A pawn waiting on the last rank: the pieces it may become stand over the board there. */
+  promotion?: { square: string; color: "w" | "b" };
+  /** The piece chosen, or undefined when the player pressed elsewhere or Escape. */
+  onPromote?: (piece: PromotionPiece | undefined) => void;
   /** The board's display switches; the saved ones (Board & pieces) when left out. */
   display?: BoardDisplay;
   id?: string;
@@ -141,6 +156,8 @@ export function ThemedBoard({
   onPick,
   interactive = true,
   arrows = [],
+  promotion,
+  onPromote,
   display,
   id = "board",
   label,
@@ -170,9 +187,15 @@ export function ThemedBoard({
     const turned = view.orientation !== orientation;
     const { placed, leaving } = matchPieces(view.placed, placement(fen), newKey);
     const before = new Map(view.placed.map((p) => [p.key, p.square]));
-    const moving = new Set(placed.filter((p) => before.has(p.key) && before.get(p.key) !== p.square).map((p) => p.key));
     const dropped = placed.find((p) => p.square === view.dropped)?.key;
     const instant = turned || glideMs === 0 ? "all" : new Set(dropped === undefined ? [] : [dropped]);
+    // The pieces gliding to a new square (a dropped one is there already).
+    const moving = new Set(
+      placed
+        .filter((p) => before.has(p.key) && before.get(p.key) !== p.square)
+        .filter((p) => instant !== "all" && !instant.has(p.key))
+        .map((p) => p.key),
+    );
     setView({
       fen,
       orientation,
@@ -198,6 +221,15 @@ export function ThemedBoard({
   useEffect(() => {
     if (interactive) primeBoardSounds();
   }, [interactive]);
+
+  useEffect(() => {
+    if (!promotion) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onPromote?.(undefined);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [promotion, onPromote]);
 
   // The dragged piece follows the pointer without React: its position is written straight to it.
   const placeFloat = () => {
@@ -320,24 +352,10 @@ export function ThemedBoard({
     // Squares marked with the right button, filled whole, as on chess sites.
     for (const d of view.drawings) if (d.from === d.to) add(d.from, fill(d.from, markColour, 80, 45));
     if (show.legalMoves) for (const t of targets) add(t.square, t.capture ? ring(t.square) : dot(t.square));
-    // The square a click would play to, under the pointer.
-    if (selected && !dragging && hover && targets.some((t) => t.square === hover)) add(hover, tint(hover, 24));
     if (check)
       add(check, "radial-gradient(circle, color-mix(in srgb, var(--accent) 45%, transparent) 0%, transparent 70%)");
     return layers;
-  }, [
-    lastMove,
-    check,
-    selected,
-    targets,
-    hover,
-    dragging,
-    show.lastMove,
-    show.legalMoves,
-    highlight,
-    markColour,
-    view.drawings,
-  ]);
+  }, [lastMove, check, selected, targets, show.lastMove, show.legalMoves, highlight, markColour, view.drawings]);
 
   const cells = useMemo(
     () =>
@@ -367,10 +385,10 @@ export function ThemedBoard({
       // Rows nearer the player stand in front (3D sets rise over the square behind); a moving
       // piece passes over the rest.
       zIndex: view.moving.has(p.key) ? 30 : row + 1,
-      opacity: dragging?.from === p.square ? 0.3 : 1,
+      // The dragged piece is the one under the pointer; its square is left empty, as on chess sites.
+      opacity: dragging?.from === p.square ? 0 : 1,
     };
   };
-  const hoverOutline = dragging && hover ? cellOf(hover, orientation) : undefined;
 
   return (
     <div className="relative border border-ink">
@@ -401,6 +419,9 @@ export function ThemedBoard({
               key={square}
               data-square={square}
               data-marked={marked.has(square) || undefined}
+              data-last={
+                show.lastMove && lastMove && (square === lastMove.from || square === lastMove.to) ? "" : undefined
+              }
               className="relative"
               style={{ ...layered(square, squareStyles.get(square) ?? []), cursor: cursorFor(square) }}
             >
@@ -435,18 +456,6 @@ export function ThemedBoard({
         {/* At night, a shade over the squares, so a light board does not glare; the pieces stay bright. */}
         <div aria-hidden className="board-shade pointer-events-none absolute inset-0" />
 
-        {/* While dragging, the square beneath the piece is outlined, as on chess sites. */}
-        {hoverOutline && hover ? (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute top-0 left-0 z-[35] size-[12.5%]"
-            style={{
-              transform: `translate(${hoverOutline.col * 100}%, ${hoverOutline.row * 100}%)`,
-              border: `0.25rem solid ${mark(hover, 55)}`,
-            }}
-          />
-        ) : null}
-
         <div aria-hidden className="pointer-events-none absolute inset-0">
           {view.leaving.map((p) => (
             <div
@@ -456,18 +465,28 @@ export function ThemedBoard({
               style={{
                 transform: `translate(${cellOf(p.square, orientation).col * 100}%, ${cellOf(p.square, orientation).row * 100}%)`,
                 animation: `piece-leave ${glideMs}ms linear forwards`,
-                zIndex: 20,
+                // Under every other piece, as chessground's fading piece (z-index 1).
+                zIndex: 0,
               }}
               onAnimationEnd={() => setView((v) => ({ ...v, leaving: v.leaving.filter((l) => l.key !== p.key) }))}
             >
               {pieces[p.piece]?.()}
             </div>
           ))}
-          {view.placed.map((p) => (
-            <div key={p.key} data-piece={p.piece} className="absolute top-0 left-0 size-[12.5%]" style={pieceStyle(p)}>
-              {pieces[p.piece]?.()}
-            </div>
-          ))}
+          {/* In key order, not board order: React re-inserts an element whose place in the list
+              changes, and a re-inserted element jumps instead of gliding. */}
+          {[...view.placed]
+            .sort((a, b) => a.key - b.key)
+            .map((p) => (
+              <div
+                key={p.key}
+                data-piece={p.piece}
+                className="absolute top-0 left-0 size-[12.5%]"
+                style={pieceStyle(p)}
+              >
+                {pieces[p.piece]?.()}
+              </div>
+            ))}
         </div>
 
         {dragging ? (
@@ -475,6 +494,41 @@ export function ThemedBoard({
             {/* Lifted a little: a touch larger than on its square. */}
             <div className="size-full scale-[1.06]">{pieces[dragging.piece]?.()}</div>
           </div>
+        ) : null}
+
+        {promotion ? (
+          <>
+            <div
+              aria-hidden
+              data-promotion-backdrop
+              className="absolute inset-0 z-50"
+              style={{ backgroundColor: "color-mix(in srgb, var(--paper) 55%, transparent)" }}
+              onPointerDown={(event) => {
+                event.stopPropagation();
+                onPromote?.(undefined);
+              }}
+            />
+            <div role="dialog" aria-label="Promote the pawn">
+              {PROMOTION_PIECES.map(([piece, name], i) => {
+                const { col, row } = cellOf(promotion.square, orientation);
+                return (
+                  <button
+                    key={piece}
+                    type="button"
+                    aria-label={name}
+                    autoFocus={i === 0}
+                    className="absolute top-0 left-0 z-[51] size-[12.5%] border border-ink bg-paper hover:bg-paper-2"
+                    // From the promotion square toward the middle of the board.
+                    style={{ transform: `translate(${col * 100}%, ${(row === 0 ? i : row - i) * 100}%)` }}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => onPromote?.(piece)}
+                  >
+                    {pieces[`${promotion.color}${piece.toUpperCase()}`]?.()}
+                  </button>
+                );
+              })}
+            </div>
+          </>
         ) : null}
 
         {/* Keyed by position: each position gets a fresh layer, so nothing drawn for the last one stays. */}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  drawReason,
   fenAt,
   inCheck,
   isPromotion,
@@ -139,5 +140,39 @@ describe("reading a Chess960 board whose castling is named by file", () => {
     expect(inCheck(fen)).toBe(false);
     expect(kingSquare(fen, "w")).toBe("e1");
     expect(placement(fen)).toHaveLength(4);
+  });
+});
+
+describe("Chess960 endings", () => {
+  const g960 = (startFen: string): Game => ({ startFen, plies: [], headers: {}, comments: {}, variant: "chess960" });
+  const moves = (g: Game, ...ucis: string[]): Game =>
+    ucis.reduce((acc, u) => {
+      const next = play(acc, acc.plies.length, u.slice(0, 2), u.slice(2, 4), u[4]);
+      if (!next) throw new Error(`illegal ${u}`);
+      return next;
+    }, g);
+
+  it("a position seen three times is drawn, as in standard chess", () => {
+    const g = moves(g960(START_960), "b1c3", "b8c6", "c3b1", "c6b8", "b1c3", "b8c6", "c3b1", "c6b8");
+    expect(drawReason(g, 8)).toBe("threefold");
+    expect(drawReason(g, 7)).toBeUndefined();
+  });
+
+  it("bare kings are drawn; fifty moves are drawn; mate is never a draw", () => {
+    expect(drawReason(g960("k7/8/8/8/8/8/8/K7 w - - 0 1"), 0)).toBe("insufficient");
+    expect(drawReason(g960("k7/8/8/8/8/8/8/KR6 w - - 100 80"), 0)).toBe("fifty-moves");
+    expect(drawReason(g960("k7/1Q6/1K6/8/8/8/8/8 b - - 100 80"), 0)).toBeUndefined();
+  });
+
+  it("a game where both sides castled the 960 way is read without chess.js", () => {
+    const g = loaded(LICHESS_960);
+    expect(() => drawReason(g, 8)).not.toThrow();
+    expect(drawReason(g, 8)).toBeUndefined();
+  });
+
+  it("a result decided off the board goes into the PGN", () => {
+    const g = moves(g960(START_960), "e2e4");
+    expect(toPgn(g, "0-1")).toContain('[Result "0-1"]');
+    expect(toPgn(g, "0-1").trim().endsWith("0-1")).toBe(true);
   });
 });
