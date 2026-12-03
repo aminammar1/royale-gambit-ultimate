@@ -51,6 +51,21 @@ describe("a local game", () => {
     expect(game.pgn).toContain('[TimeControl "600+0"]');
   });
 
+  it("stalemate draws it, stops the clock and saves the game (Sam Loyd's ten moves)", () => {
+    moves([
+      ..."e2e3 a7a5 d1h5 a8a6 h5a5 h7h5 h2h4 a6h6 a5c7 f7f6 c7d7 e8f7 d7b7 d8d3 b7b8 d3h7 b8c8 f7g6".split(" "),
+      "c8e6",
+    ]);
+    const s = usePlay.getState();
+    expect(s.ending).toEqual({ result: "1/2-1/2", reason: "stalemate" });
+    expect(s.clock?.running).toBeUndefined();
+    expect(localGame.move("g6", "g5")).toBe(false);
+    const [command, { game }] = invoke.mock.calls[0] as [string, { game: Record<string, unknown> }];
+    expect(command).toBe("game_save");
+    expect(game).toMatchObject({ result: "1/2-1/2", reason: "stalemate" });
+    expect(game.pgn).toContain("10. Qe6 1/2-1/2");
+  });
+
   it("a position seen three times is drawn", () => {
     moves(["g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1", "f6g8"]);
     expect(usePlay.getState().ending).toEqual({ result: "1/2-1/2", reason: "threefold" });
