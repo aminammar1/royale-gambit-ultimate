@@ -38,6 +38,10 @@ pub fn run() {
             db::commands::settings_get,
             db::commands::settings_set,
             db::commands::game_save,
+            db::commands::players_list,
+            db::commands::player_add,
+            db::commands::player_update,
+            db::commands::player_remove,
         ]);
     if let Err(err) = app.run(tauri::generate_context!()) {
         eprintln!("error while running Royale Gambit Ultimate: {err}");

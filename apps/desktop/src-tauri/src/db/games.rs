@@ -4,6 +4,7 @@
 use rusqlite::params;
 use serde::Deserialize;
 
+use super::players::{MAX_RATING, MIN_RATING};
 use super::{Database, DbError, Result};
 
 const RESULTS: &[&str] = &["1-0", "0-1", "1/2-1/2"];
@@ -30,7 +31,25 @@ pub struct NewGame {
     pub time_control: String,
     /// Unix milliseconds.
     pub played_at: i64,
+    /// The players at each side, from `local_players`; none for a guest.
+    #[serde(default)]
+    pub white_id: Option<i64>,
+    #[serde(default)]
+    pub black_id: Option<i64>,
+    /// A rated game: how far each rating moves, added to the stored rating with the game. A
+    /// change, not a new rating, so a game started before the last one's save landed cannot undo it.
+    #[serde(default)]
+    pub rating_change: Option<RatingChange>,
 }
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct RatingChange {
+    pub white: i64,
+    pub black: i64,
+}
+
+/// More than any one game can move a rating (K is at most 40).
+const MAX_CHANGE: i64 = 40;
 
 fn invalid(field: &str, message: &str) -> DbError {
     DbError::Invalid {
@@ -41,7 +60,10 @@ fn invalid(field: &str, message: &str) -> DbError {
 
 fn is_time_control(tc: &str) -> bool {
     let digits = |s: &str| !s.is_empty() && s.len() <= 6 && s.bytes().all(|b| b.is_ascii_digit());
-    tc == "-" || tc.split_once('+').is_some_and(|(base, inc)| digits(base) && digits(inc))
+    tc == "-"
+        || tc
+            .split_once('+')
+            .is_some_and(|(base, inc)| digits(base) && digits(inc))
 }
 
 /// Stores a finished game and returns its id.
@@ -64,18 +86,55 @@ pub fn save(db: &Database, game: &NewGame) -> Result<i64> {
     if game.played_at <= 0 {
         return Err(invalid("playedAt", "must be a time"));
     }
-    let conn = db.conn()?;
-    conn.execute(
-        "INSERT INTO local_games (pgn, result, reason, time_control, played_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+    let rated = match (game.rating_change, game.white_id, game.black_id) {
+        (None, ..) => None,
+        (Some(r), Some(w), Some(b)) if w != b => {
+            if r.white.abs() > MAX_CHANGE || r.black.abs() > MAX_CHANGE {
+                return Err(invalid(
+                    "ratingChange",
+                    "more than one game can move a rating",
+                ));
+            }
+            Some([(w, r.white), (b, r.black)])
+        }
+        _ => {
+            return Err(invalid(
+                "ratingChange",
+                "a rated game needs two different players",
+            ));
+        }
+    };
+    let mut conn = db.conn()?;
+    let tx = conn.transaction()?;
+    tx.execute(
+        "INSERT INTO local_games (pgn, result, reason, time_control, played_at, white_id, black_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![
             game.pgn,
             game.result,
             game.reason,
             game.time_control,
-            game.played_at
+            game.played_at,
+            game.white_id,
+            game.black_id
         ],
     )?;
-    Ok(conn.last_insert_rowid())
+    let id = tx.last_insert_rowid();
+    for (player, change) in rated.into_iter().flatten() {
+        let n = tx.execute(
+            "UPDATE local_players SET rating = MIN(?3, MAX(?2, rating + ?1)), games = games + 1 WHERE id = ?4",
+            params![change, MIN_RATING, MAX_RATING, player],
+        )?;
+        // A player removed during the game: the game is not saved half-rated.
+        if n == 0 {
+            return Err(invalid(
+                "ratingChange",
+                "a player of this game is no longer here",
+            ));
+        }
+    }
+    tx.commit()?;
+    Ok(id)
 }
 
 #[cfg(test)]
@@ -89,7 +148,88 @@ mod tests {
             reason: "checkmate".into(),
             time_control: "600+0".into(),
             played_at: 1_796_000_000_000,
+            white_id: None,
+            black_id: None,
+            rating_change: None,
         }
+    }
+
+    #[test]
+    fn a_rated_game_moves_both_ratings_with_it_or_not_at_all() {
+        use crate::db::players::{self, PlayerInput};
+        let db = Database::in_memory();
+        let add = |name: &str| {
+            players::add(
+                &db,
+                &PlayerInput {
+                    name: name.into(),
+                    rating: 1500,
+                },
+                1,
+            )
+            .unwrap()
+            .id
+        };
+        let (w, b) = (add("Amine"), add("Zoé"));
+        let rated = NewGame {
+            white_id: Some(w),
+            black_id: Some(b),
+            rating_change: Some(RatingChange {
+                white: 16,
+                black: -16,
+            }),
+            ..scholars_mate()
+        };
+        save(&db, &rated).unwrap();
+        let ratings = |db: &Database| {
+            players::list(db)
+                .unwrap()
+                .into_iter()
+                .map(|p| (p.rating, p.games))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ratings(&db), [(1516, 1), (1484, 1)]);
+
+        // A second game started from the old ratings still adds to the new ones.
+        let rematch = NewGame {
+            rating_change: Some(RatingChange {
+                white: -16,
+                black: 16,
+            }),
+            ..rated.clone()
+        };
+        save(&db, &rematch).unwrap();
+        assert_eq!(ratings(&db), [(1500, 2), (1500, 2)]);
+        let wild = NewGame {
+            rating_change: Some(RatingChange {
+                white: 400,
+                black: -400,
+            }),
+            ..rated.clone()
+        };
+        assert!(
+            matches!(save(&db, &wild), Err(DbError::Invalid { field, .. }) if field == "ratingChange")
+        );
+
+        // One player gone: nothing is written, not even the game.
+        players::remove(&db, b).unwrap();
+        assert!(save(&db, &rated).is_err());
+        assert_eq!(ratings(&db), [(1500, 2)]);
+        let games: i64 = db
+            .conn()
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM local_games", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(games, 2);
+
+        // A rated game needs two players.
+        let alone = NewGame {
+            black_id: None,
+            ..rated
+        };
+        assert!(
+            matches!(save(&db, &alone), Err(DbError::Invalid { field, .. }) if field == "ratingChange")
+        );
     }
 
     #[test]
