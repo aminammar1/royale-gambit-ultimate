@@ -164,6 +164,7 @@ mod tests {
                 &PlayerInput {
                     name: name.into(),
                     rating: 1500,
+                    avatar: None,
                 },
                 1,
             )

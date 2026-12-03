@@ -120,8 +120,8 @@ describe("the Play page", () => {
 
 describe("the setup page", () => {
   const players = [
-    { id: 1, name: "Amine", rating: 1500, games: 40 },
-    { id: 2, name: "Zoé", rating: 1400, games: 3 },
+    { id: 1, name: "Amine", rating: 1500, games: 40, avatar: "cat" },
+    { id: 2, name: "Zoé", rating: 1400, games: 3, avatar: null },
   ];
   beforeEach(() => {
     invoke.mockImplementation((cmd: string) => Promise.resolve(cmd === "players_list" ? players : 1));
@@ -145,16 +145,23 @@ describe("the setup page", () => {
     expect(s.clock?.left.w).toBe(180_000);
     expect(s.rated).toBe(true);
     expect(screen.getByRole("heading", { name: "Amine vs. Zoé" })).toBeTruthy();
+    // Each player's picture beside them: Amine's cat, Zoé's initials.
+    expect(document.querySelector("[data-avatar='cat']")).toBeTruthy();
+    expect(document.querySelector("[data-avatar='initials']")?.textContent).toBe("Z");
     expect(screen.getByRole("status", { name: "The game begins" })).toBeTruthy();
   });
 
-  it("adds a player with the rating they give", async () => {
+  it("adds a player with the rating and the picture they give", async () => {
     render(<PlayPage />);
     await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Add a player" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Knight" }));
     fireEvent.change(screen.getByRole("textbox", { name: "New player's name" }), { target: { value: "Ida" } });
     fireEvent.change(screen.getByRole("spinbutton", { name: "New player's rating" }), { target: { value: "1650" } });
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Add" })));
-    expect(invoke).toHaveBeenCalledWith("player_add", { player: { name: "Ida", rating: 1650 } });
+    expect(invoke).toHaveBeenCalledWith("player_add", {
+      player: { name: "Ida", rating: 1650, avatar: "piece-n" },
+    });
   });
 
   it("sets up a board piece by piece; it cannot start without both kings", async () => {

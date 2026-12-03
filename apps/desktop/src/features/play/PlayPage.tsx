@@ -1,3 +1,4 @@
+import { Flag, Handshake, Undo2 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { useEdition } from "../../app/edition";
@@ -17,6 +18,7 @@ import { categoryOf, controlLabel, formatClock, other, timeLeft, type Clock, typ
 import { gamePgn, localGame, usePlay, type Ending, type PlayState, type Seat } from "./localGame";
 import { KingBadges, MatchCard, ResultCard } from "./Moments";
 import { SetupPage } from "./SetupPage";
+import { Avatar } from "./avatars";
 
 const SIDE: Record<Side, string> = { w: "White", b: "Black" };
 
@@ -76,7 +78,7 @@ function ClockFace({ clock, side }: { clock: Clock; side: Side }) {
     <span
       role="timer"
       aria-label={`${SIDE[side]}'s clock`}
-      className={`numeric min-w-[8rem] border px-4 py-1.5 text-center text-[length:var(--text-2xl)] leading-none ${
+      className={`numeric min-w-[6.5rem] shrink-0 rounded-[var(--radius)] border px-3 py-1.5 text-center text-[length:var(--text-xl)] leading-none @3xl:min-w-[8rem] @3xl:text-[length:var(--text-2xl)] ${
         running ? "border-ink bg-ink text-paper" : "border-ink text-ink"
       }`}
     >
@@ -111,7 +113,7 @@ function MaterialEdge({ side, edge }: { side: Side; edge: Edge }) {
 function SideKing({ side }: { side: Side }) {
   const king = piecesFor(useSettings((x) => x.pieces))[`${side}K`];
   return (
-    <span aria-hidden className="block size-9 shrink-0">
+    <span aria-hidden className="block size-4 shrink-0">
       {king ? king() : null}
     </span>
   );
@@ -131,9 +133,11 @@ function PlayerStrip({
   edge: Edge;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-2">
+    <div className="flex items-center justify-between gap-3 py-2.5">
       <div className="flex min-w-0 items-center gap-3">
-        <SideKing side={side} />
+        <span className={`rounded-[var(--radius)] p-px ${turn ? "outline-2 outline-offset-1 outline-ink" : ""}`}>
+          <Avatar name={seat.name} avatar={seat.avatar} size={44} />
+        </span>
         <div className="min-w-0">
           <p className="flex min-w-0 items-baseline gap-2">
             <span className="truncate font-masthead text-[length:var(--text-xl)] leading-tight font-bold text-ink">
@@ -142,11 +146,17 @@ function PlayerStrip({
             {seat.rating !== undefined ? (
               <span className="numeric text-[length:var(--text-sm)] text-ink-2">({seat.rating})</span>
             ) : null}
-            <span className="label text-ink-2">{SIDE[side]}</span>
-            {turn ? <span className="label text-ink">· to move</span> : null}
           </p>
-          <div className="h-5">
-            <MaterialEdge side={side} edge={edge} />
+          <div className="flex h-5 items-center gap-2">
+            <SideKing side={side} />
+            {edge.taken.length ? (
+              <MaterialEdge side={side} edge={edge} />
+            ) : (
+              <span className="label text-ink-2">
+                {SIDE[side]}
+                {turn ? <span className="text-ink"> · to move</span> : null}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -362,7 +372,7 @@ function GameView() {
   const showResult = !!s.ending && resultClosed !== s.gameNo && atLive;
 
   return (
-    <>
+    <div className="@container">
       <Masthead
         kicker="Section B · Play · Local game"
         title={bothGuests ? "Local game" : `${s.seats.w.name} vs. ${s.seats.b.name}`}
@@ -385,9 +395,9 @@ function GameView() {
         }
       />
 
-      <div className="grid grid-cols-[minmax(0,1fr)_21rem] gap-x-8 py-6 max-[1279px]:grid-cols-[minmax(0,1fr)_18rem]">
-        <section aria-label="Board" className="border-r border-rule pr-8">
-          <div className="mx-auto w-full max-w-[min(100%,calc(100vh-15rem))]">
+      <div className="mx-auto grid max-w-[max(18rem,min(40rem,calc(100vh-20rem)))] gap-8 py-6 @4xl:max-w-none @4xl:grid-cols-[minmax(0,1fr)_20rem] @6xl:grid-cols-[minmax(0,1fr)_23rem]">
+        <section aria-label="Board" className="min-w-0">
+          <div className="mx-auto w-full max-w-[min(100%,calc(100vh-20rem))] min-w-[18rem]">
             {strip(other(bottom))}
             <div className="relative">
               <ThemedBoard
@@ -432,7 +442,10 @@ function GameView() {
           </div>
         </section>
 
-        <section aria-label="This game" className="flex min-h-0 flex-col">
+        <section
+          aria-label="This game"
+          className="flex min-h-0 min-w-0 flex-col @4xl:border-l @4xl:border-rule @4xl:pl-8"
+        >
           <p aria-live="polite" className="font-masthead text-[length:var(--text-2xl)] leading-snug font-bold text-ink">
             {headline}
           </p>
@@ -473,21 +486,31 @@ function GameView() {
               </div>
             ) : (
               <>
-                <Button onClick={takeBack} disabled={!inProgress}>
-                  ↶ Take back move
+                <Button
+                  onClick={takeBack}
+                  disabled={!inProgress}
+                  className="flex items-center justify-center gap-2"
+                  aria-label="Take back move"
+                >
+                  <Undo2 aria-hidden size={16} strokeWidth={1.75} /> Take back move
                 </Button>
                 <div className="grid grid-cols-2 gap-2">
-                  <Button onClick={localGame.offerDraw} disabled={!inProgress || !!s.drawOffer}>
-                    Offer draw
+                  <Button
+                    onClick={localGame.offerDraw}
+                    disabled={!inProgress || !!s.drawOffer}
+                    className="flex items-center justify-center gap-2"
+                    aria-label="Offer draw"
+                  >
+                    <Handshake aria-hidden size={16} strokeWidth={1.75} /> Draw
                   </Button>
                   {inProgress ? (
                     <ConfirmButton
                       onConfirm={() => localGame.resign()}
                       label={`Resign for ${SIDE[toMove]}`}
                       armedLabel={`${SIDE[toMove]} resigns? Click again`}
-                      className="label h-11 border border-ink-2 px-4 text-[length:var(--text-sm)] text-ink hover:border-ink"
+                      className="label flex h-11 items-center justify-center gap-2 border border-ink-2 px-4 text-[length:var(--text-sm)] text-ink hover:border-ink"
                     >
-                      Resign
+                      <Flag aria-hidden size={16} strokeWidth={1.75} /> Resign
                     </ConfirmButton>
                   ) : (
                     <Button disabled>Resign</Button>
@@ -499,6 +522,6 @@ function GameView() {
           </div>
         </section>
       </div>
-    </>
+    </div>
   );
 }
