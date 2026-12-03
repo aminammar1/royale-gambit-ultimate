@@ -7,7 +7,7 @@ import { parsePgn, startingPosition } from "chessops/pgn";
 import { makeSanAndPlay, parseSan } from "chessops/san";
 import type { Move } from "chessops/types";
 import { makeSquare, makeUci, parseSquare, parseUci } from "chessops/util";
-import type { Game, LoadResult, Ply } from "./game";
+import type { DrawReason, Game, LoadResult, Ply } from "./game";
 
 const STANDARD_BOARD = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 // Every piece on its back rank, every pawn on its own rank: a Chess960 start.
@@ -115,18 +115,33 @@ export function outcome960(fen: string): "checkmate" | "stalemate" | undefined {
   return undefined;
 }
 
-/** The game as PGN, with its Variant and FEN tags; the result is the board's. */
-export function toPgn960(game: Game): string {
+/** A draw the rules make after `cursor` plies, as `drawReason` in game.ts, with chessops' rules. */
+export function drawReason960(game: Game, cursor: number): DrawReason | undefined {
+  const plies = game.plies.slice(0, Math.max(0, cursor));
+  const fen = plies.at(-1)?.fen ?? game.startFen;
+  const pos = position(fen);
+  if (!pos || pos.isCheckmate()) return undefined;
+  if (pos.isInsufficientMaterial()) return "insufficient";
+  // chessops writes an en passant square only when the capture is legal, so FENs compare as positions.
+  const key = (f: string) => f.split(" ").slice(0, 4).join(" ");
+  if ([game.startFen, ...plies.map((p) => p.fen)].filter((f) => key(f) === key(fen)).length >= 3) return "threefold";
+  if (pos.halfmoves >= 100) return "fifty-moves";
+  return undefined;
+}
+
+/** The game as PGN, with its Variant and FEN tags; the result is `result`, else the board's. */
+export function toPgn960(game: Game, result?: "1-0" | "0-1" | "1/2-1/2"): string {
   const last = game.plies.at(-1)?.fen ?? game.startFen;
   const end = outcome960(last);
-  const result = end === "checkmate" ? (last.split(" ")[1] === "w" ? "0-1" : "1-0") : end ? "1/2-1/2" : "*";
+  const board = end === "checkmate" ? (last.split(" ")[1] === "w" ? "0-1" : "1-0") : end ? "1/2-1/2" : "*";
+  const outcome = result ?? board;
   const skip = new Set(["Variant", "SetUp", "FEN", "Result"]);
   const tags = [
     ...Object.entries(game.headers).filter(([k]) => !skip.has(k)),
     ["Variant", "Chess960"],
     ["SetUp", "1"],
     ["FEN", game.startFen],
-    ["Result", result],
+    ["Result", outcome],
   ].map(([k, v]) => `[${k} "${String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"]`);
   const [, side, , , , full] = game.startFen.split(" ");
   let n = Number(full) || 1;
@@ -140,6 +155,6 @@ export function toPgn960(game: Game): string {
     if (!white) n += 1;
     white = !white;
   });
-  words.push(result);
+  words.push(outcome);
   return `${tags.join("\n")}\n\n${words.join(" ")}\n`;
 }
