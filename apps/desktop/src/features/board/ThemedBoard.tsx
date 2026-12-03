@@ -42,8 +42,8 @@ const reducedMotion = () =>
 /** When a gliding piece touches down at the chosen speed, for its sound. */
 export const landingMs = (): number =>
   reducedMotion() ? 0 : Math.round(GLIDE_MS[useSettings.getState().pieceSpeed] * 0.75);
-// Pixels the pointer travels before a press becomes a drag.
-const DRAG_START_PX = 4;
+// Pixels the pointer travels before a press becomes a drag (chessground's draggable.distance).
+const DRAG_START_PX = 3;
 // A context menu this soon after a drawing ends is that drawing's own (Windows sends it on release).
 const AFTER_DRAWING_MS = 400;
 
@@ -209,13 +209,6 @@ export function ThemedBoard({
     });
   }
 
-  // A glide is over after its time: the target square lights up as the piece lands, as on chess sites.
-  useEffect(() => {
-    if (view.moving.size === 0) return;
-    const timer = setTimeout(() => setView((v) => ({ ...v, moving: new Set() })), glideMs);
-    return () => clearTimeout(timer);
-  }, [view.moving, glideMs]);
-
   const boardRef = useRef<HTMLDivElement>(null);
   const floatRef = useRef<HTMLDivElement>(null);
   const pointer = useRef({ x: 0, y: 0, startX: 0, startY: 0, size: 1, wasSelected: false });
@@ -353,7 +346,7 @@ export function ThemedBoard({
     const add = (square: string, layer: string) => layers.set(square, [layer, ...(layers.get(square) ?? [])]);
     if (show.lastMove && lastMove) {
       add(lastMove.from, fill(lastMove.from, highlight, 50, 18));
-      if (view.moving.size === 0) add(lastMove.to, fill(lastMove.to, highlight, 50, 18));
+      add(lastMove.to, fill(lastMove.to, highlight, 50, 18));
     }
     if (selected) add(selected, fill(selected, highlight, 72, 30));
     // Squares marked with the right button, filled whole, as on chess sites.
@@ -362,18 +355,7 @@ export function ThemedBoard({
     if (check)
       add(check, "radial-gradient(circle, color-mix(in srgb, var(--accent) 45%, transparent) 0%, transparent 70%)");
     return layers;
-  }, [
-    lastMove,
-    check,
-    selected,
-    targets,
-    view.moving,
-    show.lastMove,
-    show.legalMoves,
-    highlight,
-    markColour,
-    view.drawings,
-  ]);
+  }, [lastMove, check, selected, targets, show.lastMove, show.legalMoves, highlight, markColour, view.drawings]);
 
   const cells = useMemo(
     () =>
@@ -438,11 +420,7 @@ export function ThemedBoard({
               data-square={square}
               data-marked={marked.has(square) || undefined}
               data-last={
-                show.lastMove &&
-                lastMove &&
-                (square === lastMove.from || (square === lastMove.to && view.moving.size === 0))
-                  ? ""
-                  : undefined
+                show.lastMove && lastMove && (square === lastMove.from || square === lastMove.to) ? "" : undefined
               }
               className="relative"
               style={{ ...layered(square, squareStyles.get(square) ?? []), cursor: cursorFor(square) }}
@@ -487,7 +465,8 @@ export function ThemedBoard({
               style={{
                 transform: `translate(${cellOf(p.square, orientation).col * 100}%, ${cellOf(p.square, orientation).row * 100}%)`,
                 animation: `piece-leave ${glideMs}ms linear forwards`,
-                zIndex: 20,
+                // Under every other piece, as chessground's fading piece (z-index 1).
+                zIndex: 0,
               }}
               onAnimationEnd={() => setView((v) => ({ ...v, leaving: v.leaving.filter((l) => l.key !== p.key) }))}
             >

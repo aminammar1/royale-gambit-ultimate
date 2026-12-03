@@ -133,8 +133,7 @@ describe("the board", () => {
     expect(onSquare?.style.opacity).toBe("0");
   });
 
-  it("the target square lights up when the piece lands, not before; the start square at once", () => {
-    vi.useFakeTimers();
+  it("both squares of the last move light up at once, as the piece sets off (as on Lichess)", () => {
     const afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
     const { container, rerender } = render(
       <ThemedBoard fen={START_FEN} orientation="white" onMove={() => false} label="Board" />,
@@ -150,8 +149,6 @@ describe("the board", () => {
     );
     const lit = (sq: string) => container.querySelector(`[data-square="${sq}"]`)?.hasAttribute("data-last");
     expect(lit("e2")).toBe(true);
-    expect(lit("e4")).toBe(false);
-    act(() => vi.advanceTimersByTime(1000));
     expect(lit("e4")).toBe(true);
   });
 

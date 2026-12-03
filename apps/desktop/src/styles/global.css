@@ -122,11 +122,12 @@
   }
 }
 
-/* Board: a taken piece stays until the taker arrives, then is gone. */
+/* Board: a taken piece shows at half strength under the taker until it lands, then is gone (as
+   chessground's fading piece: opacity 0.5). */
 @keyframes piece-leave {
   0%,
-  65% {
-    opacity: 1;
+  99.9% {
+    opacity: 0.5;
   }
   100% {
     opacity: 0;
