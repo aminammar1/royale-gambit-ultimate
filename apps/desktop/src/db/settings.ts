@@ -59,7 +59,7 @@ const highlightOf = (value: string | undefined, fallback: HighlightColour): High
   HIGHLIGHT_COLOURS.find((c) => c === value) ?? fallback;
 
 /** The glide of each speed, in milliseconds. */
-export const GLIDE_MS: Record<PieceSpeed, number> = { fast: 120, normal: 200, slow: 300, off: 0 };
+export const GLIDE_MS: Record<PieceSpeed, number> = { fast: 200, normal: 260, slow: 360, off: 0 };
 
 /** What the board shows besides the pieces (Board & pieces, "Display"). */
 export type BoardDisplay = {

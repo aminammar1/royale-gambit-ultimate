@@ -33,8 +33,10 @@ const PROMOTION_PIECES = [
   ["b", "Bishop"],
 ] as const;
 
-// Fast away, soft landing: the piece is nearly there by three quarters of the glide.
-const GLIDE_EASE = "cubic-bezier(0.25, 0.8, 0.25, 1)";
+// Ease in and out (Lichess's easeInOutCubic): the piece sets off, travels across the board and
+// settles. A front-loaded curve was most of the way there in the first frame, so the piece seemed
+// to jump, a picture swapped between squares (Amine, 2026-12-03).
+const GLIDE_EASE = "cubic-bezier(0.65, 0, 0.35, 1)";
 const reducedMotion = () =>
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 /** When a gliding piece touches down at the chosen speed, for its sound. */
