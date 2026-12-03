@@ -91,20 +91,30 @@ const mark = (square: string, percent: number) =>
   `color-mix(in srgb, var(${isLight(square) ? "--board-mark-light" : "--board-mark-dark"}) ${percent}%, transparent)`;
 
 /** A square's own colour and pattern with layers on top (the first painted on top). */
-function layered(square: string, layers: string[]): CSSProperties {
+type Layer = { image: string; blend?: string };
+function layered(square: string, layers: Layer[]): CSSProperties {
   const light = isLight(square);
   return {
     backgroundColor: light ? "var(--board-light)" : "var(--board-dark)",
-    backgroundImage: [...layers, light ? "var(--board-light-image)" : "var(--board-dark-image)"].join(", "),
+    backgroundImage: [...layers.map((l) => l.image), light ? "var(--board-light-image)" : "var(--board-dark-image)"].join(
+      ", ",
+    ),
+    backgroundBlendMode: [...layers.map((l) => l.blend ?? "normal"), "normal"].join(", "),
   };
 }
 const tint = (square: string, percent: number) => `linear-gradient(${mark(square, percent)}, ${mark(square, percent)})`;
-/** A square filled with a chosen highlight colour; Ink falls back to the theme's own mark. */
-const fill = (square: string, colour: HighlightColour, percent: number, inkPercent: number) => {
-  if (colour === "ink") return tint(square, inkPercent);
+/** A square filled with a chosen colour at `strength`; Ink falls back to the theme's own mark. */
+const fill = (square: string, colour: HighlightColour, strength: string, inkPercent: number): Layer => {
+  if (colour === "ink") return { image: tint(square, inkPercent) };
   const value = colour === "theme" ? "var(--board-highlight)" : `var(--board-hl-${colour})`;
-  const c = `color-mix(in srgb, ${value} ${percent}%, transparent)`;
-  return `linear-gradient(${c}, ${c})`;
+  const c = `color-mix(in srgb, ${value} ${strength}, transparent)`;
+  return { image: `linear-gradient(${c}, ${c})` };
+};
+/** The picked piece or the last move: a see-through tint in the theme's blend (tokens.css), so a
+ *  light square stays light, a dark one dark, and wood keeps its grain. */
+const highlightOf = (square: string, colour: HighlightColour, strength: "last" | "picked", inkPercent: number): Layer => {
+  const layer = fill(square, colour, `var(--board-hl-${strength})`, inkPercent);
+  return colour === "ink" ? layer : { ...layer, blend: "var(--board-hl-blend)" };
 };
 const dot = (square: string) => `radial-gradient(circle, ${mark(square, 38)} 0 16%, transparent 17%)`;
 const ring = (square: string) =>
@@ -334,15 +344,16 @@ export function ThemedBoard({
   const dragging = drag?.moved ? drag : undefined;
 
   const squareStyles = useMemo(() => {
-    const layers = new Map<string, string[]>();
-    const add = (square: string, layer: string) => layers.set(square, [layer, ...(layers.get(square) ?? [])]);
+    const layers = new Map<string, Layer[]>();
+    const add = (square: string, layer: Layer | string) =>
+      layers.set(square, [typeof layer === "string" ? { image: layer } : layer, ...(layers.get(square) ?? [])]);
     if (show.lastMove && lastMove) {
-      add(lastMove.from, fill(lastMove.from, highlight, 50, 18));
-      add(lastMove.to, fill(lastMove.to, highlight, 50, 18));
+      add(lastMove.from, highlightOf(lastMove.from, highlight, "last", 18));
+      add(lastMove.to, highlightOf(lastMove.to, highlight, "last", 18));
     }
-    if (selected) add(selected, fill(selected, highlight, 72, 30));
+    if (selected) add(selected, highlightOf(selected, highlight, "picked", 30));
     // Squares marked with the right button, filled whole, as on chess sites.
-    for (const d of view.drawings) if (d.from === d.to) add(d.from, fill(d.from, markColour, 80, 45));
+    for (const d of view.drawings) if (d.from === d.to) add(d.from, fill(d.from, markColour, "80%", 45));
     if (show.legalMoves) for (const t of targets) add(t.square, t.capture ? ring(t.square) : dot(t.square));
     // The square a click would play to, under the pointer.
     if (selected && !dragging && hover && targets.some((t) => t.square === hover)) add(hover, tint(hover, 24));
@@ -391,7 +402,8 @@ export function ThemedBoard({
       // Rows nearer the player stand in front (3D sets rise over the square behind); a moving
       // piece passes over the rest.
       zIndex: view.moving.has(p.key) ? 30 : row + 1,
-      opacity: dragging?.from === p.square ? 0.3 : 1,
+      // The dragged piece is the one under the pointer; its square is left empty, as on chess sites.
+      opacity: dragging?.from === p.square ? 0 : 1,
     };
   };
   const hoverOutline = dragging && hover ? cellOf(hover, orientation) : undefined;

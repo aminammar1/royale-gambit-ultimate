@@ -66,6 +66,12 @@
      squares marked with the right button. Laid over the square at a set strength, so the
      square's own colour shows through. The same on every theme and in both editions. */
   --board-highlight: #c9b458;
+  /* How the picked piece and the last move are laid over the square. Soft light tints the square
+     and keeps its own light or dark and its material (wood grain), as on chess sites; over
+     Newspaper's near-black squares it would vanish, so that board keeps a plain tint. */
+  --board-hl-blend: normal;
+  --board-hl-last: 50%;
+  --board-hl-picked: 72%;
   --board-hl-yellow: #f7ec59;
   --board-hl-green: #9fcf3f;
   --board-hl-blue: #5aa9e6;
@@ -101,6 +107,11 @@
 /* The board themes on any element, so a swatch or a preview shows its theme in place. Newspaper
    repeats the defaults above for that reason. Light-square hatch is the Newsprint family's; the
    rest are flat. */
+[data-board]:not([data-board="newspaper"]) {
+  --board-hl-blend: soft-light;
+  --board-hl-last: 100%;
+  --board-hl-picked: 100%;
+}
 [data-board="newspaper"] {
   --board-highlight: #c9b458;
   --board-light: #e9e1cc;
