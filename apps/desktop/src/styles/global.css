@@ -144,6 +144,13 @@
   }
 }
 
+/* Board: the theme's material (tokens.css, --board-texture), darkening the squares beneath. */
+.board-texture {
+  background-image: var(--board-texture);
+  background-size: 100% 100%;
+  mix-blend-mode: multiply;
+}
+
 /* Board: the night shade (tokens.css, --board-shade) over the squares, under the pieces. */
 .board-shade {
   background: var(--board-shade);

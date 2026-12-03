@@ -99,8 +99,7 @@ function layered(square: string, layers: string[]): CSSProperties {
   };
 }
 const tint = (square: string, percent: number) => `linear-gradient(${mark(square, percent)}, ${mark(square, percent)})`;
-/** A square filled flat with a chosen colour at `percent`, as chess sites do; Ink falls back to
- *  the theme's own mark. */
+/** A square filled with a chosen highlight colour; Ink falls back to the theme's own mark. */
 const fill = (square: string, colour: HighlightColour, percent: number, inkPercent: number) => {
   if (colour === "ink") return tint(square, inkPercent);
   const value = colour === "theme" ? "var(--board-highlight)" : `var(--board-hl-${colour})`;
@@ -186,9 +185,15 @@ export function ThemedBoard({
     const turned = view.orientation !== orientation;
     const { placed, leaving } = matchPieces(view.placed, placement(fen), newKey);
     const before = new Map(view.placed.map((p) => [p.key, p.square]));
-    const moving = new Set(placed.filter((p) => before.has(p.key) && before.get(p.key) !== p.square).map((p) => p.key));
     const dropped = placed.find((p) => p.square === view.dropped)?.key;
     const instant = turned || glideMs === 0 ? "all" : new Set(dropped === undefined ? [] : [dropped]);
+    // The pieces gliding to a new square (a dropped one is there already).
+    const moving = new Set(
+      placed
+        .filter((p) => before.has(p.key) && before.get(p.key) !== p.square)
+        .filter((p) => instant !== "all" && !instant.has(p.key))
+        .map((p) => p.key),
+    );
     setView({
       fen,
       orientation,
@@ -201,6 +206,13 @@ export function ThemedBoard({
       drawings: turned && view.fen === fen ? view.drawings : [],
     });
   }
+
+  // A glide is over after its time: the target square lights up as the piece lands, as on chess sites.
+  useEffect(() => {
+    if (view.moving.size === 0) return;
+    const timer = setTimeout(() => setView((v) => ({ ...v, moving: new Set() })), glideMs);
+    return () => clearTimeout(timer);
+  }, [view.moving, glideMs]);
 
   const boardRef = useRef<HTMLDivElement>(null);
   const floatRef = useRef<HTMLDivElement>(null);
@@ -339,14 +351,12 @@ export function ThemedBoard({
     const add = (square: string, layer: string) => layers.set(square, [layer, ...(layers.get(square) ?? [])]);
     if (show.lastMove && lastMove) {
       add(lastMove.from, fill(lastMove.from, highlight, 50, 18));
-      add(lastMove.to, fill(lastMove.to, highlight, 50, 18));
+      if (view.moving.size === 0) add(lastMove.to, fill(lastMove.to, highlight, 50, 18));
     }
     if (selected) add(selected, fill(selected, highlight, 72, 30));
     // Squares marked with the right button, filled whole, as on chess sites.
     for (const d of view.drawings) if (d.from === d.to) add(d.from, fill(d.from, markColour, 80, 45));
     if (show.legalMoves) for (const t of targets) add(t.square, t.capture ? ring(t.square) : dot(t.square));
-    // The square a click would play to, under the pointer.
-    if (selected && !dragging && hover && targets.some((t) => t.square === hover)) add(hover, tint(hover, 24));
     if (check)
       add(check, "radial-gradient(circle, color-mix(in srgb, var(--accent) 45%, transparent) 0%, transparent 70%)");
     return layers;
@@ -355,8 +365,7 @@ export function ThemedBoard({
     check,
     selected,
     targets,
-    hover,
-    dragging,
+    view.moving,
     show.lastMove,
     show.legalMoves,
     highlight,
@@ -396,7 +405,6 @@ export function ThemedBoard({
       opacity: dragging?.from === p.square ? 0 : 1,
     };
   };
-  const hoverOutline = dragging && hover ? cellOf(hover, orientation) : undefined;
 
   return (
     <div className="relative border border-ink">
@@ -427,6 +435,13 @@ export function ThemedBoard({
               key={square}
               data-square={square}
               data-marked={marked.has(square) || undefined}
+              data-last={
+                show.lastMove &&
+                lastMove &&
+                (square === lastMove.from || (square === lastMove.to && view.moving.size === 0))
+                  ? ""
+                  : undefined
+              }
               className="relative"
               style={{ ...layered(square, squareStyles.get(square) ?? []), cursor: cursorFor(square) }}
             >
@@ -456,20 +471,10 @@ export function ThemedBoard({
           ))}
         </div>
 
+        {/* The theme's material over the squares (wood grain), under the pieces. */}
+        <div aria-hidden className="board-texture pointer-events-none absolute inset-0" />
         {/* At night, a shade over the squares, so a light board does not glare; the pieces stay bright. */}
         <div aria-hidden className="board-shade pointer-events-none absolute inset-0" />
-
-        {/* While dragging, the square beneath the piece is outlined, as on chess sites. */}
-        {hoverOutline && hover ? (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute top-0 left-0 z-[35] size-[12.5%]"
-            style={{
-              transform: `translate(${hoverOutline.col * 100}%, ${hoverOutline.row * 100}%)`,
-              border: `0.25rem solid ${mark(hover, 55)}`,
-            }}
-          />
-        ) : null}
 
         <div aria-hidden className="pointer-events-none absolute inset-0">
           {view.leaving.map((p) => (

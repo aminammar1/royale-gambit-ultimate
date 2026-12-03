@@ -26,6 +26,7 @@ beforeEach(() => {
   HTMLElement.prototype.releasePointerCapture = () => {};
 });
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.restoreAllMocks();
 });
@@ -130,6 +131,28 @@ describe("the board", () => {
       (el) => el.style.transform === "translate(500%, 700%)",
     );
     expect(onSquare?.style.opacity).toBe("0");
+  });
+
+  it("the target square lights up when the piece lands, not before; the start square at once", () => {
+    vi.useFakeTimers();
+    const afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    const { container, rerender } = render(
+      <ThemedBoard fen={START_FEN} orientation="white" onMove={() => false} label="Board" />,
+    );
+    rerender(
+      <ThemedBoard
+        fen={afterE4}
+        lastMove={{ from: "e2", to: "e4" }}
+        orientation="white"
+        onMove={() => false}
+        label="Board"
+      />,
+    );
+    const lit = (sq: string) => container.querySelector(`[data-square="${sq}"]`)?.hasAttribute("data-last");
+    expect(lit("e2")).toBe(true);
+    expect(lit("e4")).toBe(false);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(lit("e4")).toBe(true);
   });
 
   it("a flipped board reads squares from Black's side", () => {
