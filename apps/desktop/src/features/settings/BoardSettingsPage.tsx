@@ -86,7 +86,7 @@ function Swatch({ theme }: { theme: (typeof BOARD_THEMES)[number] }) {
 
 /** A white king and a black queen of `set`, on the chosen board's light square. */
 function PieceSample({ set }: { set: PieceSet }) {
-  if (set === "classic") {
+  if (set === "cburnett") {
     return (
       <span
         aria-hidden

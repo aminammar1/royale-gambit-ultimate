@@ -18,9 +18,10 @@ export const BOARD_THEMES = [
 ] as const;
 export type BoardTheme = (typeof BOARD_THEMES)[number];
 
-/** Piece sets: react-chessboard's own, then the freely licensed sets in src/assets/pieces. */
+/** Piece sets: Classic (Amine's own pictures), react-chessboard's own (cburnett), then the other sets in src/assets/pieces. */
 export const PIECE_SETS = [
   "classic",
+  "cburnett",
   "chessnut",
   "fantasy",
   "spatial",

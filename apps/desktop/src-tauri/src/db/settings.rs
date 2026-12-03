@@ -32,6 +32,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
         "board_pieces",
         &[
             "classic",
+            "cburnett",
             "chessnut",
             "fantasy",
             "spatial",
