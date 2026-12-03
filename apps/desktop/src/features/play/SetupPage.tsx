@@ -1,25 +1,26 @@
 import {
-  ArrowUpDown,
-  ChevronDown,
-  Dices,
-  Hourglass,
+  ArrowsClockwise,
+  ArrowsDownUp,
+  CaretDown,
+  DiceFive,
+  HourglassMedium,
   Infinity as Endless,
-  LayoutGrid,
-  Pencil,
+  PencilSimple,
   Play,
-  RefreshCw,
-  Rocket,
+  RocketLaunch,
   Shuffle,
   SlidersHorizontal,
+  SquaresFour,
   Timer,
-  Trash2,
+  Trash,
   Trophy,
   UserPlus,
-  Users,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+  UsersThree,
+  Lightning,
+  type Icon,
+} from "@phosphor-icons/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useEdition } from "../../app/edition";
 import { editionDate } from "../../app/editionDate";
 import { START_FEN } from "../../chess/game";
@@ -49,10 +50,10 @@ import { PositionEditor } from "./PositionEditor";
 
 const SIDE: Record<Side, string> = { w: "White", b: "Black" };
 
-const CATEGORIES: { name: string; icon: LucideIcon; controls: [number, number][] }[] = [
+const CATEGORIES: { name: string; icon: Icon; controls: [number, number][] }[] = [
   {
     name: "Bullet",
-    icon: Rocket,
+    icon: RocketLaunch,
     controls: [
       [1, 0],
       [1, 1],
@@ -61,7 +62,7 @@ const CATEGORIES: { name: string; icon: LucideIcon; controls: [number, number][]
   },
   {
     name: "Blitz",
-    icon: Zap,
+    icon: Lightning,
     controls: [
       [3, 0],
       [3, 2],
@@ -79,7 +80,7 @@ const CATEGORIES: { name: string; icon: LucideIcon; controls: [number, number][]
   },
   {
     name: "Classical",
-    icon: Hourglass,
+    icon: HourglassMedium,
     controls: [
       [30, 0],
       [30, 20],
@@ -145,7 +146,7 @@ function OptionRow({
   control,
   children,
 }: {
-  icon: LucideIcon;
+  icon: Icon;
   title: string;
   detail?: ReactNode;
   control?: ReactNode;
@@ -154,7 +155,7 @@ function OptionRow({
   return (
     <section aria-label={title} className="px-4 py-3.5">
       <div className="flex items-center gap-3">
-        <Icon aria-hidden size={18} strokeWidth={1.75} className="shrink-0 text-ink" />
+        <Icon aria-hidden size={18} weight="fill" className="shrink-0 text-ink" />
         <div className="min-w-0 flex-1">
           <h2 className="label text-ink">{title}</h2>
           {detail ? (
@@ -208,6 +209,24 @@ function Switch({
  */
 function TimePicker({ value }: { value: TimeControl | null }) {
   const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  // A click outside or Escape closes the list, as a dropdown does.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
   const pick = (timeControl: TimeControl | null, close = true) => {
     localGame.setSetup({ timeControl });
     if (close) setOpen(false);
@@ -216,78 +235,84 @@ function TimePicker({ value }: { value: TimeControl | null }) {
   const category = categoryOf(value);
   const Icon = CATEGORIES.find((c) => c.name === category)?.icon ?? (value ? SlidersHorizontal : Endless);
   const choice = (on: boolean) =>
-    `numeric h-10 border text-[length:var(--text-md)] transition-colors duration-150 ${
-      on ? "border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"
+    `numeric flex h-9 items-center justify-center gap-1.5 rounded-[var(--radius)] border text-[length:var(--text-sm)] transition-colors duration-150 ${
+      on ? "border-ink bg-ink text-paper" : "border-rule text-ink hover:border-ink"
     }`;
+  const row = "grid grid-cols-[6.5rem_repeat(3,minmax(0,1fr))] items-center gap-2";
+  const kind = (CategoryIcon: Icon, name: string) => (
+    <span className="label flex items-center gap-2 text-ink-2">
+      <CategoryIcon aria-hidden size={16} weight="fill" className="text-ink" />
+      {name}
+    </span>
+  );
   return (
-    <div>
+    <div ref={box} className="relative">
       <button
         type="button"
         aria-expanded={open}
         aria-controls="time-controls"
         aria-label={`Time control: ${value ? `${controlLabel(value)} (${category})` : "Untimed"}`}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-14 w-full items-center justify-center gap-3 border border-ink-2 px-4 text-ink transition-colors duration-150 hover:border-ink"
+        className={`relative flex h-12 w-full items-center justify-center gap-2.5 rounded-[var(--radius)] border px-10 text-ink transition-colors duration-150 ${
+          open ? "border-ink" : "border-ink-2 hover:border-ink"
+        }`}
       >
-        <Icon aria-hidden size={20} strokeWidth={1.75} />
-        <span className="font-masthead text-[length:var(--text-xl)] font-bold">
-          {value ? `${controlLabel(value)}` : "Untimed"}
+        <Icon aria-hidden size={20} weight="fill" />
+        <span className="label text-[length:var(--text-md)] font-semibold tracking-normal normal-case">
+          {value ? controlLabel(value) : "No clock"}
         </span>
-        {value ? <span className="label text-ink-2">{category}</span> : null}
-        <ChevronDown
+        {value ? <span className="font-body text-[length:var(--text-sm)] text-ink-2">({category})</span> : null}
+        <CaretDown
           aria-hidden
-          size={18}
-          strokeWidth={1.75}
-          className={`ml-auto transition-transform duration-150 ${open ? "rotate-180" : ""}`}
+          size={16}
+          weight="fill"
+          className={`absolute right-4 transition-transform duration-150 ${open ? "rotate-180" : ""}`}
         />
       </button>
-      {open ? (
-        <div
-          id="time-controls"
-          role="radiogroup"
-          aria-label="Time control"
-          className="grid gap-3 border-x border-b border-ink-2 p-3"
-        >
-          {CATEGORIES.map(({ name, icon: CategoryIcon, controls }) => (
-            <div key={name}>
-              <p className="label mb-1.5 flex items-center gap-2 text-ink-2">
-                <CategoryIcon aria-hidden size={15} strokeWidth={1.75} />
-                {name}
-              </p>
-              <div className="grid grid-cols-3 gap-1.5">
+      <AnimatePresence>
+        {open ? (
+          <motion.div
+            id="time-controls"
+            role="radiogroup"
+            aria-label="Time control"
+            initial={reduce ? false : { opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? undefined : { opacity: 0, y: -4 }}
+            transition={{ duration: 0.14, ease: [0.2, 0, 0, 1] }}
+            className="absolute inset-x-0 top-[calc(100%+0.375rem)] z-30 grid gap-2.5 rounded-[var(--radius)] border border-ink bg-paper p-3"
+          >
+            {CATEGORIES.map(({ name, icon: CategoryIcon, controls }) => (
+              <div key={name} className={row}>
+                {kind(CategoryIcon, name)}
                 {controls.map(([minutes, increment]) => {
                   const on = !!value && value.minutes === minutes && value.increment === increment;
+                  const label = controlLabel({ minutes, increment });
                   return (
                     <button
-                      key={controlLabel({ minutes, increment })}
+                      key={label}
                       type="button"
                       role="radio"
                       aria-checked={on}
-                      aria-label={`${controlLabel({ minutes, increment })} (${name})`}
+                      aria-label={`${label} (${name})`}
                       onClick={() => pick({ minutes, increment })}
                       className={choice(on)}
                     >
-                      {controlLabel({ minutes, increment })}
+                      {label}
                     </button>
                   );
                 })}
               </div>
-            </div>
-          ))}
-          <div>
-            <p className="label mb-1.5 flex items-center gap-2 text-ink-2">
-              <SlidersHorizontal aria-hidden size={15} strokeWidth={1.75} />
-              More
-            </p>
-            <div className="grid grid-cols-3 gap-1.5">
+            ))}
+            <div className={`${row} border-t border-rule pt-2.5`}>
+              {kind(SlidersHorizontal, "More")}
               <button
                 type="button"
                 role="radio"
                 aria-checked={value === null}
                 onClick={() => pick(null)}
-                className={`${choice(value === null)} flex items-center justify-center gap-1.5`}
+                className={choice(value === null)}
               >
-                <Endless aria-hidden size={16} strokeWidth={1.75} /> None
+                <Endless aria-hidden size={15} weight="fill" /> None
               </button>
               <button
                 type="button"
@@ -300,7 +325,7 @@ function TimePicker({ value }: { value: TimeControl | null }) {
               </button>
             </div>
             {custom ? (
-              <div className="mt-2 flex items-center gap-2 font-body text-[length:var(--text-sm)] text-ink">
+              <div className="flex items-center gap-2 pl-[7rem] font-body text-[length:var(--text-sm)] text-ink">
                 <input
                   type="number"
                   aria-label="Minutes"
@@ -308,7 +333,7 @@ function TimePicker({ value }: { value: TimeControl | null }) {
                   max={180}
                   value={custom.minutes}
                   onChange={(e) => pick({ ...custom, minutes: clamp(e.target.valueAsNumber, 1, 180) }, false)}
-                  className="numeric w-16 rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1"
+                  className="numeric h-9 w-16 rounded-[var(--radius)] border border-ink-2 bg-paper px-2"
                 />
                 <span>min +</span>
                 <input
@@ -318,14 +343,14 @@ function TimePicker({ value }: { value: TimeControl | null }) {
                   max={60}
                   value={custom.increment}
                   onChange={(e) => pick({ ...custom, increment: clamp(e.target.valueAsNumber, 0, 60) }, false)}
-                  className="numeric w-16 rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1"
+                  className="numeric h-9 w-16 rounded-[var(--radius)] border border-ink-2 bg-paper px-2"
                 />
                 <span>s a move</span>
               </div>
             ) : null}
-          </div>
-        </div>
-      ) : null}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }
@@ -367,7 +392,7 @@ function StartOptions({ start }: { start: StartChoice }) {
             className="flex items-center gap-1.5 px-3 py-1"
             onClick={() => set({ kind: "chess960", n: randomChess960().n })}
           >
-            <Dices aria-hidden size={15} strokeWidth={1.75} /> Draw
+            <DiceFive aria-hidden size={15} weight="fill" /> Draw
           </Button>
         </div>
       ) : null}
@@ -422,12 +447,7 @@ function SeatStrip({ side, seat, players, clock }: { side: Side; seat: Seat; pla
                 </option>
               ))}
             </select>
-            <ChevronDown
-              aria-hidden
-              size={16}
-              strokeWidth={2}
-              className="pointer-events-none ml-1 shrink-0 text-ink-2"
-            />
+            <CaretDown aria-hidden size={16} weight="fill" className="pointer-events-none ml-1 shrink-0 text-ink-2" />
           </label>
           <p className="flex items-center gap-2 text-[length:var(--text-sm)] text-ink-2">
             <SideKing side={side} />
@@ -561,7 +581,7 @@ function PlayerRow({ player, no }: { player: LocalPlayer; no: number }) {
           onClick={() => setEditing(true)}
           className="rounded-[var(--radius)] p-1.5 text-ink hover:bg-paper-2"
         >
-          <Pencil aria-hidden size={15} strokeWidth={1.75} />
+          <PencilSimple aria-hidden size={15} weight="fill" />
         </button>
         <ConfirmButton
           onConfirm={() => void localGame.removePlayer(player.id)}
@@ -569,7 +589,7 @@ function PlayerRow({ player, no }: { player: LocalPlayer; no: number }) {
           armedLabel={`Remove ${player.name}? Click again`}
           className="label rounded-[var(--radius)] p-1.5 text-ink hover:bg-paper-2 data-[armed=true]:border data-[armed=true]:border-ink data-[armed=true]:px-2"
         >
-          <Trash2 aria-hidden size={15} strokeWidth={1.75} />
+          <Trash aria-hidden size={15} weight="fill" />
         </ConfirmButton>
       </span>
     </li>
@@ -582,11 +602,11 @@ function Players({ players, error }: { players: LocalPlayer[]; error?: string })
   return (
     <section aria-label="Players on this computer" className="rounded-[var(--radius)] border border-ink-2">
       <div className="flex items-center gap-3 border-b border-rule px-4 py-3">
-        <Users aria-hidden size={18} strokeWidth={1.75} className="text-ink" />
+        <UsersThree aria-hidden size={18} weight="fill" className="text-ink" />
         <h2 className="label flex-1 text-ink">Players</h2>
         {!adding ? (
           <Button variant="secondary" className="flex items-center gap-1.5 px-2.5 py-1" onClick={() => setAdding(true)}>
-            <UserPlus aria-hidden size={15} strokeWidth={1.75} /> Add a player
+            <UserPlus aria-hidden size={15} weight="fill" /> Add a player
           </Button>
         ) : null}
       </div>
@@ -698,11 +718,11 @@ export function SetupPage() {
           <TimePicker value={setup.timeControl} />
           <Button
             variant="primary"
-            className="flex h-14 w-full items-center justify-center gap-2.5 text-[length:var(--text-lg)]"
+            className="flex h-12 w-full items-center justify-center gap-2.5 text-[length:var(--text-md)]"
             disabled={!!blocked}
             onClick={localGame.start}
           >
-            <Play aria-hidden size={18} strokeWidth={2} fill="currentColor" /> Start game
+            <Play aria-hidden size={18} weight="fill" /> Start game
           </Button>
           {blocked ? (
             <p role="status" className="font-body text-[length:var(--text-sm)] text-ink">
@@ -712,7 +732,7 @@ export function SetupPage() {
 
           <div className="mt-2 divide-y divide-rule rounded-[var(--radius)] border border-ink-2">
             <OptionRow
-              icon={ArrowUpDown}
+              icon={ArrowsDownUp}
               title="Sides"
               detail={`${seats.w.name} White · ${seats.b.name} Black`}
               control={
@@ -724,7 +744,7 @@ export function SetupPage() {
                     aria-label="Swap sides"
                     title="Swap sides"
                   >
-                    <ArrowUpDown aria-hidden size={15} strokeWidth={1.75} />
+                    <ArrowsDownUp aria-hidden size={15} weight="fill" />
                   </Button>
                   <Button
                     variant="secondary"
@@ -733,12 +753,12 @@ export function SetupPage() {
                     aria-label="Random sides"
                     title="Random sides"
                   >
-                    <Shuffle aria-hidden size={15} strokeWidth={1.75} />
+                    <Shuffle aria-hidden size={15} weight="fill" />
                   </Button>
                 </span>
               }
             />
-            <OptionRow icon={LayoutGrid} title="Start position">
+            <OptionRow icon={SquaresFour} title="Start position">
               <StartOptions start={setup.start} />
             </OptionRow>
             <OptionRow
@@ -755,7 +775,7 @@ export function SetupPage() {
               }
             />
             <OptionRow
-              icon={RefreshCw}
+              icon={ArrowsClockwise}
               title="Auto-flip"
               detail="The board turns to the side to move."
               control={<Switch label="Auto-flip" on={autoFlip} onChange={() => localGame.setAutoFlip(!autoFlip)} />}

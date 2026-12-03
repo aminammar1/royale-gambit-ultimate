@@ -8,7 +8,23 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(
 import { MotionGlobalConfig } from "motion/react";
 import { useSettings } from "../../db/settings";
 import { fresh, usePlay } from "./localGame";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { PlayPage } from "./PlayPage";
+
+/** What the Analysis page was handed: the PGN in the navigation's state. */
+function AnalysisStub() {
+  const state = useLocation().state as { pgn?: string } | null;
+  return <pre data-testid="handed">{state?.pgn}</pre>;
+}
+const renderPlay = () =>
+  render(
+    <MemoryRouter initialEntries={["/play"]}>
+      <Routes>
+        <Route path="/play" element={<PlayPage />} />
+        <Route path="/analyze" element={<AnalysisStub />} />
+      </Routes>
+    </MemoryRouter>,
+  );
 
 // An 800px board at the window's corner, White at the bottom: a1's centre at (50, 750).
 const at = (square: string) => ({
@@ -55,7 +71,7 @@ afterEach(() => {
 
 describe("the Play page", () => {
   it("plays a game to checkmate on the board, and saves it", async () => {
-    render(<PlayPage />);
+    renderPlay();
     expect(screen.getByText("White to move.")).toBeTruthy();
     playMoves("e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6", "h5f7");
     expect(screen.getByText("Checkmate. White wins.")).toBeTruthy();
@@ -77,8 +93,17 @@ describe("the Play page", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "The game is over" })).toBeNull());
   });
 
+  it("a finished game opens on the Analysis page, every move with it", () => {
+    renderPlay();
+    playMoves("f2f3", "e7e5", "g2g4", "d8h4");
+    fireEvent.click(screen.getAllByRole("button", { name: "Analyze the game" })[0]);
+    const pgn = screen.getByTestId("handed").textContent ?? "";
+    expect(pgn).toContain("1. f3 e5 2. g4 Qh4#");
+    expect(pgn).toContain("0-1");
+  });
+
   it("both clocks show the time control; the side to move's runs", () => {
-    render(<PlayPage />);
+    renderPlay();
     playMoves("e2e4");
     const black = screen.getByRole("timer", { name: "Black's clock" });
     expect(black.textContent).toBe("10:00");
@@ -88,7 +113,7 @@ describe("the Play page", () => {
 
   it("a pawn reaching the last rank asks for its piece on the board", () => {
     usePlay.setState(fresh(null, 1, false, "8/4P3/8/8/8/8/k7/4K3 w - - 0 1"), true);
-    render(<PlayPage />);
+    renderPlay();
     playMoves("e7e8");
     fireEvent.click(screen.getByRole("button", { name: "Knight" }));
     expect(usePlay.getState().game.plies.at(-1)?.san).toBe("e8=N");
@@ -96,7 +121,7 @@ describe("the Play page", () => {
   });
 
   it("takes a move back, and a draw is offered and accepted", () => {
-    render(<PlayPage />);
+    renderPlay();
     playMoves("e2e4", "e7e5");
     fireEvent.click(screen.getByRole("button", { name: /take back/i }));
     expect(usePlay.getState().game.plies).toHaveLength(1);
@@ -107,7 +132,7 @@ describe("the Play page", () => {
   });
 
   it("a game in progress asks before a new game replaces it", () => {
-    render(<PlayPage />);
+    renderPlay();
     playMoves("e2e4");
     const [primary] = screen.getAllByRole("button", { name: "New game" }).slice(-1);
     fireEvent.click(primary);
@@ -129,15 +154,19 @@ describe("the setup page", () => {
   });
 
   it("lists the players, seats the first two, and starts the game chosen", async () => {
-    render(<PlayPage />);
+    renderPlay();
     await act(async () => {});
     expect(screen.getByRole("list").textContent).toContain("Amine");
     expect((screen.getByRole("combobox", { name: "White player" }) as HTMLSelectElement).value).toBe("1");
     // The time control opens as on Chess.com: one button, then every choice by kind.
     fireEvent.click(screen.getByRole("button", { name: "Time control: 10 min (Rapid)" }));
     fireEvent.click(screen.getByRole("radio", { name: "3 | 2 (Blitz)" }));
-    expect(screen.queryByRole("radiogroup", { name: "Time control" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("radiogroup", { name: "Time control" })).toBeNull());
     expect(screen.getByRole("button", { name: "Time control: 3 | 2 (Blitz)" })).toBeTruthy();
+    // Escape closes it too.
+    fireEvent.click(screen.getByRole("button", { name: "Time control: 3 | 2 (Blitz)" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("radiogroup", { name: "Time control" })).toBeNull());
     expect(screen.getAllByText("3:00")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Start game" }));
     const s = usePlay.getState();
@@ -152,7 +181,7 @@ describe("the setup page", () => {
   });
 
   it("adds a player with the rating and the picture they give", async () => {
-    render(<PlayPage />);
+    renderPlay();
     await act(async () => {});
     fireEvent.click(screen.getByRole("button", { name: "Add a player" }));
     fireEvent.click(screen.getByRole("radio", { name: "Knight" }));
@@ -165,7 +194,7 @@ describe("the setup page", () => {
   });
 
   it("sets up a board piece by piece; it cannot start without both kings", async () => {
-    render(<PlayPage />);
+    renderPlay();
     await act(async () => {});
     fireEvent.click(screen.getByRole("radio", { name: "Set up" }));
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));

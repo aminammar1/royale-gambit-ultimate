@@ -1,4 +1,4 @@
-import { Crown, Flag, Handshake, Hash, Scale, Swords, TimerOff, X } from "lucide-react";
+import { ChartLine, Crown, Flag, Handshake, Hash, Scales, Sword, HourglassLow, X } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { Button } from "../../ui/Button";
@@ -32,12 +32,12 @@ export const winnerOf = (e: Ending): Side | undefined =>
 /** The ending's mark: a crown for a win at the board, a flag, a clock, a handshake, the scales;
  *  on the mated king, #. */
 function EndingMark({ ending, mated = false, size }: { ending: Ending; mated?: boolean; size: number | string }) {
-  const props = { "aria-hidden": true, size, strokeWidth: 1.75 } as const;
+  const props = { "aria-hidden": true, size, weight: "fill" } as const;
   if (mated) return <Hash {...props} />;
-  if (ending.reason === "timeout") return <TimerOff {...props} />;
+  if (ending.reason === "timeout") return <HourglassLow {...props} />;
   if (ending.reason === "resignation") return <Flag {...props} />;
   if (ending.reason === "agreement") return <Handshake {...props} />;
-  return winnerOf(ending) ? <Crown {...props} /> : <Scale {...props} />;
+  return winnerOf(ending) ? <Crown {...props} /> : <Scales {...props} />;
 }
 
 /** The card that opens a game, over the board: who plays whom, at what time. */
@@ -62,7 +62,7 @@ export function MatchCard({ show, seats, line }: { show: boolean; seats: Record<
           className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
         >
           <div className="w-[min(22rem,82%)] border border-ink bg-paper px-6 py-5 text-center">
-            <Swords aria-hidden className="mx-auto text-ink" size={28} strokeWidth={1.5} />
+            <Sword aria-hidden className="mx-auto text-ink" size={28} weight="fill" />
             <p className="label mt-2 text-ink-2">The game begins</p>
             <div className="mt-3 border-t border-rule pt-3">
               {who("w")}
@@ -85,6 +85,7 @@ export function ResultCard({
   save,
   onRematch,
   onNewGame,
+  onAnalyze,
   onClose,
 }: {
   ending: Ending;
@@ -93,6 +94,7 @@ export function ResultCard({
   save?: ReactNode;
   onRematch: () => void;
   onNewGame: () => void;
+  onAnalyze: () => void;
   onClose: () => void;
 }) {
   const reduce = useReducedMotion();
@@ -130,7 +132,7 @@ export function ResultCard({
           onClick={onClose}
           className="absolute top-2 right-2 p-1.5 text-ink-2 hover:text-ink"
         >
-          <X aria-hidden size={18} strokeWidth={1.75} />
+          <X aria-hidden size={18} weight="fill" />
         </button>
         <span className="mx-auto flex size-14 items-center justify-center border border-ink bg-ink text-paper">
           <EndingMark ending={ending} size={30} />
@@ -145,10 +147,11 @@ export function ResultCard({
           {row("b")}
         </ul>
         {save ? <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2">{save}</p> : null}
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <Button variant="primary" onClick={onRematch}>
-            Rematch
-          </Button>
+        <Button variant="primary" className="mt-4 flex w-full items-center justify-center gap-2" onClick={onAnalyze}>
+          <ChartLine aria-hidden size={16} weight="fill" /> Analyze the game
+        </Button>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Button onClick={onRematch}>Rematch</Button>
           <Button onClick={onNewGame}>New game</Button>
         </div>
       </div>
@@ -200,7 +203,7 @@ export function KingBadges({
             >
               {winner ? (
                 won ? (
-                  <Crown size="70%" strokeWidth={2} />
+                  <Crown size="70%" weight="fill" />
                 ) : (
                   <EndingMark ending={ending} mated={ending.reason === "checkmate"} size="64%" />
                 )
