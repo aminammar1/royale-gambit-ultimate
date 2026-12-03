@@ -185,7 +185,6 @@ function NewGameButton({
   );
 }
 
-
 /** Play: the setup page until a game starts, then the game. */
 export function PlayPage() {
   const stage = usePlay((s) => s.stage);
@@ -434,10 +433,7 @@ function GameView() {
         </section>
 
         <section aria-label="This game" className="flex min-h-0 flex-col">
-          <p
-            aria-live="polite"
-            className="font-masthead text-[length:var(--text-2xl)] leading-snug font-bold text-ink"
-          >
+          <p aria-live="polite" className="font-masthead text-[length:var(--text-2xl)] leading-snug font-bold text-ink">
             {headline}
           </p>
           <p className="mt-1 min-h-5 font-body text-[length:var(--text-sm)] text-ink-2">
