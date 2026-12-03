@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use tauri::State;
 
+use super::games;
+use super::players::{self, Player, PlayerInput};
 use super::profile::{self, Adopt, Card, Welcome};
 use super::settings;
 use super::{Database, Result};
@@ -54,4 +56,29 @@ pub fn settings_get(db: State<'_, Database>) -> Result<BTreeMap<String, String>>
 #[tauri::command]
 pub fn settings_set(db: State<'_, Database>, key: String, value: String) -> Result<()> {
     settings::set(&db, &key, &value)
+}
+
+#[tauri::command]
+pub fn game_save(db: State<'_, Database>, game: games::NewGame) -> Result<i64> {
+    games::save(&db, &game)
+}
+
+#[tauri::command]
+pub fn players_list(db: State<'_, Database>) -> Result<Vec<Player>> {
+    players::list(&db)
+}
+
+#[tauri::command]
+pub fn player_add(db: State<'_, Database>, player: PlayerInput) -> Result<Player> {
+    players::add(&db, &player, profile::now_ms())
+}
+
+#[tauri::command]
+pub fn player_update(db: State<'_, Database>, id: i64, player: PlayerInput) -> Result<()> {
+    players::update(&db, id, &player)
+}
+
+#[tauri::command]
+pub fn player_remove(db: State<'_, Database>, id: i64) -> Result<()> {
+    players::remove(&db, id)
 }

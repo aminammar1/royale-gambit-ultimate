@@ -32,7 +32,6 @@ export const SECTIONS: readonly Section[] = [
     label: "Play",
     kicker: "Play",
     title: "Local game",
-    opensIn: { milestone: "M1", what: "Board and local game: two players at one board, clocks, the score sheet." },
   },
   {
     icon: ScanSearch,

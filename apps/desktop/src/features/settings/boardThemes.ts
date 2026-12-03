@@ -42,7 +42,8 @@ export const DISPLAY_ROWS: { name: keyof BoardDisplay; label: string; note: stri
 
 /** Piece sets by name, with their author (credits in src/assets/pieces/CREDITS.md). */
 export const PIECE_SET_NAMES: Record<PieceSet, { name: string; by: string }> = {
-  classic: { name: "Classic", by: "react-chessboard · MIT" },
+  classic: { name: "Classic", by: "Amine's set" },
+  cburnett: { name: "Lichess", by: "react-chessboard · MIT" },
   chessnut: { name: "Chessnut", by: "Alexis Luengas · Apache 2.0" },
   fantasy: { name: "Fantasy", by: "Maurizio Monge · MIT" },
   spatial: { name: "Spatial", by: "Maurizio Monge · MIT" },

@@ -26,6 +26,7 @@ beforeEach(() => {
   HTMLElement.prototype.releasePointerCapture = () => {};
 });
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.restoreAllMocks();
 });
@@ -41,6 +42,25 @@ describe("the board", () => {
       <ThemedBoard fen={START_FEN} orientation="white" onMove={() => false} label="Board" />,
     );
     expect(container.querySelectorAll("[data-piece]")).toHaveLength(32);
+  });
+
+  it("a move keeps every piece's element where it was, so the browser glides it (a moved element jumps)", () => {
+    const afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    const { container, rerender } = render(
+      <ThemedBoard fen={afterE4} orientation="white" onMove={() => false} label="Board" />,
+    );
+    const before = [...container.querySelectorAll("[data-piece]")];
+    // Black's e7 pawn goes past pieces drawn after it in board order.
+    rerender(
+      <ThemedBoard
+        fen="rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+        orientation="white"
+        onMove={() => false}
+        label="Board"
+      />,
+    );
+    const after = [...container.querySelectorAll("[data-piece]")].map((el) => before.indexOf(el));
+    expect(after).toEqual(before.map((_, i) => i));
   });
 
   it("pressing a piece of the side to move picks it at once", () => {
@@ -98,6 +118,38 @@ describe("the board", () => {
     act(() => void move("e4"));
     up("e4");
     expect(onMove).toHaveBeenCalledWith("e2", "e4", "drop");
+  });
+
+  it("while a piece is dragged, its square is left empty: no faded copy stays behind (as on chess sites)", () => {
+    const { container } = render(
+      <ThemedBoard fen={START_FEN} orientation="white" onMove={() => false} onPick={() => {}} label="Board" />,
+    );
+    down("f1");
+    act(() => void move("e2"));
+    act(() => void move("d3"));
+    const onSquare = [...container.querySelectorAll<HTMLElement>("[data-piece='wB']")].find(
+      (el) => el.style.transform === "translate(500%, 700%)",
+    );
+    expect(onSquare?.style.opacity).toBe("0");
+  });
+
+  it("both squares of the last move light up at once, as the piece sets off (as on Lichess)", () => {
+    const afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    const { container, rerender } = render(
+      <ThemedBoard fen={START_FEN} orientation="white" onMove={() => false} label="Board" />,
+    );
+    rerender(
+      <ThemedBoard
+        fen={afterE4}
+        lastMove={{ from: "e2", to: "e4" }}
+        orientation="white"
+        onMove={() => false}
+        label="Board"
+      />,
+    );
+    const lit = (sq: string) => container.querySelector(`[data-square="${sq}"]`)?.hasAttribute("data-last");
+    expect(lit("e2")).toBe(true);
+    expect(lit("e4")).toBe(true);
   });
 
   it("a flipped board reads squares from Black's side", () => {
@@ -185,5 +237,55 @@ describe("the board", () => {
     act(() => void fireEvent.contextMenu(board(), { ...at("c4"), button: 2, buttons: 0 }));
     act(() => void fireEvent.mouseMove(board(), { ...at("c5"), buttons: 0 }));
     expect([...container.querySelectorAll("[data-marked]")].map((e) => e.getAttribute("data-square"))).toEqual(["c4"]);
+  });
+});
+
+describe("promotion on the board", () => {
+  const promoting = "8/4P3/8/8/8/8/k7/4K3 w - - 0 1";
+
+  it("offers the four pieces over the board; a click picks one", () => {
+    const onPromote = vi.fn();
+    render(
+      <ThemedBoard
+        fen={promoting}
+        orientation="white"
+        onMove={() => false}
+        promotion={{ square: "e8", color: "w" }}
+        onPromote={onPromote}
+        label="Board"
+      />,
+    );
+    const choice = screen.getByRole("dialog", { name: "Promote the pawn" });
+    expect([...choice.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Queen",
+      "Knight",
+      "Rook",
+      "Bishop",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Knight" }));
+    expect(onPromote).toHaveBeenLastCalledWith("n");
+  });
+
+  it("a press elsewhere on the board, or Escape, takes the move back", () => {
+    const onPromote = vi.fn();
+    const onMove = vi.fn(() => false);
+    const { container } = render(
+      <ThemedBoard
+        fen={promoting}
+        orientation="white"
+        onMove={onMove}
+        promotion={{ square: "e8", color: "w" }}
+        onPromote={onPromote}
+        label="Board"
+      />,
+    );
+    const backdrop = container.querySelector("[data-promotion-backdrop]");
+    if (!backdrop) throw new Error("no backdrop");
+    fireEvent.pointerDown(backdrop, { ...at("a1"), button: 0, pointerId: 1 });
+    expect(onPromote).toHaveBeenLastCalledWith(undefined);
+    expect(onMove).not.toHaveBeenCalled();
+    onPromote.mockClear();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onPromote).toHaveBeenLastCalledWith(undefined);
   });
 });

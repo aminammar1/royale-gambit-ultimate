@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createHashRouter, RouterProvider } from "react-router";
 import { LibraryPage } from "./features/library/LibraryPage";
 import { AnalysisPage } from "./features/analysis/AnalysisPage";
+import { PlayPage } from "./features/play/PlayPage";
 import { BoardSettingsPage } from "./features/settings/BoardSettingsPage";
 import { AppShell, OnboardingShell } from "./app/AppShell";
 import { Root } from "./app/Root";
@@ -33,6 +34,7 @@ const router = createHashRouter([
         element: <AppShell />,
         children: [
           { path: "/", element: <HomePage /> },
+          { path: "/play", element: <PlayPage /> },
           { path: "/analyze", element: <AnalysisPage /> },
           { path: "/library", element: <LibraryPage /> },
           { path: "/settings", element: <SettingsPage /> },

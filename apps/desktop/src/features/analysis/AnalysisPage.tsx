@@ -1,6 +1,6 @@
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { explorer, games, type EngineLine, type ExplorerDb, type TopGame } from "../../api";
 import { describeError, toApiError } from "../../api/problem";
 import { loadOpenings, openingAt, positionKey, type OpeningTable } from "../../chess/openings";
@@ -273,6 +273,22 @@ export function AnalysisPage() {
       live = false;
     };
   }, [top]);
+
+  // A game just finished in Play, handed over whole (its PGN): opened at its last move, once per
+  // hand-over (each is its own navigation), while rendering, as React does for state from props.
+  const location = useLocation();
+  const handed = (location.state as { pgn?: unknown } | null)?.pgn;
+  const [openedKey, setOpenedKey] = useState<string>();
+  if (typeof handed === "string" && openedKey !== location.key) {
+    setOpenedKey(location.key);
+    const result = load(handed);
+    if (result.ok) {
+      const h = result.game.headers;
+      setGame(result.game);
+      setCursor(result.game.plies.length);
+      setFiledAs(h.White && h.Black ? `${h.White} – ${h.Black}` : undefined);
+    } else setSetupError(`This game could not be opened: ${result.error}`);
+  }
 
   /** Turning the engine back on searches afresh, never shows the last answer as if new. */
   const setEngine = (on: boolean) => {
