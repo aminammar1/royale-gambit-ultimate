@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatClock, press, resume, startClock, stop, timeLeft } from "./clock";
+import { categoryOf, formatClock, press, resume, startClock, stop, timeLeft } from "./clock";
 
 const tenPlusFive = startClock({ minutes: 10, increment: 5 });
 
@@ -65,5 +65,17 @@ describe("the clock face", () => {
 
   it("hours for long games", () => {
     expect(formatClock(90 * 60_000)).toBe("1:30:00");
+  });
+});
+
+describe("categoryOf", () => {
+  it("counts base plus forty increments", () => {
+    expect(categoryOf({ minutes: 2, increment: 1 })).toBe("Bullet");
+    expect(categoryOf({ minutes: 3, increment: 0 })).toBe("Blitz");
+    expect(categoryOf({ minutes: 5, increment: 3 })).toBe("Blitz");
+    expect(categoryOf({ minutes: 10, increment: 0 })).toBe("Rapid");
+    expect(categoryOf({ minutes: 15, increment: 10 })).toBe("Rapid");
+    expect(categoryOf({ minutes: 30, increment: 0 })).toBe("Classical");
+    expect(categoryOf(null)).toBe("Untimed");
   });
 });

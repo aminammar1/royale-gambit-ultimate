@@ -1,7 +1,7 @@
-// A game between two people at one board (Play): the moves, the clock, and how it ended. Held
-// outside the page, so a game in progress is still there after a visit to another section. Rules
-// come from src/chess (chess.js); this file only keeps the score. A finished game is saved on
-// this computer at once (local first).
+// A game between two people at one board (Play): who sits where, how it starts, the moves, the
+// clock, and how it ended. Held outside the page, so a game in progress is still there after a
+// visit to another section. Rules come from src/chess; this file only keeps the score. A finished
+// game is saved on this computer at once (local first), with both new ratings when it was rated.
 import { create } from "zustand";
 import {
   START_FEN,
@@ -15,22 +15,54 @@ import {
   toPgn,
   type DrawReason,
   type Game,
+  type Variant,
 } from "../../chess/game";
+import { chess960Start, editorStart, oddsStart, type Odds } from "../../chess/starts";
 import { localGamesDb } from "../../db/games";
-import { useProfile } from "../../db/profile";
+import { playersDb, type LocalPlayer, type PlayerInput } from "../../db/players";
 import { other, press, resume, startClock, stop, timeLeft, type Clock, type Side, type TimeControl } from "./clock";
+import { eloChange } from "./elo";
 
 export type Result = "1-0" | "0-1" | "1/2-1/2";
 export type Reason = "checkmate" | "stalemate" | DrawReason | "timeout" | "resignation" | "agreement";
 export type Ending = { result: Result; reason: Reason };
 
+/** Who sits at a side: a player from the list (id, and the rating they sat down with), or a guest. */
+export type Seat = { id?: number; name: string; rating?: number; games?: number };
+export const GUEST: Seat = { name: "Guest" };
+
+/** How the game starts: the standard position, a Chess960 one by number, odds, or a set-up board. */
+export type StartChoice =
+  | { kind: "standard" }
+  | { kind: "chess960"; n: number }
+  | { kind: "odds"; odds: Odds; giver: Side }
+  | { kind: "custom"; board: string; turn: Side };
+
+/** The setup page's choices, kept for the games to come. Seats hold player ids; none is a guest. */
+export type Setup = {
+  white?: number;
+  black?: number;
+  timeControl: TimeControl | null;
+  start: StartChoice;
+  rated: boolean;
+};
+
 export type PlayState = {
+  /** The setup page, or the board. */
+  stage: "setup" | "game";
+  setup: Setup;
+  /** The people who play here, as last read from this computer. */
+  players: LocalPlayer[];
+  playersError?: string;
+  /** This game's players, and whether it counts for their ratings. */
+  seats: Record<Side, Seat>;
+  rated: boolean;
+  /** How the ratings moved when a rated game ended. */
+  ratingChange?: Record<Side, number>;
   game: Game;
   /** This game's time control (null untimed), and its clock. */
   playing: TimeControl | null;
   clock?: Clock;
-  /** The time control picked for games to come; it applies at once while no move is played. */
-  timeControl: TimeControl | null;
   ending?: Ending;
   /** The side that offered a draw, until the other answers or moves on. */
   drawOffer?: Side;
@@ -40,22 +72,63 @@ export type PlayState = {
 };
 
 export const DEFAULT_TIME_CONTROL: TimeControl = { minutes: 10, increment: 0 };
+const DEFAULT_SETUP: Setup = { timeControl: DEFAULT_TIME_CONTROL, start: { kind: "standard" }, rated: true };
 
+/** A game about to start, on the board, with nothing kept from before but `keep`. */
 export const fresh = (
   timeControl: TimeControl | null,
   gameNo: number,
   autoFlip: boolean,
   startFen = START_FEN,
+  keep: Partial<PlayState> = {},
 ): PlayState => ({
+  stage: "game",
+  setup: { ...DEFAULT_SETUP, timeControl },
+  players: [],
+  seats: { w: GUEST, b: GUEST },
+  rated: false,
   game: newGame(startFen),
   playing: timeControl,
   clock: timeControl ? startClock(timeControl) : undefined,
-  timeControl,
   gameNo,
   autoFlip,
+  ...keep,
 });
 
-export const usePlay = create<PlayState>(() => fresh(DEFAULT_TIME_CONTROL, 1, false));
+export const usePlay = create<PlayState>(() => ({
+  ...fresh(DEFAULT_TIME_CONTROL, 0, false),
+  stage: "setup",
+}));
+
+/** Why the setup cannot start a game (a set-up board no game could have), or nothing. */
+export function startProblem(setup: Setup): string | undefined {
+  if (setup.start.kind !== "custom") return undefined;
+  const r = editorStart(setup.start.board, setup.start.turn);
+  return r.ok ? undefined : r.error;
+}
+
+/** The start position a choice makes; a set-up board that cannot start shows as it stands. */
+export function startFenOf(start: StartChoice): string {
+  switch (start.kind) {
+    case "standard":
+      return START_FEN;
+    case "chess960":
+      return chess960Start(start.n);
+    case "odds":
+      return oddsStart(start.odds, start.giver);
+    case "custom": {
+      const r = editorStart(start.board, start.turn);
+      return r.ok ? r.fen : `${start.board} ${start.turn} - - 0 1`;
+    }
+  }
+}
+
+/** Ratings move only in a fair game between two players from the list: no odds, no set-up board. */
+export const canRate = (setup: Setup): boolean =>
+  (setup.start.kind === "standard" || setup.start.kind === "chess960") &&
+  setup.white !== undefined &&
+  setup.black !== undefined &&
+  setup.white !== setup.black;
 
 const win = (side: Side): Result => (side === "w" ? "1-0" : "0-1");
 const now = () => performance.now();
@@ -67,17 +140,11 @@ const stopped = (s: PlayState, at: number) => s.clock && stop(s.clock, at);
 /** How the position itself ends the game: mate, stalemate, or a draw the rules make. */
 export function positionEnding(game: Game): Ending | undefined {
   const fen = fenAt(game, game.plies.length);
-  const end = outcome(fen);
+  const end = outcome(fen, game.variant);
   if (end === "checkmate") return { result: win(other(sideToMove(fen))), reason: "checkmate" };
   if (end === "stalemate") return { result: "1/2-1/2", reason: "stalemate" };
   const draw = drawReason(game, game.plies.length);
   return draw && { result: "1/2-1/2", reason: draw };
-}
-
-/** Who sits at each side: the player's card plays White, a guest Black. */
-export function playerNames(): Record<Side, string> {
-  const name = useProfile.getState().card?.username;
-  return name ? { w: name, b: "Guest" } : { w: "White", b: "Black" };
 }
 
 /** The PGN TimeControl tag: seconds plus increment, or "-" untimed. */
@@ -88,15 +155,16 @@ const pgnDate = (d: Date) =>
 
 /** The game as PGN with its headers, and its result once it has ended. */
 export function gamePgn(s: PlayState): string {
-  const names = playerNames();
   const headers: Record<string, string> = {
-    Event: "Local game",
+    Event: s.rated ? "Rated local game" : "Local game",
     Site: "Royale Gambit Ultimate",
     Date: pgnDate(new Date()),
-    White: names.w,
-    Black: names.b,
+    White: s.seats.w.name,
+    Black: s.seats.b.name,
     TimeControl: timeControlTag(s.playing),
   };
+  if (s.seats.w.rating !== undefined) headers.WhiteElo = String(s.seats.w.rating);
+  if (s.seats.b.rating !== undefined) headers.BlackElo = String(s.seats.b.rating);
   if (s.ending) headers.Termination = s.ending.reason === "timeout" ? "Time forfeit" : "Normal";
   return toPgn({ ...s.game, headers }, s.ending?.result);
 }
@@ -104,9 +172,19 @@ export function gamePgn(s: PlayState): string {
 const describe = (error: unknown) =>
   typeof error === "object" && error !== null && "message" in error ? String(error.message) : String(error);
 
+const SCORE: Record<Result, 0 | 0.5 | 1> = { "1-0": 1, "0-1": 0, "1/2-1/2": 0.5 };
+
 /** Ends the game (with `patch`, the last move or the stopped clock) and saves it here. */
 function finish(ending: Ending, patch: Partial<PlayState>) {
-  set({ ...patch, ending, drawOffer: undefined, save: "saving" });
+  const before = get();
+  const { w, b } = before.seats;
+  // A game over before both sides have moved is not rated, as on chess sites.
+  const plies = (patch.game ?? before.game).plies.length;
+  const rated =
+    before.rated && plies >= 2 && w.rating !== undefined && b.rating !== undefined
+      ? eloChange({ rating: w.rating, games: w.games ?? 0 }, { rating: b.rating, games: b.games ?? 0 }, SCORE[ending.result])
+      : undefined;
+  set({ ...patch, ending, drawOffer: undefined, save: "saving", ratingChange: rated });
   const s = get();
   const saved = (save: PlayState["save"]) => {
     if (get().gameNo === s.gameNo) set({ save });
@@ -118,12 +196,23 @@ function finish(ending: Ending, patch: Partial<PlayState>) {
       reason: ending.reason,
       timeControl: timeControlTag(s.playing),
       playedAt: Date.now(),
+      whiteId: w.id,
+      blackId: b.id,
+      ratingChange: rated && { white: rated.w, black: rated.b },
     })
     .then(
-      () => saved("saved"),
+      () => {
+        saved("saved");
+        if (rated) void localGame.loadPlayers();
+      },
       (error: unknown) => saved({ error: describe(error) }),
     );
 }
+
+const seatOf = (players: readonly LocalPlayer[], id: number | undefined): Seat => {
+  const p = players.find((x) => x.id === id);
+  return p ? { id: p.id, name: p.name, rating: p.rating, games: p.games } : GUEST;
+};
 
 /** The running side's time is already out, its timer not yet fired: the flag decides first. */
 function flagDown(s: PlayState, at: number): boolean {
@@ -197,16 +286,96 @@ export const localGame = {
     return true;
   },
 
-  newGame() {
-    const s = get();
-    set(fresh(s.timeControl, s.gameNo + 1, s.autoFlip), true);
+  /** Starts a game from the setup page's choices. */
+  start() {
+    const { setup, players, gameNo, autoFlip } = get();
+    if (startProblem(setup)) return;
+    const variant: Variant | undefined = setup.start.kind === "chess960" ? "chess960" : undefined;
+    const next = fresh(setup.timeControl, gameNo + 1, autoFlip, startFenOf(setup.start), {
+      setup,
+      players,
+      seats: { w: seatOf(players, setup.white), b: seatOf(players, setup.black) },
+      rated: setup.rated && canRate(setup),
+    });
+    set({ ...next, game: { ...next.game, variant } }, true);
   },
 
-  setTimeControl(timeControl: TimeControl | null) {
-    const s = get();
-    if (s.game.plies.length === 0 && !s.ending)
-      set({ timeControl, playing: timeControl, clock: timeControl ? startClock(timeControl) : undefined });
-    else set({ timeControl });
+  /** The same game again with the sides swapped (the odds go with the player who gave them). */
+  rematch() {
+    const { setup } = get();
+    const start = setup.start.kind === "odds" ? { ...setup.start, giver: other(setup.start.giver) } : setup.start;
+    set({ setup: { ...setup, white: setup.black, black: setup.white, start } });
+    localGame.start();
+  },
+
+  /** Back to the setup page; the board keeps the last game until the next one starts. */
+  newGame() {
+    set({ stage: "setup" });
+  },
+
+  setSetup(patch: Partial<Setup>) {
+    set({ setup: { ...get().setup, ...patch } });
+  },
+
+  /** Seats a player (or a guest, with no id); one already at the other side swaps over. */
+  seat(side: Side, id: number | undefined) {
+    const { setup } = get();
+    const here = side === "w" ? "white" : "black";
+    const there = side === "w" ? "black" : "white";
+    const swap = id !== undefined && setup[there] === id;
+    set({ setup: { ...setup, [here]: id, ...(swap ? { [there]: setup[here] } : {}) } });
+  },
+
+  swapSides() {
+    const { setup } = get();
+    set({ setup: { ...setup, white: setup.black, black: setup.white } });
+  },
+
+  /** Draws who plays White. */
+  randomSides(random = Math.random) {
+    if (random() < 0.5) localGame.swapSides();
+  },
+
+  /** Reads the players from this computer; the first two sit down when both seats are empty. */
+  async loadPlayers() {
+    try {
+      const players = await playersDb.list();
+      const { setup } = get();
+      const known = (id?: number) => (players.some((p) => p.id === id) ? id : undefined);
+      let white = known(setup.white);
+      let black = known(setup.black);
+      if (white === undefined && black === undefined) {
+        white = players[0]?.id;
+        black = players[1]?.id;
+      }
+      set({ players, playersError: undefined, setup: { ...setup, white, black } });
+    } catch (error) {
+      set({ playersError: describe(error) });
+    }
+  },
+
+  async addPlayer(input: PlayerInput): Promise<LocalPlayer> {
+    const p = await playersDb.add(input);
+    await localGame.loadPlayers();
+    return p;
+  },
+
+  async updatePlayer(id: number, input: PlayerInput) {
+    await playersDb.update(id, input);
+    await localGame.loadPlayers();
+  },
+
+  async removePlayer(id: number) {
+    await playersDb.remove(id);
+    const { setup } = get();
+    set({
+      setup: {
+        ...setup,
+        white: setup.white === id ? undefined : setup.white,
+        black: setup.black === id ? undefined : setup.black,
+      },
+    });
+    await localGame.loadPlayers();
   },
 
   setAutoFlip(autoFlip: boolean) {

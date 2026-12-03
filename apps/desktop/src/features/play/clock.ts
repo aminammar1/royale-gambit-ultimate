@@ -69,3 +69,16 @@ export function formatClock(ms: number): string {
   const s = total % 60;
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
+
+export type Category = "Bullet" | "Blitz" | "Rapid" | "Classical" | "Untimed";
+
+/** The kind of game a time control makes, by its estimated length (base + 40 increments), as
+ *  Lichess counts it: under 3 minutes bullet, under 8 blitz, under 25 rapid. */
+export function categoryOf(tc: TimeControl | null): Category {
+  if (!tc) return "Untimed";
+  const seconds = tc.minutes * 60 + 40 * tc.increment;
+  return seconds < 180 ? "Bullet" : seconds < 480 ? "Blitz" : seconds < 1500 ? "Rapid" : "Classical";
+}
+
+/** "10 + 5", or "Untimed". */
+export const controlLabel = (tc: TimeControl | null) => (tc ? `${tc.minutes} + ${tc.increment}` : "Untimed");

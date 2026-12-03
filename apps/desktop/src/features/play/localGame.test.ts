@@ -177,20 +177,104 @@ describe("taking back", () => {
   });
 });
 
-describe("a new game", () => {
-  it("a time control chosen before the first move sets the clocks at once", () => {
-    localGame.setTimeControl({ minutes: 5, increment: 3 });
-    expect(usePlay.getState().clock?.left.w).toBe(300_000);
+describe("the setup page", () => {
+  const AMINE = { id: 1, name: "Amine", rating: 1500, games: 40 };
+  const ZOE = { id: 2, name: "Zoé", rating: 1500, games: 40 };
+  const IDA = { id: 3, name: "Ida", rating: 1300, games: 2 };
+  const roster = () => {
+    invoke.mockImplementation((cmd: string) => Promise.resolve(cmd === "players_list" ? [AMINE, ZOE, IDA] : 1));
+    return localGame.loadPlayers();
+  };
+
+  it("the first two players sit down when nobody is seated; a player taken to the other side swaps", async () => {
+    usePlay.setState({ setup: { ...usePlay.getState().setup, white: undefined, black: undefined } });
+    await roster();
+    expect(usePlay.getState().setup).toMatchObject({ white: 1, black: 2 });
+    localGame.seat("w", 2);
+    expect(usePlay.getState().setup).toMatchObject({ white: 2, black: 1 });
+    localGame.seat("b", undefined);
+    expect(usePlay.getState().setup).toMatchObject({ white: 2, black: undefined });
   });
 
-  it("chosen during a game, it waits for the next one", () => {
-    moves(["e2e4"]);
-    localGame.setTimeControl({ minutes: 5, increment: 3 });
-    expect(usePlay.getState().clock?.left.w).toBe(600_000);
-    localGame.newGame();
+  it("starts the game it describes: time control, players, a new game number", async () => {
+    await roster();
+    localGame.setSetup({ timeControl: { minutes: 3, increment: 2 }, white: 3, black: 1 });
+    localGame.start();
     const s = usePlay.getState();
-    expect(s.game.plies).toHaveLength(0);
-    expect(s.clock?.left.w).toBe(300_000);
+    expect(s.stage).toBe("game");
+    expect(s.clock?.left.w).toBe(180_000);
+    expect(s.seats.w).toMatchObject({ name: "Ida", rating: 1300 });
+    expect(s.seats.b).toMatchObject({ name: "Amine", rating: 1500 });
     expect(s.gameNo).toBe(2);
+    expect(s.rated).toBe(true);
+  });
+
+  it("Chess960 starts from its numbered position and plays by Chess960 rules", () => {
+    localGame.setSetup({ start: { kind: "chess960", n: 0 } });
+    localGame.start();
+    const s = usePlay.getState();
+    expect(s.game.variant).toBe("chess960");
+    expect(s.game.startFen.split(" ")[0]).toBe("bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR");
+  });
+
+  it("odds and a set-up board are never rated; a guest neither", async () => {
+    await roster();
+    localGame.setSetup({ white: 1, black: 2, start: { kind: "odds", odds: "knight", giver: "w" } });
+    localGame.start();
+    expect(usePlay.getState().rated).toBe(false);
+    expect(usePlay.getState().game.startFen).toContain("R1BQKBNR");
+    localGame.setSetup({ start: { kind: "standard" }, black: undefined });
+    localGame.start();
+    expect(usePlay.getState().rated).toBe(false);
+  });
+
+  it("a rated game moves both ratings and saves them with the game", async () => {
+    await roster();
+    localGame.setSetup({ white: 1, black: 2, start: { kind: "standard" } });
+    localGame.start();
+    moves(["f2f3", "e7e5", "g2g4", "d8h4"]);
+    const s = usePlay.getState();
+    expect(s.ratingChange).toEqual({ w: -10, b: 10 });
+    const save = invoke.mock.calls.find(([cmd]) => cmd === "game_save") as [string, { game: Record<string, unknown> }];
+    expect(save[1].game).toMatchObject({ whiteId: 1, blackId: 2, ratingChange: { white: -10, black: 10 } });
+    expect(save[1].game.pgn).toContain('[WhiteElo "1500"]');
+    expect(save[1].game.pgn).toContain('[Event "Rated local game"]');
+  });
+
+  it("a game over before both sides moved is not rated", async () => {
+    await roster();
+    localGame.setSetup({ white: 1, black: 2 });
+    localGame.start();
+    moves(["e2e4"], 0);
+    localGame.flag(10 * 60_000);
+    expect(usePlay.getState().ending?.reason).toBe("timeout");
+    expect(usePlay.getState().ratingChange).toBeUndefined();
+  });
+
+  it("a rematch swaps the sides, and the odds go with the player who gave them", async () => {
+    await roster();
+    localGame.setSetup({ white: 1, black: 2, start: { kind: "odds", odds: "rook", giver: "w" } });
+    localGame.start();
+    localGame.resign();
+    localGame.rematch();
+    const s = usePlay.getState();
+    expect(s.seats.w.name).toBe("Zoé");
+    expect(s.setup.start).toEqual({ kind: "odds", odds: "rook", giver: "b" });
+    expect(s.game.startFen.split(" ")[0]).toBe("1nbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR");
+  });
+
+  it("a set-up board starts with its side to move; one no game could have does not start", () => {
+    localGame.setSetup({ start: { kind: "custom", board: "4k3/8/8/8/8/8/8/3QK3", turn: "b" } });
+    localGame.start();
+    expect(usePlay.getState().game.startFen).toBe("4k3/8/8/8/8/8/8/3QK3 b - - 0 1");
+    const before = usePlay.getState().gameNo;
+    localGame.setSetup({ start: { kind: "custom", board: "8/8/8/8/8/8/8/3QK3", turn: "w" } });
+    localGame.start();
+    expect(usePlay.getState().gameNo).toBe(before);
+  });
+
+  it("New game goes back to the setup page", () => {
+    localGame.newGame();
+    expect(usePlay.getState().stage).toBe("setup");
   });
 });

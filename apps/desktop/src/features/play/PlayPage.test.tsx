@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 
+import { MotionGlobalConfig } from "motion/react";
 import { useSettings } from "../../db/settings";
 import { fresh, usePlay } from "./localGame";
 import { PlayPage } from "./PlayPage";
@@ -24,6 +25,9 @@ const playMoves = (...moves: string[]) =>
     click(m.slice(0, 2));
     click(m.slice(2, 4));
   });
+
+// happy-dom runs no animations: cards come and go at once.
+MotionGlobalConfig.skipAnimations = true;
 
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
@@ -60,8 +64,17 @@ describe("the Play page", () => {
       "game_save",
       expect.objectContaining({ game: expect.objectContaining({ result: "1-0" }) }),
     );
-    expect(screen.getByText("Saved on this computer.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /take back/i }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getAllByText("Saved on this computer.").length).toBeGreaterThan(0);
+    // Over: the buttons are a rematch and a new game; the card over the board says who won, and how.
+    expect(screen.queryByRole("button", { name: /take back/i })).toBeNull();
+    const card = screen.getByRole("dialog", { name: "The game is over" });
+    expect(card.textContent).toContain("Guest wins");
+    expect(card.textContent).toContain("by checkmate");
+    // A crown on the winner's king, a mark on the mated one.
+    expect(document.querySelector("[data-badge='winner']")).toBeTruthy();
+    expect(document.querySelector("[data-badge='loser']")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Look at the board" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "The game is over" })).toBeNull());
   });
 
   it("both clocks show the time control; the side to move's runs", () => {
@@ -100,7 +113,65 @@ describe("the Play page", () => {
     fireEvent.click(primary);
     expect(usePlay.getState().game.plies).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Leave this game? Click again" }));
-    expect(usePlay.getState().game.plies).toHaveLength(0);
-    expect(usePlay.getState().gameNo).toBe(2);
+    expect(usePlay.getState().stage).toBe("setup");
+    expect(screen.getByRole("heading", { name: "A game at this board" })).toBeTruthy();
+  });
+});
+
+describe("the setup page", () => {
+  const players = [
+    { id: 1, name: "Amine", rating: 1500, games: 40 },
+    { id: 2, name: "Zoé", rating: 1400, games: 3 },
+  ];
+  beforeEach(() => {
+    invoke.mockImplementation((cmd: string) => Promise.resolve(cmd === "players_list" ? players : 1));
+    usePlay.setState({ stage: "setup", setup: { ...usePlay.getState().setup, white: undefined, black: undefined } });
+  });
+
+  it("lists the players, seats the first two, and starts the game chosen", async () => {
+    render(<PlayPage />);
+    await act(async () => {});
+    expect(screen.getByRole("list").textContent).toContain("Amine");
+    expect((screen.getByRole("combobox", { name: "White player" }) as HTMLSelectElement).value).toBe("1");
+    fireEvent.click(screen.getByRole("radio", { name: "Blitz 3 + 2" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start/ }));
+    const s = usePlay.getState();
+    expect(s.stage).toBe("game");
+    expect(s.clock?.left.w).toBe(180_000);
+    expect(s.rated).toBe(true);
+    expect(screen.getByRole("heading", { name: "Amine vs. Zoé" })).toBeTruthy();
+    expect(screen.getByRole("status", { name: "The game begins" })).toBeTruthy();
+  });
+
+  it("adds a player with the rating they give", async () => {
+    render(<PlayPage />);
+    await act(async () => {});
+    fireEvent.change(screen.getByRole("textbox", { name: "New player's name" }), { target: { value: "Ida" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "New player's rating" }), { target: { value: "1650" } });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Add" })));
+    expect(invoke).toHaveBeenCalledWith("player_add", { player: { name: "Ida", rating: 1650 } });
+  });
+
+  it("sets up a board piece by piece; it cannot start without both kings", async () => {
+    render(<PlayPage />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("radio", { name: "Set up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    fireEvent.click(screen.getByRole("button", { name: "White king" }));
+    fireEvent.click(screen.getByRole("button", { name: "e1" }));
+    expect(screen.getByRole("button", { name: /^Start/ }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText("Each side needs its king.")).toBeTruthy();
+    // A second white king moves the first: a side has one.
+    fireEvent.click(screen.getByRole("button", { name: "h1" }));
+    expect(usePlay.getState().setup.start).toMatchObject({ board: "8/8/8/8/8/8/8/7K" });
+    fireEvent.click(screen.getByRole("button", { name: "e1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Black king" }));
+    fireEvent.click(screen.getByRole("button", { name: "e8" }));
+    fireEvent.click(screen.getByRole("button", { name: "White queen" }));
+    fireEvent.click(screen.getByRole("button", { name: "d1" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start/ }));
+    expect(usePlay.getState().game.startFen).toBe("4k3/8/8/8/8/8/8/3QK3 w - - 0 1");
+    // A set-up board is never rated.
+    expect(usePlay.getState().rated).toBe(false);
   });
 });
