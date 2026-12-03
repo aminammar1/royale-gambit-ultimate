@@ -1,31 +1,24 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { AnimatePresence } from "motion/react";
+import { useEffect, useMemo, useState } from "react";
 import { useEdition } from "../../app/edition";
 import { editionDate } from "../../app/editionDate";
 import { playBoardSound, soundFor } from "../../audio/boardSounds";
-import { fenAt, inCheck, isPromotion, kingSquare, legalTargets, sideToMove } from "../../chess/game";
+import { START_FEN, fenAt, inCheck, isPromotion, kingSquare, legalTargets, sideToMove } from "../../chess/game";
+import { materialEdge, type Edge } from "../../chess/material";
 import { GLIDE_MS, useSettings } from "../../db/settings";
 import { Button } from "../../ui/Button";
 import { Kicker } from "../../ui/Kicker";
 import { Masthead } from "../../ui/Masthead";
 import { ScoreSheet } from "../analysis/ScoreSheet";
 import { ThemedBoard, landingMs, type MoveGesture, type PromotionPiece } from "../board/ThemedBoard";
+import { piecesFor } from "../board/pieces";
 import { ConfirmButton } from "../library/ConfirmButton";
-import { formatClock, other, timeLeft, type Clock, type Side, type TimeControl } from "./clock";
-import { gamePgn, localGame, playerNames, usePlay, type Ending } from "./localGame";
+import { categoryOf, controlLabel, formatClock, other, timeLeft, type Clock, type Side } from "./clock";
+import { gamePgn, localGame, usePlay, type Ending, type PlayState, type Seat } from "./localGame";
+import { KingBadges, MatchCard, ResultCard } from "./Moments";
+import { SetupPage } from "./SetupPage";
 
 const SIDE: Record<Side, string> = { w: "White", b: "Black" };
-
-const PRESETS: { label: string; tc: TimeControl | null }[] = [
-  { label: "Untimed", tc: null },
-  { label: "5 + 0", tc: { minutes: 5, increment: 0 } },
-  { label: "10 + 0", tc: { minutes: 10, increment: 0 } },
-  { label: "10 + 5", tc: { minutes: 10, increment: 5 } },
-  { label: "15 + 10", tc: { minutes: 15, increment: 10 } },
-];
-const sameControl = (a: TimeControl | null, b: TimeControl | null) =>
-  a === b || (!!a && !!b && a.minutes === b.minutes && a.increment === b.increment);
-const controlLabel = (tc: TimeControl | null) => (tc ? `${tc.minutes} + ${tc.increment}` : "Untimed");
-const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : lo));
 
 // After auto-flip's move lands, a breath before the board turns, so the move is seen first.
 const FLIP_PAUSE_MS = 250;
@@ -92,29 +85,84 @@ function ClockFace({ clock, side }: { clock: Clock; side: Side }) {
   );
 }
 
-function PlayerStrip({ side, name, clock, turn }: { side: Side; name: string; clock?: Clock; turn: boolean }) {
+/** What a side is up in material: the pieces, small, in the other side's colour, and +N. */
+function MaterialEdge({ side, edge }: { side: Side; edge: Edge }) {
+  const pieces = piecesFor(useSettings((x) => x.pieces));
+  const theirs = other(side);
+  if (!edge.taken.length) return null;
+  return (
+    <span aria-label={`${SIDE[side]} is up ${edge.taken.join(" ")}`} className="flex items-center">
+      {edge.taken.map((role, i) => {
+        const render = pieces[`${theirs}${role.toUpperCase()}`];
+        return (
+          <span key={i} aria-hidden className={`block size-5 ${i > 0 && edge.taken[i - 1] === role ? "-ml-2.5" : ""}`}>
+            {render ? render() : null}
+          </span>
+        );
+      })}
+      {edge.score > 0 ? (
+        <span className="numeric ml-1.5 text-[length:var(--text-sm)] text-ink-2">+{edge.score}</span>
+      ) : null}
+    </span>
+  );
+}
+
+/** The side's own king, so White and Black read the same in both editions. */
+function SideKing({ side }: { side: Side }) {
+  const king = piecesFor(useSettings((x) => x.pieces))[`${side}K`];
+  return (
+    <span aria-hidden className="block size-9 shrink-0">
+      {king ? king() : null}
+    </span>
+  );
+}
+
+function PlayerStrip({
+  side,
+  seat,
+  clock,
+  turn,
+  edge,
+}: {
+  side: Side;
+  seat: Seat;
+  clock?: Clock;
+  turn: boolean;
+  edge: Edge;
+}) {
   return (
     <div className="flex items-center justify-between gap-4 py-2">
-      <p className="flex min-w-0 items-baseline gap-2">
-        <span aria-hidden className="w-3 text-ink">
-          {turn ? "▸" : ""}
-        </span>
-        <span className="truncate font-masthead text-[length:var(--text-2xl)] font-bold text-ink">{name}</span>
-        <span className="label text-ink-2">{SIDE[side]}</span>
-      </p>
+      <div className="flex min-w-0 items-center gap-3">
+        <SideKing side={side} />
+        <div className="min-w-0">
+          <p className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate font-masthead text-[length:var(--text-xl)] leading-tight font-bold text-ink">
+              {seat.name}
+            </span>
+            {seat.rating !== undefined ? (
+              <span className="numeric text-[length:var(--text-sm)] text-ink-2">({seat.rating})</span>
+            ) : null}
+            <span className="label text-ink-2">{SIDE[side]}</span>
+            {turn ? <span className="label text-ink">· to move</span> : null}
+          </p>
+          <div className="h-5">
+            <MaterialEdge side={side} edge={edge} />
+          </div>
+        </div>
+      </div>
       {clock ? <ClockFace clock={clock} side={side} /> : null}
     </div>
   );
 }
 
-/** New game; while a game is on, it asks first, so a game is never lost to a stray click. */
+/** New game (the setup page); while a game is on, it asks first, so a game is never lost to a stray click. */
 function NewGameButton({
   inProgress,
   variant,
   className = "",
 }: {
   inProgress: boolean;
-  variant: "primary" | "ghost";
+  variant: "primary" | "secondary" | "ghost";
   className?: string;
 }) {
   if (!inProgress)
@@ -137,25 +185,35 @@ function NewGameButton({
   );
 }
 
-function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return (
-    <div className="border-b border-rule py-3">
-      {label}
-      {children}
-    </div>
-  );
+
+/** Play: the setup page until a game starts, then the game. */
+export function PlayPage() {
+  const stage = usePlay((s) => s.stage);
+  return stage === "setup" ? <SetupPage /> : <GameView />;
 }
 
+const saveLine = (save: PlayState["save"]) =>
+  save === "saving"
+    ? "Saving on this computer…"
+    : save === "saved"
+      ? "Saved on this computer."
+      : save
+        ? `Not saved: ${save.error}. Copy the PGN to keep it.`
+        : undefined;
+
+// How long the card that opens a game stays over the board.
+const MATCH_CARD_MS = 1600;
+
 /**
- * Play (board `local-game.png`): two people at one board. The game itself lives in `usePlay`;
- * this page is the board, the clocks above and below it, the score sheet and the buttons.
+ * A game between two people at one board (board `local-game.png`, made plainer): the board large
+ * with each player at their side, the score sheet and the buttons beside it.
  */
-export function PlayPage() {
+function GameView() {
   const edition = useEdition();
   const s = usePlay();
   const sounds = useSettings((x) => x.sounds);
   const speed = useSettings((x) => x.pieceSpeed);
-  const names = playerNames();
+  const variant = s.game.variant;
 
   const live = s.game.plies.length;
   const [viewing, setViewing] = useState<number>();
@@ -170,6 +228,8 @@ export function PlayPage() {
   const [flipped, setFlipped] = useState(false);
   const [facing, setFacing] = useState<Side>(toMove);
   const [copied, setCopied] = useState<boolean>();
+  const [introSeen, setIntroSeen] = useState<number>();
+  const [resultClosed, setResultClosed] = useState<number>();
 
   const canPlay = !s.ending && atLive;
   const inProgress = live > 0 && !s.ending;
@@ -195,6 +255,14 @@ export function PlayPage() {
     wait();
     return () => window.clearTimeout(timer);
   }, [s.clock, s.ending]);
+
+  // The card that opens the game leaves on its own, or with the first move.
+  const showIntro = introSeen !== s.gameNo && live === 0 && !s.ending;
+  useEffect(() => {
+    if (!showIntro) return;
+    const t = window.setTimeout(() => setIntroSeen(s.gameNo), MATCH_CARD_MS);
+    return () => window.clearTimeout(t);
+  }, [showIntro, s.gameNo]);
 
   // A new game or the end puts the board back at the live position, with nothing picked.
   const stage = `${s.gameNo}:${s.ending?.reason ?? ""}`;
@@ -237,7 +305,7 @@ export function PlayPage() {
 
   const tryMove = (from: string, to: string, gesture: MoveGesture, piece?: PromotionPiece): boolean => {
     setSelected(undefined);
-    if (!piece && isPromotion(liveFen, from, to)) {
+    if (!piece && isPromotion(liveFen, from, to, variant)) {
       setPromotion({ from, to });
       return false;
     }
@@ -264,27 +332,45 @@ export function PlayPage() {
     setTimeout(() => setCopied(undefined), 2000);
   };
 
-  const targets = useMemo(() => (selected && canPlay ? legalTargets(fen, selected) : []), [fen, selected, canPlay]);
+  const targets = useMemo(
+    () => (selected && canPlay ? legalTargets(fen, selected, variant) : []),
+    [fen, selected, canPlay, variant],
+  );
+  const edge = useMemo(() => materialEdge(fen), [fen]);
   const last = cursor > 0 ? s.game.plies[cursor - 1] : undefined;
   const check = inCheck(fen) ? kingSquare(fen, sideToMove(fen)) : undefined;
   const headline = s.ending
     ? endingLine(s.ending, toMove)
     : `${SIDE[toMove]} to move.${inCheck(liveFen) ? " Check." : ""}`;
-  const pending = !sameControl(s.timeControl, s.playing);
-  const custom = s.timeControl && !PRESETS.some((p) => sameControl(p.tc, s.timeControl)) ? s.timeControl : undefined;
+  const category = categoryOf(s.playing);
+  const line = [
+    category === "Untimed" ? "Untimed" : `${category} · ${controlLabel(s.playing)}`,
+    variant === "chess960" ? "Chess960" : s.game.startFen !== START_FEN ? "Own start" : "",
+    s.rated ? "Rated" : "Friendly",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const strip = (side: Side) => (
-    <PlayerStrip side={side} name={names[side]} clock={s.clock} turn={!s.ending && toMove === side} />
+    <PlayerStrip
+      side={side}
+      seat={s.seats[side]}
+      clock={s.clock}
+      turn={!s.ending && toMove === side}
+      edge={edge[side]}
+    />
   );
+  const bothGuests = s.seats.w.id === undefined && s.seats.b.id === undefined;
+  const showResult = !!s.ending && resultClosed !== s.gameNo && atLive;
 
   return (
     <>
       <Masthead
-        kicker="Play"
-        title="Local game"
+        kicker="Section B · Play · Local game"
+        title={bothGuests ? "Local game" : `${s.seats.w.name} vs. ${s.seats.b.name}`}
         dateline={[
           `${edition} edition`,
           editionDate(new Date()),
-          `Game no. ${s.gameNo} · ${controlLabel(s.playing)}`,
+          `Game no. ${s.gameNo} · ${line}`,
           s.ending ? s.ending.result.replace("1/2", "½") : `${SIDE[toMove]} to move`,
         ]}
         actions={
@@ -300,156 +386,77 @@ export function PlayPage() {
         }
       />
 
-      <div className="grid gap-y-8 py-6 [grid-template-areas:'game_board_sheet'] grid-cols-[17rem_minmax(0,1fr)_19rem] max-[1279px]:grid-cols-[minmax(0,1fr)_18rem] max-[1279px]:[grid-template-areas:'board_sheet''board_game']">
-        <section
-          aria-label="This game"
-          className="border-rule pr-5 [grid-area:game] max-[1279px]:border-l max-[1279px]:pr-0 max-[1279px]:pl-6"
-        >
-          <Kicker>This game</Kicker>
-          <p
-            aria-live="polite"
-            className="mt-1 font-masthead text-[length:var(--text-xl)] leading-snug font-bold text-ink"
-          >
-            {headline}
-          </p>
-          {s.save ? (
-            <p className="mt-1 font-body text-[length:var(--text-sm)] text-ink-2">
-              {s.save === "saving"
-                ? "Saving on this computer…"
-                : s.save === "saved"
-                  ? "Saved on this computer."
-                  : `Not saved: ${s.save.error}. Copy the PGN to keep it.`}
-            </p>
-          ) : null}
-          {!atLive ? (
-            <p className="mt-1 font-body text-[length:var(--text-sm)] text-ink-2">
-              Looking back.{" "}
-              <button type="button" className="underline underline-offset-4" onClick={() => go(live)}>
-                Back to the game
-              </button>
-            </p>
-          ) : null}
-
-          <div className="mt-4 border-t border-rule">
-            <Row
-              label={
-                <div className="flex items-center justify-between">
-                  <span className="label text-ink">Auto-flip</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={s.autoFlip}
-                    aria-label="Auto-flip"
-                    onClick={() => localGame.setAutoFlip(!s.autoFlip)}
-                    className="label min-w-14 border border-ink-2 px-3 py-1 text-ink hover:border-ink"
-                  >
-                    {s.autoFlip ? "On" : "Off"}
-                  </button>
-                </div>
-              }
-            >
-              <p className="mt-1 font-body text-[length:var(--text-sm)] text-ink-2">
-                The board turns to the side to move.
-              </p>
-            </Row>
-            <Row
-              label={
-                <span id="time-control" className="label block text-ink">
-                  Time control
-                </span>
-              }
-            >
-              <div role="radiogroup" aria-labelledby="time-control" className="mt-2 flex flex-wrap gap-y-1">
-                {[...PRESETS, { label: "Custom", tc: custom ?? { minutes: 3, increment: 2 } }].map((p, i) => {
-                  const on = p.label === "Custom" ? !!custom : sameControl(p.tc, s.timeControl);
-                  return (
-                    <button
-                      key={p.label}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      onClick={() => localGame.setTimeControl(p.tc)}
-                      className={`label border border-ink-2 px-2.5 py-1 ${i > 0 ? "-ml-px" : ""} ${
-                        on ? "relative border-ink bg-ink text-paper" : "text-ink hover:border-ink"
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  );
-                })}
-              </div>
-              {custom ? (
-                <div className="mt-3 flex items-center gap-2 font-body text-[length:var(--text-sm)] text-ink">
-                  <input
-                    type="number"
-                    aria-label="Minutes"
-                    min={1}
-                    max={180}
-                    value={custom.minutes}
-                    onChange={(e) =>
-                      localGame.setTimeControl({ ...custom, minutes: clamp(e.target.valueAsNumber, 1, 180) })
-                    }
-                    className="numeric w-16 rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1"
-                  />
-                  <span>min +</span>
-                  <input
-                    type="number"
-                    aria-label="Seconds added per move"
-                    min={0}
-                    max={60}
-                    value={custom.increment}
-                    onChange={(e) =>
-                      localGame.setTimeControl({ ...custom, increment: clamp(e.target.valueAsNumber, 0, 60) })
-                    }
-                    className="numeric w-16 rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1"
-                  />
-                  <span>s a move</span>
-                </div>
-              ) : null}
-              {pending ? (
-                <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2">
-                  {controlLabel(s.timeControl)} from the next game.
-                </p>
-              ) : null}
-            </Row>
-          </div>
-        </section>
-
-        <section
-          aria-label="Board"
-          className="border-rule px-6 [grid-area:board] min-[1280px]:border-x max-[1279px]:pr-6 max-[1279px]:pl-0"
-        >
-          <div className="mx-auto w-full max-w-[min(100%,calc(100vh-17rem))]">
+      <div className="grid grid-cols-[minmax(0,1fr)_21rem] gap-x-8 py-6 max-[1279px]:grid-cols-[minmax(0,1fr)_18rem]">
+        <section aria-label="Board" className="border-r border-rule pr-8">
+          <div className="mx-auto w-full max-w-[min(100%,calc(100vh-15rem))]">
             {strip(other(bottom))}
-            <ThemedBoard
-              fen={fen}
-              orientation={bottom === "w" ? "white" : "black"}
-              onMove={tryMove}
-              lastMove={last ? { from: last.from, to: last.to } : undefined}
-              check={check}
-              selected={selected}
-              targets={targets}
-              onPick={setSelected}
-              interactive={canPlay}
-              promotion={promotion ? { square: promotion.to, color: toMove } : undefined}
-              onPromote={(piece) => {
-                const p = promotion;
-                setPromotion(undefined);
-                if (p && piece) tryMove(p.from, p.to, "click", piece);
-              }}
-              label={`Board, ${SIDE[toMove]} to move${inCheck(liveFen) ? ", in check" : ""}`}
-            />
+            <div className="relative">
+              <ThemedBoard
+                fen={fen}
+                orientation={bottom === "w" ? "white" : "black"}
+                onMove={tryMove}
+                lastMove={last ? { from: last.from, to: last.to } : undefined}
+                check={check}
+                selected={selected}
+                targets={targets}
+                onPick={setSelected}
+                interactive={canPlay}
+                promotion={promotion ? { square: promotion.to, color: toMove } : undefined}
+                onPromote={(piece) => {
+                  const p = promotion;
+                  setPromotion(undefined);
+                  if (p && piece) tryMove(p.from, p.to, "click", piece);
+                }}
+                label={`Board, ${SIDE[toMove]} to move${inCheck(liveFen) ? ", in check" : ""}`}
+              />
+              <KingBadges
+                ending={atLive ? s.ending : undefined}
+                kings={{ w: kingSquare(fen, "w"), b: kingSquare(fen, "b") }}
+                bottom={bottom}
+              />
+              <MatchCard show={showIntro} seats={s.seats} line={line} />
+              <AnimatePresence>
+                {showResult && s.ending ? (
+                  <ResultCard
+                    ending={s.ending}
+                    seats={s.seats}
+                    ratingChange={s.ratingChange}
+                    save={saveLine(s.save)}
+                    onRematch={localGame.rematch}
+                    onNewGame={localGame.newGame}
+                    onClose={() => setResultClosed(s.gameNo)}
+                  />
+                ) : null}
+              </AnimatePresence>
+            </div>
             {strip(bottom)}
           </div>
         </section>
 
-        <section aria-label="Score sheet" className="flex flex-col pl-6 [grid-area:sheet] max-[1279px]:pl-0">
-          <Kicker aside={live > 0 ? `${Math.ceil(live / 2)} moves` : undefined}>Score sheet</Kicker>
+        <section aria-label="This game" className="flex min-h-0 flex-col">
+          <p
+            aria-live="polite"
+            className="font-masthead text-[length:var(--text-2xl)] leading-snug font-bold text-ink"
+          >
+            {headline}
+          </p>
+          <p className="mt-1 min-h-5 font-body text-[length:var(--text-sm)] text-ink-2">
+            {!atLive ? (
+              <>
+                Looking back.{" "}
+                <button type="button" className="underline underline-offset-4" onClick={() => go(live)}>
+                  Back to the game
+                </button>
+              </>
+            ) : (
+              (saveLine(s.save) ?? line)
+            )}
+          </p>
+          <div className="mt-4">
+            <Kicker aside={live > 0 ? `${Math.ceil(live / 2)} moves` : undefined}>Score sheet</Kicker>
+          </div>
           <ScoreSheet game={s.game} cursor={cursor} onGo={go} empty={`No moves yet. ${SIDE[toMove]} to move.`} />
           <div className="mt-auto grid gap-2 pt-6">
-            <Button onClick={takeBack} disabled={!inProgress}>
-              ↶ Take back move
-            </Button>
             {s.drawOffer && !s.ending ? (
               <div role="group" aria-label="Draw offer" className="border border-ink p-3">
                 <p className="font-body text-[length:var(--text-md)] text-ink">
@@ -460,26 +467,39 @@ export function PlayPage() {
                   <Button onClick={() => localGame.answerDraw(false)}>Decline</Button>
                 </div>
               </div>
-            ) : (
+            ) : null}
+            {s.ending ? (
               <div className="grid grid-cols-2 gap-2">
-                <Button onClick={localGame.offerDraw} disabled={!inProgress}>
-                  Offer draw
+                <Button variant="primary" className="h-12" onClick={localGame.rematch}>
+                  Rematch
                 </Button>
-                {inProgress ? (
-                  <ConfirmButton
-                    onConfirm={() => localGame.resign()}
-                    label={`Resign for ${SIDE[toMove]}`}
-                    armedLabel={`${SIDE[toMove]} resigns? Click again`}
-                    className="label h-11 border border-ink-2 px-4 text-[length:var(--text-sm)] text-ink hover:border-ink"
-                  >
-                    Resign
-                  </ConfirmButton>
-                ) : (
-                  <Button disabled>Resign</Button>
-                )}
+                <NewGameButton inProgress={false} variant="secondary" className="h-12" />
               </div>
+            ) : (
+              <>
+                <Button onClick={takeBack} disabled={!inProgress}>
+                  ↶ Take back move
+                </Button>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button onClick={localGame.offerDraw} disabled={!inProgress || !!s.drawOffer}>
+                    Offer draw
+                  </Button>
+                  {inProgress ? (
+                    <ConfirmButton
+                      onConfirm={() => localGame.resign()}
+                      label={`Resign for ${SIDE[toMove]}`}
+                      armedLabel={`${SIDE[toMove]} resigns? Click again`}
+                      className="label h-11 border border-ink-2 px-4 text-[length:var(--text-sm)] text-ink hover:border-ink"
+                    >
+                      Resign
+                    </ConfirmButton>
+                  ) : (
+                    <Button disabled>Resign</Button>
+                  )}
+                </div>
+                <NewGameButton inProgress={inProgress} variant="primary" className="h-12" />
+              </>
             )}
-            <NewGameButton inProgress={inProgress} variant="primary" className="h-12" />
           </div>
         </section>
       </div>
