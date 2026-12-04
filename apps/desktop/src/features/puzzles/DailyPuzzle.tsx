@@ -60,7 +60,7 @@ export function DailyPuzzle({
   const today = record?.recent.filter((a) => localDay(new Date(a.at)) === date).length ?? 0;
   return (
     <>
-      <Kicker aside={puzzle ? `No. ${puzzle.number}` : "No. —"}>
+      <Kicker aside={puzzle ? `Rated ${puzzle.rating}` : undefined}>
         <span id="column">{kicker}</span>
       </Kicker>
       <h2 className="mt-4 font-masthead text-[length:var(--text-3xl)] font-bold">{heading}</h2>
@@ -73,7 +73,7 @@ export function DailyPuzzle({
               onMove={() => false}
               interactive={false}
               lastMove={last ? { from: last.from, to: last.to } : undefined}
-              label={`Daily puzzle No. ${puzzle.number}, ${side === "w" ? "White" : "Black"} to move`}
+              label={`Daily puzzle rated ${puzzle.rating}, ${side === "w" ? "White" : "Black"} to move`}
             />
           </div>
           <p className="mt-4 font-body text-[length:var(--text-xl)] font-semibold">{promptOf(puzzle.themes, side)}</p>

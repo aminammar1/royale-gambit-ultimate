@@ -51,17 +51,47 @@ export const THEME_GROUPS: ReadonlyArray<{ title: string; themes: readonly strin
   },
   {
     title: "Advanced",
-    themes: ["deflection", "attraction", "clearance", "interference", "quietMove", "xRayAttack", "zugzwang", "intermezzo"],
+    themes: [
+      "deflection",
+      "attraction",
+      "clearance",
+      "interference",
+      "quietMove",
+      "xRayAttack",
+      "zugzwang",
+      "intermezzo",
+    ],
   },
   {
     title: "Mates",
-    themes: ["mateIn1", "mateIn2", "mateIn3", "backRankMate", "smotheredMate", "anastasiaMate", "arabianMate", "hookMate"],
+    themes: [
+      "mateIn1",
+      "mateIn2",
+      "mateIn3",
+      "backRankMate",
+      "smotheredMate",
+      "anastasiaMate",
+      "arabianMate",
+      "hookMate",
+    ],
   },
   {
     title: "Phases",
-    themes: ["opening", "middlegame", "endgame", "rookEndgame", "pawnEndgame", "queenEndgame", "knightEndgame", "bishopEndgame"],
+    themes: [
+      "opening",
+      "middlegame",
+      "endgame",
+      "rookEndgame",
+      "pawnEndgame",
+      "queenEndgame",
+      "knightEndgame",
+      "bishopEndgame",
+    ],
   },
-  { title: "Goals and length", themes: ["promotion", "defensiveMove", "equality", "crushing", "oneMove", "short", "long", "veryLong"] },
+  {
+    title: "Goals and length",
+    themes: ["promotion", "defensiveMove", "equality", "crushing", "oneMove", "short", "long", "veryLong"],
+  },
 ];
 
 const EXTRA: Record<string, string> = {
@@ -90,5 +120,9 @@ const EXTRA: Record<string, string> = {
 
 /** A theme key's name: "Fork", "Mate in two", "Rook endgame". */
 export function themeLabel(key: string): string {
-  return MOTIFS.find(([k]) => k === key)?.[1] ?? EXTRA[key] ?? key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+  return (
+    MOTIFS.find(([k]) => k === key)?.[1] ??
+    EXTRA[key] ??
+    key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase())
+  );
 }
