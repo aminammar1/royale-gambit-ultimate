@@ -1,0 +1,112 @@
+{
+  "description": "Glicko-1 puzzle rating updates (Glickman 1999), without the deviation's growth over idle time. q = ln 10 / 400; the new deviation is clamped to [60, 350]. A new player starts at 1500, deviation 200 (a first puzzle moves the rating about 85 points), and is provisional while the deviation is above 110. A puzzle is one opponent with its Lichess rating and deviation; a solve scores 1, a failure 0. Computed independently in Python; compare with a tolerance of 0.01.",
+  "floor": 60,
+  "ceiling": 350,
+  "start": {
+    "rating": 1500,
+    "deviation": 200
+  },
+  "provisional_above": 110,
+  "cases": [
+    {
+      "name": "Glickman's paper example (three games)",
+      "player": {
+        "rating": 1500,
+        "deviation": 200
+      },
+      "results": [
+        {
+          "rating": 1400,
+          "deviation": 30,
+          "score": 1
+        },
+        {
+          "rating": 1550,
+          "deviation": 100,
+          "score": 0
+        },
+        {
+          "rating": 1700,
+          "deviation": 300,
+          "score": 0
+        }
+      ],
+      "want": {
+        "rating": 1464.11,
+        "deviation": 151.4
+      }
+    },
+    {
+      "name": "a new player solves a 1500 puzzle",
+      "player": {
+        "rating": 1500,
+        "deviation": 200
+      },
+      "results": [
+        {
+          "rating": 1500,
+          "deviation": 75,
+          "score": 1
+        }
+      ],
+      "want": {
+        "rating": 1585.26,
+        "deviation": 174.5
+      }
+    },
+    {
+      "name": "a new player fails a 1000 puzzle",
+      "player": {
+        "rating": 1500,
+        "deviation": 200
+      },
+      "results": [
+        {
+          "rating": 1000,
+          "deviation": 75,
+          "score": 0
+        }
+      ],
+      "want": {
+        "rating": 1302.25,
+        "deviation": 193.55
+      }
+    },
+    {
+      "name": "a settled player solves an easy puzzle: a small gain, the deviation held at the floor",
+      "player": {
+        "rating": 1800,
+        "deviation": 60
+      },
+      "results": [
+        {
+          "rating": 1200,
+          "deviation": 75,
+          "score": 1
+        }
+      ],
+      "want": {
+        "rating": 1800.67,
+        "deviation": 60
+      }
+    },
+    {
+      "name": "a settled player fails a hard puzzle: a small loss",
+      "player": {
+        "rating": 1600,
+        "deviation": 80
+      },
+      "results": [
+        {
+          "rating": 2000,
+          "deviation": 75,
+          "score": 0
+        }
+      ],
+      "want": {
+        "rating": 1596.61,
+        "deviation": 79.31
+      }
+    }
+  ]
+}

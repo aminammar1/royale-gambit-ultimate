@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://royale-gambit.dev/contracts/events/puzzle.attempted.schema.json",
+  "title": "puzzle.attempted",
+  "description": "`data` of the event puzzles publishes once per recorded attempt (a retried request publishes nothing new).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["user_id", "puzzle_id", "correct", "rated", "rating_before", "rating_after", "attempted_at"],
+  "properties": {
+    "user_id": { "type": "string", "format": "uuid", "description": "The player, the JWT `sub`" },
+    "puzzle_id": { "type": "string", "pattern": "^[A-Za-z0-9]{5,8}$" },
+    "correct": { "type": "boolean" },
+    "rated": { "type": "boolean" },
+    "rating_before": { "type": "integer" },
+    "rating_after": { "type": "integer" },
+    "attempted_at": { "type": "string", "format": "date-time" }
+  }
+}

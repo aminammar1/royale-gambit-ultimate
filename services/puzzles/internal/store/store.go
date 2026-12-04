@@ -1,0 +1,407 @@
+// Package store keeps the puzzles service's data in its own Postgres database (ADR-06): the
+// puzzles, each player's rating and first attempts, and the outbox of events to publish.
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/golang-migrate/migrate/v4"
+	_ "github.com/golang-migrate/migrate/v4/database/pgx/v5" // the pgx5:// driver
+	"github.com/golang-migrate/migrate/v4/source/iofs"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/internal/puzzle"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// ErrNotFound: no such puzzle, or none left to give.
+var ErrNotFound = errors.New("not found")
+
+// Store is the service's database.
+type Store struct{ pool *pgxpool.Pool }
+
+// Migrate brings the schema up to date. url is postgres://...
+func Migrate(url string) error {
+	src, err := iofs.New(migrations, "migrations")
+	if err != nil {
+		return err
+	}
+	m, err := migrate.NewWithSourceInstance("iofs", src, "pgx5://"+strings.TrimPrefix(strings.TrimPrefix(url, "postgresql://"), "postgres://"))
+	if err != nil {
+		return fmt.Errorf("migrations: %w", err)
+	}
+	defer m.Close()
+	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		return fmt.Errorf("migrations: %w", err)
+	}
+	return nil
+}
+
+// Open connects to Postgres.
+func Open(ctx context.Context, url string) (*Store, error) {
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, fmt.Errorf("DATABASE_URL: %w", err)
+	}
+	return &Store{pool: pool}, nil
+}
+
+// Close ends every connection.
+func (s *Store) Close() { s.pool.Close() }
+
+// Ping checks the database answers.
+func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
+
+// Load adds a seed's puzzles in order, once per seed: puzzles already there keep their number.
+// It answers how many were new (0 when this seed was loaded before).
+func (s *Store) Load(ctx context.Context, seed []byte, puzzles []puzzle.Puzzle) (int, error) {
+	sum := sha256.Sum256(seed)
+	hash := hex.EncodeToString(sum[:])
+	added := 0
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `INSERT INTO seeds (sha256, puzzles) VALUES ($1, $2) ON CONFLICT DO NOTHING`, hash, len(puzzles))
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE seed (LIKE puzzles EXCLUDING IDENTITY, ord integer) ON COMMIT DROP`); err != nil {
+			return err
+		}
+		rows := make([][]any, len(puzzles))
+		for i, p := range puzzles {
+			rows[i] = []any{p.ID, i, p.FEN, p.Moves, p.Rating, p.Deviation, p.Popularity, p.Plays, p.Themes, nullable(p.GameURL), i}
+		}
+		cols := []string{"id", "number", "fen", "moves", "rating", "deviation", "popularity", "plays", "themes", "game_url", "ord"}
+		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"seed"}, cols, pgx.CopyFromRows(rows)); err != nil {
+			return err
+		}
+		tag, err = tx.Exec(ctx, `INSERT INTO puzzles (id, fen, moves, rating, deviation, popularity, plays, themes, game_url)
+			SELECT id, fen, moves, rating, deviation, popularity, plays, themes, game_url FROM seed ORDER BY ord
+			ON CONFLICT (id) DO NOTHING`)
+		added = int(tag.RowsAffected())
+		return err
+	})
+	return added, err
+}
+
+func nullable(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+const puzzleCols = `id, number, fen, moves, rating, deviation, popularity, plays, themes, coalesce(game_url, '')`
+
+func scanPuzzle(row pgx.Row) (puzzle.Puzzle, error) {
+	var p puzzle.Puzzle
+	err := row.Scan(&p.ID, &p.Number, &p.FEN, &p.Moves, &p.Rating, &p.Deviation, &p.Popularity, &p.Plays, &p.Themes, &p.GameURL)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	return p, err
+}
+
+// Get is one puzzle.
+func (s *Store) Get(ctx context.Context, id string) (puzzle.Puzzle, error) {
+	return scanPuzzle(s.pool.QueryRow(ctx, `SELECT `+puzzleCols+` FROM puzzles WHERE id = $1`, id))
+}
+
+// Next is a random puzzle the player has not tried, as close to their rating as there is one:
+// within 100 points, then 200, 400, 800, then any.
+func (s *Store) Next(ctx context.Context, user uuid.UUID, theme string) (puzzle.Puzzle, error) {
+	r, err := s.Rating(ctx, user)
+	if err != nil {
+		return puzzle.Puzzle{}, err
+	}
+	for _, window := range []int{100, 200, 400, 800, math.MaxInt32} {
+		lo, hi := int(r.Rating)-window, int(r.Rating)+window
+		p, err := scanPuzzle(s.pool.QueryRow(ctx, `SELECT `+puzzleCols+` FROM puzzles p
+			WHERE rating BETWEEN $2 AND $3 AND ($4::text = '' OR themes @> ARRAY[$4::text])
+			AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.user_id = $1 AND a.puzzle_id = p.id)
+			ORDER BY random() LIMIT 1`, user, max(lo, math.MinInt32), min(hi, math.MaxInt32), theme))
+		if !errors.Is(err, ErrNotFound) {
+			return p, err
+		}
+	}
+	return puzzle.Puzzle{}, ErrNotFound
+}
+
+// dailyPool is where the daily puzzle comes from: popular, from 1200 to 2000.
+const dailyPool = `popularity >= 90 AND rating BETWEEN 1200 AND 2000`
+
+// Daily is the puzzle of a date (YYYY-MM-DD): the same for everyone, from the date alone. With no
+// puzzle in the daily pool, any puzzle is picked the same way.
+func (s *Store) Daily(ctx context.Context, date string) (puzzle.Puzzle, error) {
+	for _, where := range []string{dailyPool, "true"} {
+		var n int
+		if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM puzzles WHERE `+where).Scan(&n); err != nil {
+			return puzzle.Puzzle{}, err
+		}
+		if n > 0 {
+			return scanPuzzle(s.pool.QueryRow(ctx, `SELECT `+puzzleCols+` FROM puzzles WHERE `+where+`
+				ORDER BY number OFFSET $1 LIMIT 1`, puzzle.DailyIndex(date, n)))
+		}
+	}
+	return puzzle.Puzzle{}, ErrNotFound
+}
+
+// Rating is the player's rating; a player with no attempt yet has puzzle.Start.
+func (s *Store) Rating(ctx context.Context, user uuid.UUID) (puzzle.Rating, error) {
+	r := puzzle.Start
+	err := s.pool.QueryRow(ctx, `SELECT rating, deviation FROM ratings WHERE user_id = $1`, user).Scan(&r.Rating, &r.Deviation)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return puzzle.Start, nil
+	}
+	return r, err
+}
+
+// Try is an attempt as the player sent it.
+type Try struct {
+	Moves         []string
+	Hint          bool
+	SolutionShown bool
+}
+
+// Outcome is the verdict on an attempt.
+type Outcome struct {
+	Correct      bool
+	Rated        bool
+	RatingBefore int
+	Rating       puzzle.Rating
+	Streak       int
+}
+
+// Attempt decides an attempt. The first at a puzzle is stored with the player's new rating and
+// a puzzle.attempted event, in one transaction; sending it again answers the same. A later,
+// different attempt is only checked: nothing changes.
+func (s *Store) Attempt(ctx context.Context, user uuid.UUID, p puzzle.Puzzle, try Try) (Outcome, error) {
+	solved, err := puzzle.Check(p, try.Moves)
+	if err != nil {
+		return Outcome{}, err
+	}
+	correct := solved && !try.SolutionShown
+	var out Outcome
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// One attempt at a time per player: their rating row is the lock.
+		if _, err := tx.Exec(ctx, `INSERT INTO ratings (user_id, rating, deviation) VALUES ($1, $2, $3)
+			ON CONFLICT DO NOTHING`, user, puzzle.Start.Rating, puzzle.Start.Deviation); err != nil {
+			return err
+		}
+		var r puzzle.Rating
+		var peak *int
+		var streak, longest int
+		if err := tx.QueryRow(ctx, `SELECT rating, deviation, peak, streak, longest_streak FROM ratings
+			WHERE user_id = $1 FOR UPDATE`, user).Scan(&r.Rating, &r.Deviation, &peak, &streak, &longest); err != nil {
+			return err
+		}
+
+		var first Try
+		var stored Outcome
+		err := tx.QueryRow(ctx, `SELECT moves, hint, solution_shown, correct, rated, rating_before, rating_after, streak
+			FROM attempts WHERE user_id = $1 AND puzzle_id = $2`, user, p.ID).Scan(&first.Moves, &first.Hint, &first.SolutionShown,
+			&stored.Correct, &stored.Rated, &stored.RatingBefore, new(int), &stored.Streak)
+		switch {
+		case err == nil && slices.EqualFunc(first.Moves, try.Moves, strings.EqualFold) &&
+			first.Hint == try.Hint && first.SolutionShown == try.SolutionShown:
+			stored.Rating = r // the same request again: its answer, with today's rating
+			out = stored
+			return nil
+		case err == nil:
+			out = Outcome{Correct: correct, RatingBefore: round(r.Rating), Rating: r, Streak: streak}
+			return nil
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
+
+		out = Outcome{Correct: correct, Rated: !try.Hint && !try.SolutionShown, RatingBefore: round(r.Rating), Rating: r}
+		if out.Rated {
+			score := 0.0
+			if correct {
+				score = 1
+			}
+			out.Rating = puzzle.Rate(r, puzzle.Result{Rating: float64(p.Rating), Deviation: float64(p.Deviation), Score: score})
+		}
+		if correct && !try.Hint {
+			out.Streak = streak + 1
+		}
+		after := round(out.Rating.Rating)
+		if _, err := tx.Exec(ctx, `INSERT INTO attempts (user_id, puzzle_id, moves, hint, solution_shown, correct, rated,
+			rating_before, rating_after, streak) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+			user, p.ID, try.Moves, try.Hint, try.SolutionShown, correct, out.Rated, out.RatingBefore, after, out.Streak); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE ratings SET rating = $2, deviation = $3, streak = $4,
+			solved = solved + $5::int, failed = failed + 1 - $5::int,
+			peak = CASE WHEN $6 AND (peak IS NULL OR $7 > peak) THEN $7 ELSE peak END,
+			peak_at = CASE WHEN $6 AND (peak IS NULL OR $7 > peak) THEN now() ELSE peak_at END,
+			longest_streak = greatest(longest_streak, $4),
+			longest_streak_at = CASE WHEN $4 > longest_streak THEN now() ELSE longest_streak_at END
+			WHERE user_id = $1`, user, out.Rating.Rating, out.Rating.Deviation, out.Streak, boolInt(correct), out.Rated, after); err != nil {
+			return err
+		}
+		return addEvent(ctx, tx, "puzzle.attempted", map[string]any{
+			"user_id": user, "puzzle_id": p.ID, "correct": correct, "rated": out.Rated,
+			"rating_before": out.RatingBefore, "rating_after": after, "attempted_at": time.Now().UTC(),
+		})
+	})
+	return out, err
+}
+
+func round(f float64) int { return int(math.Round(f)) }
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// Dated is a number and when it was reached.
+type Dated struct {
+	Value int
+	At    time.Time
+}
+
+// Summary is one first attempt, for the player's sheet.
+type Summary struct {
+	PuzzleID     string
+	Number       int
+	Themes       []string
+	Correct      bool
+	Rated        bool
+	RatingChange int
+	At           time.Time
+}
+
+// Record is the player's rating, streaks and latest attempts.
+type Record struct {
+	Rating        puzzle.Rating
+	Peak          *Dated
+	Streak        int
+	LongestStreak *Dated
+	Solved        int
+	Failed        int
+	Recent        []Summary
+}
+
+// Record is the player's record; a player with no attempt yet has puzzle.Start and nothing else.
+func (s *Store) Record(ctx context.Context, user uuid.UUID) (Record, error) {
+	rec := Record{Rating: puzzle.Start, Recent: []Summary{}}
+	var peak, longest *int
+	var peakAt, longestAt *time.Time
+	err := s.pool.QueryRow(ctx, `SELECT rating, deviation, peak, peak_at, streak, nullif(longest_streak, 0),
+		longest_streak_at, solved, failed FROM ratings WHERE user_id = $1`, user).Scan(&rec.Rating.Rating, &rec.Rating.Deviation,
+		&peak, &peakAt, &rec.Streak, &longest, &longestAt, &rec.Solved, &rec.Failed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return rec, nil
+	}
+	if err != nil {
+		return rec, err
+	}
+	if peak != nil && peakAt != nil {
+		rec.Peak = &Dated{*peak, *peakAt}
+	}
+	if longest != nil && longestAt != nil {
+		rec.LongestStreak = &Dated{*longest, *longestAt}
+	}
+	rows, err := s.pool.Query(ctx, `SELECT a.puzzle_id, p.number, p.themes, a.correct, a.rated, a.rating_after - a.rating_before, a.at
+		FROM attempts a JOIN puzzles p ON p.id = a.puzzle_id WHERE a.user_id = $1 ORDER BY a.at DESC LIMIT 30`, user)
+	if err != nil {
+		return rec, err
+	}
+	rec.Recent, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Summary, error) {
+		var s Summary
+		err := r.Scan(&s.PuzzleID, &s.Number, &s.Themes, &s.Correct, &s.Rated, &s.RatingChange, &s.At)
+		return s, err
+	})
+	return rec, err
+}
+
+// Point is the player's rating at the end of a day (UTC).
+type Point struct {
+	Date   time.Time
+	Rating int
+}
+
+// History is the rating at the end of each day with a rated attempt in the last `days` days,
+// oldest first.
+func (s *Store) History(ctx context.Context, user uuid.UUID, days int) ([]Point, error) {
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT ON (day) day, rating_after FROM (
+			SELECT (at AT TIME ZONE 'UTC')::date AS day, rating_after, at FROM attempts
+			WHERE user_id = $1 AND rated AND at >= now() - make_interval(days => $2)) a
+		ORDER BY day, at DESC`, user, days)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Point, error) {
+		var p Point
+		err := r.Scan(&p.Date, &p.Rating)
+		return p, err
+	})
+}
+
+// Event is an outbox row to publish.
+type Event struct {
+	ID       uuid.UUID
+	Type     string
+	Envelope []byte
+}
+
+// addEvent writes an event in tx, wrapped in the envelope of contracts/events.
+func addEvent(ctx context.Context, tx pgx.Tx, kind string, data map[string]any) error {
+	id := uuid.Must(uuid.NewV7())
+	env, err := json.Marshal(map[string]any{
+		"id": id, "type": kind, "occurred_at": time.Now().UTC(), "trace_id": traceID(ctx), "data": data,
+	})
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO outbox (id, type, envelope) VALUES ($1, $2, $3)`, id, kind, env)
+	return err
+}
+
+// traceID is the request's trace, or a new one for work no request started.
+func traceID(ctx context.Context) string {
+	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
+		return sc.TraceID().String()
+	}
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// Unpublished returns up to n events not yet published, oldest first.
+func (s *Store) Unpublished(ctx context.Context, n int) ([]Event, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, type, envelope FROM outbox WHERE published_at IS NULL
+		ORDER BY created_at, id LIMIT $1`, n)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Event, error) {
+		var e Event
+		err := r.Scan(&e.ID, &e.Type, &e.Envelope)
+		return e, err
+	})
+}
+
+// MarkPublished records that the broker accepted these events.
+func (s *Store) MarkPublished(ctx context.Context, ids []uuid.UUID) error {
+	_, err := s.pool.Exec(ctx, `UPDATE outbox SET published_at = now() WHERE id = ANY($1)`, ids)
+	return err
+}

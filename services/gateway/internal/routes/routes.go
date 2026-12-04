@@ -52,6 +52,7 @@ type Upstreams struct {
 	AuthProfile *url.URL
 	Analysis    *url.URL
 	Games       *url.URL
+	Puzzles     *url.URL
 }
 
 // AnalysisTimeout lets a deep search answer as JSON (SERVICES.md: analysis calls get 30 s).
@@ -82,5 +83,7 @@ func Build(u Upstreams) Table {
 		{Prefix: "/v1/explorer", Upstream: u.Games, Auth: Required},
 		// FIDE's players and players' pictures, for the Library: a token, a guest's included.
 		{Prefix: "/v1/players", Upstream: u.Games, Auth: Required},
+		// Puzzles (M6): a player's rating and attempts, so a token always (a guest's is fine).
+		{Prefix: "/v1/puzzles", Upstream: u.Puzzles, Auth: Required},
 	}
 }

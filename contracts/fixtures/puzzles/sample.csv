@@ -1,0 +1,6 @@
+PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags
+smp01,6k1/5ppp/8/q7/8/8/P4PPP/3R2K1 b - - 0 1,a5a2 d1d8,950,75,95,2000,backRankMate endgame mate mateIn1 oneMove,,
+smp02,k7/pp6/7n/8/8/8/5PPP/3RR1K1 b - - 0 1,h6g4 d1d8,1000,75,92,1800,backRankMate endgame mate mateIn1 oneMove,,
+smp03,7k/4P1pp/8/8/8/8/r5PP/6K1 b - - 0 1,a2b2 e7e8q,1100,75,90,1500,backRankMate endgame mate mateIn1 oneMove promotion,,
+smp04,6k1/2q2ppp/8/3N4/8/8/5PPP/6K1 b - - 0 1,c7c6 d5e7 g8h8 e7c6,1250,75,94,2500,crushing endgame fork short,,
+smp05,2r3k1/5ppp/1q6/8/8/8/3R1PPP/3R2K1 b - - 0 1,b6b2 d2d8 c8d8 d1d8,1400,75,96,3000,backRankMate endgame mate mateIn2 short,,

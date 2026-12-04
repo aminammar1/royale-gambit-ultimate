@@ -36,7 +36,8 @@ func TestTheTableGuardsWhatNeedsGuarding(t *testing.T) {
 	authProfile, _ := url.Parse("http://auth-profile:8081")
 	analysis, _ := url.Parse("http://analysis:8084")
 	games, _ := url.Parse("http://games:8085")
-	table := routes.Build(routes.Upstreams{AuthProfile: authProfile, Analysis: analysis, Games: games})
+	puzzles, _ := url.Parse("http://puzzles:8086")
+	table := routes.Build(routes.Upstreams{AuthProfile: authProfile, Analysis: analysis, Games: games, Puzzles: puzzles})
 	cases := []struct {
 		path   string
 		auth   routes.Auth
@@ -66,6 +67,13 @@ func TestTheTableGuardsWhatNeedsGuarding(t *testing.T) {
 		"/v1/explorer", "/v1/explorer/games/masters/abcdEFGH", "/v1/players/fide", "/v1/players/fide/1503014/photo"} {
 		r, ok := table.Match(path)
 		if !ok || r.Upstream != games || r.Auth != routes.Required || r.SignIn {
+			t.Errorf("%s: got %+v (found %v)", path, r, ok)
+		}
+	}
+	// A player's puzzle rating and attempts: a token always.
+	for _, path := range []string{"/v1/puzzles/next", "/v1/puzzles/daily", "/v1/puzzles/abcde/attempts", "/v1/puzzles/me/history"} {
+		r, ok := table.Match(path)
+		if !ok || r.Upstream != puzzles || r.Auth != routes.Required || r.SignIn {
 			t.Errorf("%s: got %+v (found %v)", path, r, ok)
 		}
 	}

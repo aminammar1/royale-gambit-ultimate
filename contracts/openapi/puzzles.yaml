@@ -1,0 +1,209 @@
+openapi: 3.1.0
+info:
+  title: puzzles
+  version: 1.0.0
+  description: |
+    Tactics training (M6, ADR-07). The puzzles are a balanced subset of the Lichess puzzle
+    database (CC0), loaded by `cmd/build-puzzles`. A player is the token's `sub` (a guest's
+    token is enough); their rating starts at 1500 the first time they ask for anything.
+
+    **A puzzle.** `fen` is the position before the opponent's move; `moves` is the whole line in
+    UCI, the opponent's first, then the player's and the opponent's replies in turn. The app plays
+    `moves[0]`, then the player finds `moves[1]`, `moves[3]`, … Any move that gives checkmate
+    solves the puzzle at once, even when the line names another (an alternative mate).
+
+    **An attempt.** `POST /v1/puzzles/{id}/attempts` sends the player's own moves, in order, up to
+    the first wrong one or to the end; the service replays them and decides. Only a player's first
+    attempt at a puzzle is rated, and not when they asked for a hint or the solution; sending the
+    same first attempt again answers what it answered the first time (a retry is safe). Rating is
+    Glicko-1 (`contracts/fixtures/puzzles/rating.json`).
+
+    **The daily puzzle** is the same for everyone on a date: a popular puzzle from 1200 to 2000,
+    picked from the date alone.
+  license: { name: Puzzles from the Lichess database, CC0, url: https://database.lichess.org/#puzzles }
+servers:
+  - url: http://localhost:8086
+security:
+  - bearer: []
+paths:
+  /health/live:
+    get:
+      operationId: live
+      security: []
+      responses:
+        "200": { description: Process is up, content: { application/json: { schema: { $ref: "#/components/schemas/Health" } } } }
+  /health/ready:
+    get:
+      operationId: ready
+      security: []
+      responses:
+        "200": { description: Postgres and RabbitMQ answer, content: { application/json: { schema: { $ref: "#/components/schemas/Health" } } } }
+        "503": { description: Postgres or RabbitMQ is down, content: { application/json: { schema: { $ref: "#/components/schemas/Health" } } } }
+  /v1/puzzles/next:
+    get:
+      operationId: nextPuzzle
+      summary: A puzzle near the player's rating that they have not tried yet
+      parameters:
+        - { name: theme, in: query, description: "Only puzzles with this Lichess theme, e.g. `fork`", schema: { type: string, pattern: "^[A-Za-z0-9]{1,40}$" } }
+      responses:
+        "200": { description: The puzzle, content: { application/json: { schema: { $ref: "#/components/schemas/Puzzle" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/puzzles/daily:
+    get:
+      operationId: dailyPuzzle
+      summary: The puzzle of a date (today in UTC when no date is given)
+      parameters:
+        - { name: date, in: query, description: "The player's own day, YYYY-MM-DD", schema: { type: string, format: date } }
+      responses:
+        "200": { description: The date's puzzle, content: { application/json: { schema: { $ref: "#/components/schemas/Daily" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/puzzles/{id}/attempts:
+    post:
+      operationId: attemptPuzzle
+      summary: Check the player's moves, record the attempt and move their rating
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: "#/components/schemas/PuzzleId" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AttemptRequest" }
+      responses:
+        "200": { description: The verdict, content: { application/json: { schema: { $ref: "#/components/schemas/AttemptResult" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/puzzles/me:
+    get:
+      operationId: myRecord
+      summary: The player's rating, streaks and latest attempts
+      responses:
+        "200": { description: The record, content: { application/json: { schema: { $ref: "#/components/schemas/Record" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
+  /v1/puzzles/me/history:
+    get:
+      operationId: myHistory
+      summary: The player's rating at the end of each day they played a rated puzzle, oldest first
+      parameters:
+        - { name: days, in: query, description: "How far back, in days (default 84, twelve weeks)", schema: { type: integer, minimum: 1, maximum: 366, default: 84 } }
+      responses:
+        "200":
+          description: One point per day with a rated attempt
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/HistoryPoint" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
+    Problem:
+      description: |
+        RFC 9457 problem details. Types: `.../problems/invalid-request` (a body or query that does
+        not match this contract, or moves that are not UCI), `.../problems/not-found` (no such
+        puzzle), `.../problems/no-puzzles` (404: none left for this player or theme, or none loaded).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string }
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        trace_id: { type: string }
+    PuzzleId:
+      type: string
+      pattern: "^[A-Za-z0-9]{5,8}$"
+      description: The Lichess puzzle id
+    Uci:
+      type: string
+      pattern: "^[a-h][1-8][a-h][1-8][nbrq]?$"
+    Puzzle:
+      type: object
+      required: [id, number, fen, moves, rating, themes]
+      properties:
+        id: { $ref: "#/components/schemas/PuzzleId" }
+        number: { type: integer, minimum: 1, description: "Printed as \"Puzzle No. 214\"" }
+        fen: { type: string, description: The position before the opponent's first move }
+        moves: { type: array, minItems: 2, items: { $ref: "#/components/schemas/Uci" } }
+        rating: { type: integer }
+        themes: { type: array, items: { type: string }, description: "Lichess theme keys, e.g. `fork`, `backRankMate`, `mateIn2`" }
+        game_url: { type: [string, "null"], description: The Lichess game the puzzle comes from }
+    Daily:
+      type: object
+      required: [date, puzzle]
+      properties:
+        date: { type: string, format: date }
+        puzzle: { $ref: "#/components/schemas/Puzzle" }
+    AttemptRequest:
+      type: object
+      additionalProperties: false
+      required: [moves]
+      properties:
+        moves: { type: array, maxItems: 40, items: { $ref: "#/components/schemas/Uci" }, description: "The player's moves only, in order" }
+        hint: { type: boolean, default: false, description: The player asked for a hint }
+        solution_shown: { type: boolean, default: false, description: The player gave up and saw the solution }
+    Rating:
+      type: object
+      required: [rating, deviation, provisional]
+      properties:
+        rating: { type: integer }
+        deviation: { type: integer }
+        provisional: { type: boolean, description: "Deviation above 110: too few puzzles yet to trust the number" }
+    AttemptResult:
+      type: object
+      required: [correct, rated, rating_before, rating, streak, solution]
+      properties:
+        correct: { type: boolean }
+        rated: { type: boolean, description: "The first attempt, without hint or solution" }
+        rating_before: { type: integer }
+        rating: { $ref: "#/components/schemas/Rating" }
+        streak: { type: integer, minimum: 0, description: Puzzles solved in a row without a hint }
+        solution: { type: array, items: { $ref: "#/components/schemas/Uci" }, description: The whole line }
+    Dated:
+      type: object
+      required: [value, at]
+      properties:
+        value: { type: integer }
+        at: { type: string, format: date-time }
+    AttemptSummary:
+      type: object
+      required: [puzzle_id, number, themes, correct, rated, rating_change, at]
+      properties:
+        puzzle_id: { $ref: "#/components/schemas/PuzzleId" }
+        number: { type: integer }
+        themes: { type: array, items: { type: string } }
+        correct: { type: boolean }
+        rated: { type: boolean }
+        rating_change: { type: integer, description: 0 when not rated }
+        at: { type: string, format: date-time }
+    Record:
+      type: object
+      required: [rating, peak, streak, longest_streak, solved, failed, recent]
+      properties:
+        rating: { $ref: "#/components/schemas/Rating" }
+        peak: { oneOf: [{ $ref: "#/components/schemas/Dated" }, { type: "null" }], description: The highest rating after a rated attempt }
+        streak: { type: integer, minimum: 0 }
+        longest_streak: { oneOf: [{ $ref: "#/components/schemas/Dated" }, { type: "null" }] }
+        solved: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+        recent: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/AttemptSummary" }, description: Newest first }
+    HistoryPoint:
+      type: object
+      required: [date, rating]
+      properties:
+        date: { type: string, format: date }
+        rating: { type: integer }
