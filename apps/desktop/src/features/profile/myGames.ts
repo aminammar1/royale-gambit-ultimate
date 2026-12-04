@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { games, type GameSummary, type PlayerStats } from "../../api";
+import { useEffect } from "react";
+import { create } from "zustand";
+import { games, type GameSummary, type Speed } from "../../api";
 import { usePlayerCard } from "../../app/player";
 import { load } from "../../chess/game";
 import { loadOpenings, openingAt, splitName, type OpeningTable } from "../../chess/openings";
@@ -12,6 +13,8 @@ import { useSettings } from "../../db/settings";
 
 export type Outcome = "win" | "draw" | "loss";
 export type Side = "w" | "b";
+/** Where a game comes from: played in this app, or imported (as the games service says). */
+export type Source = "here" | GameSummary["source"];
 
 export type MyGame = {
   key: string;
@@ -19,10 +22,18 @@ export type MyGame = {
   side: Side;
   opponent: string;
   opponentRating?: number;
+  /** The player's own rating in the game, when the game gives one. */
+  rating?: number;
   outcome: Outcome;
   result: "1-0" | "0-1" | "1/2-1/2";
   eco?: string;
   opening?: string;
+  source: Source;
+  speed?: Speed;
+  /** Full moves played. */
+  moves: number;
+  /** The name the player had in an imported game, as written there. */
+  account?: string;
   /** The last move as a score sheet writes it, "26. Re8#", when the moves are at hand (local games). */
   lastMove?: string;
   /** How Analysis opens it: the PGN handed over, or the Library's id. */
@@ -45,6 +56,22 @@ export const moveLabel = (sans: readonly string[]): string | undefined => {
   return `${Math.ceil(n / 2)}.${n % 2 === 0 ? ".." : ""} ${sans[n - 1]}`;
 };
 
+/**
+ * The speed of a time control ("600+5"), as Lichess and the games service read it: base plus 40
+ * increments, bullet under 3 minutes, blitz under 8, rapid under 25. Untimed ("-") has none.
+ */
+export function speedOf(timeControl: string): Speed | undefined {
+  const m = /^(\d+)\+(\d+)$/.exec(timeControl);
+  if (!m) return undefined;
+  const seconds = Number(m[1]) + 40 * Number(m[2]);
+  return seconds < 180 ? "bullet" : seconds < 480 ? "blitz" : seconds < 1500 ? "rapid" : "classical";
+}
+
+const elo = (value: string | undefined) => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+};
+
 /** A game played here, if `me` sat at one side of it. */
 export function fromLocal(g: LocalGame, me: string, table?: OpeningTable): MyGame | undefined {
   const side: Side | undefined = same(g.white, me) ? "w" : same(g.black, me) ? "b" : undefined;
@@ -52,17 +79,20 @@ export function fromLocal(g: LocalGame, me: string, table?: OpeningTable): MyGam
   const read = load(g.pgn);
   const game = read.ok ? read.game : undefined;
   const opening = game && table && game.variant !== "chess960" ? openingAt(game, game.plies.length, table) : undefined;
-  const elo = Number(game?.headers[side === "w" ? "BlackElo" : "WhiteElo"]);
   return {
     key: `local:${g.id}`,
     playedAt: g.playedAt,
     side,
     opponent: (side === "w" ? g.black : g.white) ?? "Guest",
-    opponentRating: Number.isFinite(elo) && elo > 0 ? elo : undefined,
+    opponentRating: elo(game?.headers[side === "w" ? "BlackElo" : "WhiteElo"]),
+    rating: elo(game?.headers[side === "w" ? "WhiteElo" : "BlackElo"]),
     outcome: outcomeOf(g.result, side),
     result: g.result,
     eco: opening?.eco,
     opening: opening?.name,
+    source: "here",
+    speed: speedOf(g.timeControl),
+    moves: game ? Math.ceil(game.plies.length / 2) : 0,
     lastMove: game ? moveLabel(game.plies.map((p) => p.san)) : undefined,
     open: { pgn: g.pgn },
   };
@@ -84,10 +114,15 @@ export function fromImported(s: GameSummary, names: readonly string[]): MyGame |
     side,
     opponent: side === "w" ? s.black : s.white,
     opponentRating: (side === "w" ? s.black_elo : s.white_elo) ?? undefined,
+    rating: (side === "w" ? s.white_elo : s.black_elo) ?? undefined,
     outcome: outcomeOf(s.result, side),
     result: s.result,
     eco: s.eco ?? undefined,
     opening: s.opening ?? undefined,
+    source: s.source,
+    speed: s.speed ?? undefined,
+    moves: Math.ceil(s.ply_count / 2),
+    account: side === "w" ? s.white : s.black,
     open: { id: s.id },
   };
 }
@@ -98,39 +133,19 @@ export function tally(list: readonly MyGame[]): Tally {
   return t;
 }
 
-/** Imported totals: every game of the names, not only the newest listed. */
-export function importedTally(stats: readonly PlayerStats[]): Tally {
-  const t = { wins: 0, draws: 0, losses: 0 };
-  for (const s of stats)
-    for (const r of [s.as_white, s.as_black]) {
-      t.wins += r.wins;
-      t.draws += r.draws;
-      t.losses += r.losses;
-    }
-  return t;
-}
-
-/** The opening played most, by family and side ("Ruy Lopez", White), local games and imports together. */
-export function favouriteOpening(
-  local: readonly MyGame[],
-  stats: readonly PlayerStats[],
-): { family: string; side: Side } | undefined {
+/** The opening played most, by family and side ("Ruy Lopez", White). */
+export function favouriteOpening(list: readonly MyGame[]): { family: string; side: Side; games: number } | undefined {
   const counts = new Map<string, number>();
-  const add = (name: string | null | undefined, side: Side, n: number) => {
-    if (!name) return;
-    const key = `${side}|${splitName(name).family}`;
-    counts.set(key, (counts.get(key) ?? 0) + n);
-  };
-  for (const g of local) add(g.opening, g.side, 1);
-  for (const s of stats) {
-    for (const o of s.openings_white) add(o.opening, "w", o.games);
-    for (const o of s.openings_black) add(o.opening, "b", o.games);
+  for (const g of list) {
+    if (!g.opening) continue;
+    const key = `${g.side}|${splitName(g.opening).family}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   let best: [string, number] | undefined;
   for (const entry of counts) if (!best || entry[1] > best[1]) best = entry;
   if (!best) return undefined;
   const [side, family] = best[0].split("|") as [Side, string];
-  return { family, side };
+  return { family, side, games: best[1] };
 }
 
 /** The win against the highest-rated opponent; the newest of equals. */
@@ -150,69 +165,96 @@ export function bestWin(list: readonly MyGame[]): MyGame | undefined {
 
 export type MyGames = {
   loading: boolean;
-  /** Newest first: every local game and the newest imports of each name. */
+  /** Newest first: every local game and every import of each name. */
   list: MyGame[];
   totals: Tally;
-  favourite?: { family: string; side: Side };
+  favourite?: { family: string; side: Side; games: number };
   /** Some names are marked but their imports could not be read (offline, or signed out). */
   importsMissing: boolean;
 };
 
-const IMPORTS_PER_NAME = 100;
+/** An import holds at most 2,000 games of a name (the games service's ceiling). */
+const MOST_PER_NAME = 2000;
+
+/** Every imported game of a name, newest first, a page of 100 at a time. */
+async function allOf(name: string): Promise<GameSummary[]> {
+  const out: GameSummary[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await games.search({ player: name, limit: 100, cursor });
+    out.push(...page.items);
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor && out.length < MOST_PER_NAME);
+  return out;
+}
+
+type Loaded = { base: string; key: string; list: MyGame[]; importsMissing: boolean };
+
+/** One load shared by Home and Profile; `version` moves on when an import brings new games. */
+const useLoaded = create<{ loaded?: Loaded; version: number }>(() => ({ version: 0 }));
+
+/** New games came in (an import ended): every page reads them again. */
+export const refreshMyGames = () => useLoaded.setState((s) => ({ version: s.version + 1 }));
+
+let loading: number | undefined;
+let run = 0;
+/** The imports, read once per names and version: up to twenty pages a name. */
+let imports: { key: string; read: Promise<{ games: MyGame[]; missing: boolean }> } | undefined;
+
+async function readImports(names: readonly string[]) {
+  const reads = await Promise.allSettled(names.map(allOf));
+  const ok = reads.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  // One game between two of the player's own names is still one game.
+  const games = [...new Map(ok.flat().map((s) => [s.id, s])).values()].flatMap((s) => fromImported(s, names) ?? []);
+  return { games, missing: ok.length < names.length };
+}
+
+/** Local games are read again each time (one was just played); imports when names or version change. */
+async function loadMine(base: string, key: string, me: string | undefined, names: readonly string[]) {
+  const mine = ++run;
+  loading = mine;
+  if (imports?.key !== key) imports = { key, read: readImports(names) };
+  const [table, stored, away] = await Promise.all([
+    loadOpenings().catch(() => undefined),
+    me ? localGamesDb.listOf(me).catch(() => []) : Promise.resolve([]),
+    imports.read,
+  ]);
+  const local = stored.flatMap((g) => fromLocal(g, me ?? "", table) ?? []);
+  if (loading !== mine) return;
+  loading = undefined;
+  useLoaded.setState({
+    loaded: {
+      base,
+      key,
+      list: [...local, ...away.games].sort((a, b) => b.playedAt - a.playedAt),
+      importsMissing: away.missing,
+    },
+  });
+}
 
 /** The player's own games: local ones under the card's name, imports under their "My games" names. */
 export function useMyGames(): MyGames {
   const me = usePlayerCard()?.username;
   const names = useSettings((s) => s.myNames);
-  const key = `${me ?? ""}|${names.join("|")}`;
-  const [state, setState] = useState<MyGames & { key?: string }>({
-    loading: true,
-    list: [],
-    totals: { wins: 0, draws: 0, losses: 0 },
-    importsMissing: false,
-  });
+  const version = useLoaded((s) => s.version);
+  const loaded = useLoaded((s) => s.loaded);
+  const base = `${me ?? ""}|${names.join("|")}`;
+  const key = `${base}|${version}`;
 
   useEffect(() => {
-    let live = true;
-    void (async () => {
-      const [table, stored] = await Promise.all([
-        loadOpenings().catch(() => undefined),
-        me ? localGamesDb.listOf(me).catch(() => []) : Promise.resolve([]),
-      ]);
-      const local = stored.flatMap((g) => fromLocal(g, me ?? "", table) ?? []);
-      const reads = await Promise.allSettled(
-        names.map(async (n) => {
-          const [page, stats] = await Promise.all([
-            games.search({ player: n, limit: IMPORTS_PER_NAME }),
-            games.stats(n),
-          ]);
-          return { items: page.items, stats };
-        }),
-      );
-      const ok = reads.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-      const stats = ok.map((r) => r.stats);
-      // One game between two of the player's own names is still one game.
-      const imported = [...new Map(ok.flatMap((r) => r.items).map((s) => [s.id, s])).values()].flatMap(
-        (s) => fromImported(s, names) ?? [],
-      );
-      const own = tally(local);
-      const away = importedTally(stats);
-      if (!live) return;
-      setState({
-        key,
-        loading: false,
-        list: [...local, ...imported].sort((a, b) => b.playedAt - a.playedAt),
-        totals: { wins: own.wins + away.wins, draws: own.draws + away.draws, losses: own.losses + away.losses },
-        favourite: favouriteOpening(local, stats),
-        importsMissing: ok.length < names.length,
-      });
-    })();
-    return () => {
-      live = false;
-    };
-    // `key` stands for `me` and `names`.
+    void loadMine(base, key, me, names);
+    // `key` stands for `me`, `names` and `version`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  return state.key === key ? state : { ...state, loading: true };
+  // While new games load, the player's own list stays up; another player's never shows.
+  const shown = loaded?.base === base ? loaded : undefined;
+  const list = shown?.list ?? [];
+  return {
+    loading: shown?.key !== key,
+    list,
+    totals: tally(list),
+    favourite: favouriteOpening(list),
+    importsMissing: shown?.importsMissing ?? false,
+  };
 }

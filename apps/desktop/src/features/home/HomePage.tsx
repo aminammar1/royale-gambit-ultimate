@@ -10,6 +10,7 @@ import { Kicker } from "../../ui/Kicker";
 import { DailyPuzzle, useDailyPuzzle } from "../puzzles/DailyPuzzle";
 import { dayMonth, printedResult, useOpenGame } from "../profile/ProfilePage";
 import { useMyGames } from "../profile/myGames";
+import { useAccountSyncOnOpen } from "../profile/sync";
 import { Masthead } from "../../ui/Masthead";
 
 const HEADLINES: ReadonlyArray<{
@@ -56,6 +57,7 @@ export function HomePage() {
   const username = usePlayerName();
   const daily = useDailyPuzzle();
   const mine = useMyGames();
+  useAccountSyncOnOpen(mine.list, mine.loading);
   const open = useOpenGame();
   return (
     <>
