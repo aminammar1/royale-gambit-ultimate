@@ -15,6 +15,7 @@ export type Site = ImportJob["site"];
 export type Storage = components["schemas"]["Storage"];
 export type FidePlayer = components["schemas"]["FidePlayer"];
 export type Account = components["schemas"]["Account"];
+export type AccountRatings = components["schemas"]["AccountRatings"];
 /** What an import takes besides the account: its years and its newest how many games. */
 export type ImportOptions = { from_year?: number; to_year?: number; max_games?: number };
 export type Speed = components["schemas"]["Speed"];
@@ -93,6 +94,11 @@ export function createGamesApi(api: ApiClient) {
     /** Lichess and Chess.com accounts a username may name (3 characters or more), to pick one to import. */
     accounts: async (q: string) =>
       (await api.get<{ items: Account[] }>(`/v1/players/accounts?q=${encodeURIComponent(q)}`)).items,
+    /** An account's ratings at each speed as its site shows them, with their history (Lichess only). */
+    ratings: (site: "lichess" | "chesscom", username: string) =>
+      api.get<AccountRatings>(
+        `/v1/players/ratings?site=${site}&username=${encodeURIComponent(username)}`,
+      ),
     /** FIDE-rated players whose name holds `q` (3 letters or more), for an over-the-board import. */
     searchFide: async (q: string) =>
       (await api.get<{ items: FidePlayer[] }>(`/v1/players/fide?q=${encodeURIComponent(q)}`)).items,

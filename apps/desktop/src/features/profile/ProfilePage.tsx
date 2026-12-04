@@ -14,6 +14,8 @@ import { Portrait } from "../../ui/Portrait";
 import { SPEED_NAMES } from "../library/format";
 import { refreshPuzzleRecord, usePuzzleRecord } from "../puzzles/record";
 import { countryByCode } from "../welcome/countries";
+import { useIdentities } from "../account/identities";
+import { accountRows, SITE_NAMES, useAccountRatings, type AccountRow, type SpeedRow } from "./accounts";
 import { ActivityGrid, MonthBars, WdlBar, WdlKey } from "./charts";
 import { bestWin, favouriteOpening, useMyGames, type MyGame, type Source } from "./myGames";
 import { RatingChart } from "./RatingChart";
@@ -23,14 +25,12 @@ import {
   applyFilter,
   biggestUpset,
   byColour,
-  bySpeed,
   byStrength,
   lengths,
   lineOf,
   months,
   openings,
   percent,
-  ratingSeries,
   SPEEDS,
   streaks,
   type Filter,
@@ -38,7 +38,7 @@ import {
   type Point,
   type SourceFilter,
 } from "./stats";
-import { useAccountSync, useAccountSyncOnOpen } from "./sync";
+import { syncTargets, useAccountSync, useAccountSyncOnOpen } from "./sync";
 
 const PAGE = 25;
 
@@ -65,7 +65,6 @@ const SOURCE_NAMES: Record<Source, string> = {
 
 const sideName = (s: "w" | "b") => (s === "w" ? "White" : "Black");
 const plural = (n: number, word: string) => `${n.toLocaleString("en-GB")} ${word}${n === 1 ? "" : "s"}`;
-const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "±0");
 
 /** A row of choices, one pressed: the Profile's filters and the chart's speeds. */
 function Segments<T extends string>({
@@ -134,6 +133,98 @@ function Figure({ label, value, note }: { label: string; value: string; note?: s
   );
 }
 
+/** Every account's ratings apart, the site's own; a click shows a line on the chart. */
+function RatingsTable({
+  rows,
+  chosen,
+  choose,
+  puzzles,
+}: {
+  rows: readonly AccountRow[];
+  chosen: string;
+  choose: (c: { key: string; speed: Speed } | "puzzles") => void;
+  puzzles?: { rating: number; games: number; score?: number };
+}) {
+  const estimated = rows.some((r) => r.speeds.some((x) => !x.official && r.site !== "here"));
+  const pick = (label: string, pressed: boolean, onClick: () => void, name: string) => (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={pressed}
+      className="font-body font-semibold underline-offset-4 hover:underline"
+      aria-label={`Show the ${name} rating`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <>
+      <table className="mt-6 w-full border-collapse text-left">
+        <caption className="label border-b border-ink pb-2 text-left text-ink-2">Ratings, each account apart</caption>
+        <thead>
+          <tr className="label border-b border-rule text-[length:var(--text-xs)] text-ink-2">
+            <th className="py-2 font-medium">Speed</th>
+            <th className="py-2 text-right font-medium">Rating</th>
+            <th className="py-2 text-right font-medium">Best</th>
+            <th className="py-2 text-right font-medium">Games</th>
+            <th className="py-2 text-right font-medium" title="In the games filed here">
+              Score
+            </th>
+          </tr>
+        </thead>
+        {rows.map((r) => (
+          <tbody key={r.key}>
+            <tr>
+              <th colSpan={5} scope="colgroup" className="pt-4 pb-1 text-left">
+                <span className="label text-[length:var(--text-xs)] text-ink">
+                  {r.site === "here" ? "Played here" : `${SITE_NAMES[r.site]} · ${r.name}`}
+                </span>
+              </th>
+            </tr>
+            {r.speeds.map((x) => {
+              const id = `${r.key}|${x.speed}`;
+              const name = `${r.site === "here" ? "Here" : SITE_NAMES[r.site]} ${SPEED_NAMES[x.speed]}`;
+              return (
+                <tr key={id} className={`border-b border-rule ${chosen === id ? "bg-paper-2" : ""}`}>
+                  <td className="py-2">
+                    {pick(SPEED_NAMES[x.speed], chosen === id, () => choose({ key: r.key, speed: x.speed }), name)}
+                  </td>
+                  <td className="numeric py-2 text-right">
+                    {x.rating ?? "—"}
+                    {x.provisional ? <span title="Provisional: few games yet">?</span> : null}
+                    {!x.official && r.site !== "here" ? <span title="From the games filed here">*</span> : null}
+                  </td>
+                  <td className="numeric py-2 text-right text-ink-2">{x.best ?? "—"}</td>
+                  <td className="numeric py-2 text-right">{x.games.toLocaleString("en-GB")}</td>
+                  <td className="numeric py-2 text-right">{x.line.games ? percent(x.line.score) : "—"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        ))}
+        <tbody>
+          <tr>
+            <th colSpan={5} scope="colgroup" className="pt-4 pb-1 text-left">
+              <span className="label text-[length:var(--text-xs)] text-ink">Puzzles here</span>
+            </th>
+          </tr>
+          <tr className={`border-b border-rule ${chosen === "puzzles" ? "bg-paper-2" : ""}`}>
+            <td className="py-2">{pick("Puzzles", chosen === "puzzles", () => choose("puzzles"), "puzzle")}</td>
+            <td className="numeric py-2 text-right">{puzzles?.rating ?? "—"}</td>
+            <td className="numeric py-2 text-right text-ink-2">—</td>
+            <td className="numeric py-2 text-right">{puzzles?.games ?? "—"}</td>
+            <td className="numeric py-2 text-right">{puzzles?.score !== undefined ? percent(puzzles.score) : "—"}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2 italic">
+        Rating, best and games as each site shows them; the score is from the games filed here.
+        {estimated ? " * The site could not be reached: read from the games filed here." : ""}
+      </p>
+    </>
+  );
+}
+
 /** What the account imports are doing, under the masthead. */
 function SyncLine({ counts }: { counts: ReadonlyMap<Source, number> }) {
   const lines = Object.values(useAccountSync((s) => s.lines));
@@ -189,10 +280,16 @@ export function ProfilePage() {
   const open = useOpenGame();
   const [history, setHistory] = useState<HistoryPoint[]>();
   const [filter, setFilter] = useState<Filter>(ALL);
-  const [chart, setChart] = useState<Speed | "puzzles">();
+  const [chart, setChart] = useState<{ key: string; speed?: Speed } | "puzzles">();
   const [opening, setOpening] = useState<string>();
   const [shown, setShown] = useState(PAGE);
   useAccountSyncOnOpen(mine.list, mine.loading);
+  const lichess = useIdentities((s) => s.list?.find((i) => i.provider === "lichess")?.label);
+  const accounts = useMemo(
+    () => syncTargets(lichess, mine.list).map(({ site, username }) => ({ site, username })),
+    [lichess, mine.list],
+  );
+  const ratings = useAccountRatings(accounts);
 
   useEffect(() => {
     void refreshPuzzleRecord();
@@ -210,10 +307,8 @@ export function ProfilePage() {
   const now = new Date();
   const games = useMemo(() => applyFilter(mine.list, filter), [mine.list, filter]);
   const figures = useMemo(() => {
-    const speeds = bySpeed(games);
     return {
       line: lineOf(games),
-      speeds,
       colour: byColour(games),
       strength: byStrength(games),
       months: months(games),
@@ -237,17 +332,33 @@ export function ProfilePage() {
     return { speeds, sources };
   }, [mine.list]);
 
-  const main = figures.speeds.find((s) => s.speed === filter.speed) ?? figures.speeds[0];
-  const showing: Speed | "puzzles" =
-    chart && (chart === "puzzles" || figures.speeds.some((s) => s.speed === chart))
-      ? chart
-      : (main?.speed ?? "puzzles");
+  // Each account apart, its ratings the site's own; the filters pick the accounts and speeds shown.
+  const rows = useMemo(
+    () =>
+      accountRows(accounts, ratings, games)
+        .filter((r) => filter.source === "all" || r.key === filter.source)
+        .map((r) => ({ ...r, speeds: r.speeds.filter((x) => filter.speed === "all" || x.speed === filter.speed) }))
+        .filter((r) => r.speeds.length),
+    [accounts, ratings, games, filter.source, filter.speed],
+  );
+  // The card and the chart show the chosen line, else the one with the most games filed.
+  let main: { row: AccountRow; speed: SpeedRow } | undefined;
+  for (const row of rows)
+    for (const speed of row.speeds) if (!main || speed.line.games > main.speed.line.games) main = { row, speed };
+  if (chart && chart !== "puzzles") {
+    const row = rows.find((r) => r.key === chart.key);
+    const speed = row?.speeds.find((x) => x.speed === chart.speed) ?? row?.speeds[0];
+    if (row && speed) main = { row, speed };
+  }
+  const showing = chart === "puzzles" || !main ? ("puzzles" as const) : main;
+  const lineName = (m: { row: AccountRow; speed: SpeedRow }) =>
+    `${m.row.site === "here" ? "Here" : SITE_NAMES[m.row.site]} ${SPEED_NAMES[m.speed.speed].toLowerCase()}`;
   const since =
     filter.period === "all" ? -Infinity : now.getTime() - (filter.period === "year" ? 365 : 91) * 86_400_000;
   const puzzlePoints: Point[] = (history ?? [])
     .map((h) => ({ at: Date.parse(`${h.date}T12:00:00`), rating: h.rating }))
     .filter((p) => p.at >= since);
-  const points = showing === "puzzles" ? puzzlePoints : ratingSeries(games, showing);
+  const points = showing === "puzzles" ? puzzlePoints : showing.speed.points.filter((p) => p.at >= since);
   const results = opening ? games.filter((g) => g.opening && splitName(g.opening).family === opening) : games;
   const country = card ? countryByCode(card.country) : undefined;
   const rated = signedIn && record;
@@ -311,11 +422,13 @@ export function ProfilePage() {
               onChange={(source) => set({ source })}
               options={[
                 { value: "all", label: "Everywhere" },
-                ...(["lichess", "chesscom", "here"] as const)
-                  .filter((s) => present.sources.has(s))
-                  .map((s) => ({ value: s, label: s === "here" ? "Here" : SOURCE_NAMES[s] })),
+                ...accounts.map((a) => ({
+                  value: `${a.site}:${a.username.toLowerCase()}`,
+                  label: `${SITE_NAMES[a.site]} · ${a.username}`,
+                })),
+                ...(present.sources.has("here") ? [{ value: "here", label: "Here" }] : []),
                 ...(present.sources.has("otb") || present.sources.has("pgn")
-                  ? [{ value: "other" as const, label: "Other" }]
+                  ? [{ value: "other", label: "Other" }]
                   : []),
               ]}
             />
@@ -344,14 +457,22 @@ export function ProfilePage() {
                 saved={!!card.ownerId}
                 stats={[
                   {
-                    label: main ? `${SPEED_NAMES[main.speed]} rating` : "Rating",
-                    value: main?.rating ? String(main.rating.rating) : "—",
-                    note: main?.rating ? `On ${dayMonth(main.rating.at)}` : "From your rated games",
+                    label: main ? `${lineName(main)} rating` : "Rating",
+                    value: main?.speed.rating !== undefined ? String(main.speed.rating) : "—",
+                    note: !main
+                      ? "From your rated games"
+                      : main.speed.official
+                        ? `${plural(main.speed.games, "game")} there${main.speed.provisional ? " · provisional" : ""}`
+                        : "From your games filed here",
                   },
                   {
-                    label: "Peak",
-                    value: main?.peak ? String(main.peak.rating) : "—",
-                    note: main?.peak ? shortDate(new Date(main.peak.at)) : "No rated game yet",
+                    label: "Best",
+                    value: main?.speed.best !== undefined ? String(main.speed.best) : "—",
+                    note: main
+                      ? main.speed.official
+                        ? "As the site keeps it"
+                        : "In your games filed here"
+                      : "No rated game yet",
                   },
                   {
                     label: "Games",
@@ -365,64 +486,21 @@ export function ProfilePage() {
                   },
                 ]}
               />
-              <table className="mt-6 w-full border-collapse text-left">
-                <caption className="label border-b border-ink pb-2 text-left text-ink-2">Ratings</caption>
-                <thead>
-                  <tr className="label border-b border-rule text-[length:var(--text-xs)] text-ink-2">
-                    <th className="py-2 font-medium">Speed</th>
-                    <th className="py-2 text-right font-medium">Rating</th>
-                    <th className="py-2 text-right font-medium">Change</th>
-                    <th className="py-2 text-right font-medium">Games</th>
-                    <th className="py-2 text-right font-medium">Score</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {figures.speeds.map((s) => (
-                    <tr key={s.speed} className={`border-b border-rule ${showing === s.speed ? "bg-paper-2" : ""}`}>
-                      <td className="py-2">
-                        <button
-                          type="button"
-                          onClick={() => setChart(s.speed)}
-                          className="font-body font-semibold underline-offset-4 hover:underline"
-                          aria-label={`Show the ${SPEED_NAMES[s.speed]} rating`}
-                        >
-                          {SPEED_NAMES[s.speed]}
-                        </button>
-                      </td>
-                      <td className="numeric py-2 text-right">{s.rating?.rating ?? "—"}</td>
-                      <td className="numeric py-2 text-right text-ink-2">
-                        {s.change === undefined ? "—" : signed(s.change)}
-                      </td>
-                      <td className="numeric py-2 text-right">{s.games.toLocaleString("en-GB")}</td>
-                      <td className="numeric py-2 text-right">{percent(s.score)}</td>
-                    </tr>
-                  ))}
-                  <tr className={`border-b border-rule ${showing === "puzzles" ? "bg-paper-2" : ""}`}>
-                    <td className="py-2">
-                      <button
-                        type="button"
-                        onClick={() => setChart("puzzles")}
-                        className="font-body font-semibold underline-offset-4 hover:underline"
-                        aria-label="Show the puzzle rating"
-                      >
-                        Puzzles
-                      </button>
-                    </td>
-                    <td className="numeric py-2 text-right">{rated ? record.rating.rating : "—"}</td>
-                    <td className="numeric py-2 text-right text-ink-2">
-                      {puzzlePoints.length > 1
-                        ? signed((puzzlePoints.at(-1)?.rating ?? 0) - (puzzlePoints[0]?.rating ?? 0))
-                        : "—"}
-                    </td>
-                    <td className="numeric py-2 text-right">{rated ? record.solved + record.failed : "—"}</td>
-                    <td className="numeric py-2 text-right">
-                      {rated && record.solved + record.failed
-                        ? percent(record.solved / (record.solved + record.failed))
-                        : "—"}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+              <RatingsTable
+                rows={rows}
+                chosen={showing === "puzzles" ? "puzzles" : `${showing.row.key}|${showing.speed.speed}`}
+                choose={setChart}
+                puzzles={
+                  rated
+                    ? {
+                        rating: record.rating.rating,
+                        games: record.solved + record.failed,
+                        score:
+                          record.solved + record.failed ? record.solved / (record.solved + record.failed) : undefined,
+                      }
+                    : undefined
+                }
+              />
             </section>
 
             <section aria-labelledby="progress">
@@ -431,30 +509,48 @@ export function ProfilePage() {
                 title="Rating progress"
                 aside={
                   points.length
-                    ? `${showing === "puzzles" ? "Puzzles" : SPEED_NAMES[showing]} · ${plural(points.length, "day")} · peak ${Math.max(...points.map((p) => p.rating))}`
+                    ? `${showing === "puzzles" ? "Puzzles" : lineName(showing)} · ${plural(points.length, "day")} · peak ${Math.max(...points.map((p) => p.rating))}`
                     : undefined
                 }
               />
-              <div className="mt-3 mb-3">
-                <Segments<Speed | "puzzles">
+              <div className="mt-3 mb-3 flex flex-wrap gap-x-6 gap-y-2">
+                <Segments
                   label="Show"
-                  value={showing}
-                  onChange={setChart}
+                  value={showing === "puzzles" ? "puzzles" : showing.row.key}
+                  onChange={(key) => setChart(key === "puzzles" ? "puzzles" : { key })}
                   options={[
-                    ...figures.speeds.map((s) => ({ value: s.speed, label: SPEED_NAMES[s.speed] })),
-                    { value: "puzzles" as const, label: "Puzzles" },
+                    ...rows.map((r) => ({
+                      value: r.key,
+                      label:
+                        r.site === "here"
+                          ? "Here"
+                          : rows.filter((x) => x.site === r.site).length > 1
+                            ? r.name
+                            : SITE_NAMES[r.site],
+                    })),
+                    { value: "puzzles", label: "Puzzles" },
                   ]}
                 />
+                {showing !== "puzzles" && showing.row.speeds.length > 1 ? (
+                  <Segments<Speed>
+                    label="Speed"
+                    value={showing.speed.speed}
+                    onChange={(speed) => setChart({ key: showing.row.key, speed })}
+                    options={showing.row.speeds.map((x) => ({ value: x.speed, label: SPEED_NAMES[x.speed] }))}
+                  />
+                ) : null}
               </div>
               <RatingChart
                 points={points}
-                label={showing === "puzzles" ? "Puzzle rating" : `${SPEED_NAMES[showing]} rating`}
+                label={showing === "puzzles" ? "Puzzle rating" : `${lineName(showing)} rating`}
                 empty={
                   showing === "puzzles"
                     ? signedIn
                       ? "No rated puzzles in this period: the line starts with the first."
                       : "Puzzle ratings are kept for signed-in players."
-                    : "No rated games at this speed in this period."
+                    : showing.speed.official && showing.row.site === "chesscom"
+                      ? "Chess.com gives no rating history: the line is drawn from the games filed here, and there are none in this period."
+                      : "No rated games at this speed in this period."
                 }
               />
               <dl className="mt-8 grid grid-cols-5 border-y border-ink py-4 max-[1499px]:grid-cols-3 max-[1499px]:gap-y-4 max-[1499px]:[&>*:nth-child(3n+1)]:border-l-0 max-[1499px]:[&>*:nth-child(3n+1)]:pl-0">
@@ -534,7 +630,9 @@ export function ProfilePage() {
                 <div key={side}>
                   <p className="mb-1.5 flex justify-between font-body text-[length:var(--text-md)]">
                     <span className="font-semibold">As {sideName(side)}</span>
-                    <span className="text-[length:var(--text-sm)] text-ink-2">{plural(figures.colour[side].games, "game")}</span>
+                    <span className="text-[length:var(--text-sm)] text-ink-2">
+                      {plural(figures.colour[side].games, "game")}
+                    </span>
                   </p>
                   <WdlBar line={figures.colour[side]} label={`As ${sideName(side)}`} />
                 </div>
