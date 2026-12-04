@@ -155,6 +155,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/puzzles/me/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The daily puzzles of a month, each with the player's result */
+        get: operations["myDailyMonth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/puzzles/me": {
         parameters: {
             query?: never;
@@ -224,6 +241,20 @@ export interface components {
             /** Format: date */
             date: string;
             puzzle: components["schemas"]["Puzzle"];
+        };
+        DailyDay: {
+            /** Format: date */
+            date: string;
+            puzzle: components["schemas"]["Puzzle"];
+            /**
+             * @description The player's first attempt at the puzzle (on any day, in any mode): solved, missed (wrong, or the solution shown), or none yet
+             * @enum {string}
+             */
+            state: "solved" | "missed" | "untried";
+        };
+        DailyMonth: {
+            month: string;
+            days: components["schemas"]["DailyDay"][];
         };
         AttemptRequest: {
             /** @description The player's moves only, in order */
@@ -594,6 +625,32 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+        };
+    };
+    myDailyMonth: {
+        parameters: {
+            query: {
+                /** @description YYYY-MM */
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every day of the month */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyMonth"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     myRecord: {

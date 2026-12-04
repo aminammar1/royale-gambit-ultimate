@@ -35,7 +35,23 @@ export function useDailyPuzzle(): { date: string; puzzle?: Puzzle } {
  * The chess column (board `home.png`): today's puzzle, set like a newspaper problem, after the
  * opponent's move; SOLVE IT opens it on the Puzzles page.
  */
-export function DailyPuzzle({ date, puzzle }: { date: string; puzzle?: Puzzle }) {
+export function DailyPuzzle({
+  date,
+  puzzle,
+  kicker = "The chess column",
+  heading = "Daily puzzle",
+  state,
+  calendar = true,
+}: {
+  date: string;
+  puzzle?: Puzzle;
+  kicker?: string;
+  heading?: string;
+  /** The player's first attempt at it, on the calendar. */
+  state?: "solved" | "missed" | "untried";
+  /** A link to the calendar of daily puzzles (not on the calendar itself). */
+  calendar?: boolean;
+}) {
   const record = usePuzzleRecord((s) => s.record);
   const start = puzzle ? startPuzzle(puzzle) : undefined;
   const fen = start ? fenAt(start, start.plies.length) : undefined;
@@ -45,9 +61,9 @@ export function DailyPuzzle({ date, puzzle }: { date: string; puzzle?: Puzzle })
   return (
     <>
       <Kicker aside={puzzle ? `No. ${puzzle.number}` : "No. —"}>
-        <span id="column">The chess column</span>
+        <span id="column">{kicker}</span>
       </Kicker>
-      <h2 className="mt-4 font-masthead text-[length:var(--text-3xl)] font-bold">Daily puzzle</h2>
+      <h2 className="mt-4 font-masthead text-[length:var(--text-3xl)] font-bold">{heading}</h2>
       {puzzle && fen ? (
         <>
           <div className="mt-4 max-w-[26rem] max-[1599px]:max-w-[20rem]">
@@ -69,12 +85,25 @@ export function DailyPuzzle({ date, puzzle }: { date: string; puzzle?: Puzzle })
               to={`/puzzles/solve?daily=${date}`}
               className="label rounded-[var(--radius)] border border-ink px-5 py-3 text-ink transition-colors duration-150 hover:bg-ink hover:text-paper"
             >
-              Solve it
+              {state === "solved" ? "See it again" : state === "missed" ? "Try again" : "Solve it"}
             </Link>
-            {record ? (
+            {state === "solved" ? (
+              <span className="font-body text-[length:var(--text-lg)]">
+                <span aria-hidden>✓ </span>Solved
+              </span>
+            ) : state === "missed" ? (
+              <span className="font-body text-[length:var(--text-lg)] text-accent">
+                <span aria-hidden>✗ </span>Missed: a retry is not rated
+              </span>
+            ) : state ? null : record ? (
               <span className="numeric text-[length:var(--text-sm)] text-ink-2">
                 Streak {record.streak} · {today} today
               </span>
+            ) : null}
+            {calendar ? (
+              <Link to={`/puzzles/daily?date=${date}`} className="label text-ink underline underline-offset-4">
+                The calendar
+              </Link>
             ) : null}
           </div>
         </>
