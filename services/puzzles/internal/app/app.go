@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -66,6 +67,10 @@ func New(opts Options) *gin.Engine {
 	v1.GET("/me", s.record)
 	v1.GET("/me/history", s.history)
 	v1.POST("/:id/attempts", s.attempt)
+	v1.GET("/run", s.run)
+	v1.POST("/runs", s.fileRun)
+	v1.GET("/themes", s.themes)
+	v1.GET("/me/progress", s.progress)
 
 	r.NoRoute(func(c *gin.Context) { httpx.WriteProblem(c, http.StatusNotFound, "no such route") })
 	r.NoMethod(func(c *gin.Context) {
@@ -190,7 +195,25 @@ func (s *server) next(c *gin.Context) {
 		invalid(c, "theme is a Lichess theme key, letters and digits")
 		return
 	}
-	p, err := s.Store.Next(c.Request.Context(), player(c), theme)
+	f := store.Filter{Theme: theme}
+	for _, q := range []struct {
+		name string
+		into *int
+	}{{"min", &f.Min}, {"max", &f.Max}} {
+		if v, given := c.GetQuery(q.name); given {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 || n > 4000 {
+				invalid(c, q.name+" is a rating from 0 to 4000")
+				return
+			}
+			*q.into = n
+		}
+	}
+	if f.Max > 0 && f.Max <= f.Min {
+		invalid(c, "max must be above min")
+		return
+	}
+	p, err := s.Store.Next(c.Request.Context(), player(c), f)
 	if errors.Is(err, store.ErrNotFound) {
 		noPuzzles(c, "no puzzle left to try for this player and theme")
 		return
@@ -234,14 +257,7 @@ func (s *server) attempt(c *gin.Context) {
 		Hint          flag      `json:"hint"`
 		SolutionShown flag      `json:"solution_shown"`
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		invalid(c, "the body is not the JSON this route takes: "+err.Error())
-		return
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		invalid(c, "the body holds more than one JSON value")
+	if !decodeBody(c, &req) {
 		return
 	}
 	if req.Moves == nil {
@@ -343,4 +359,115 @@ func (s *server) history(c *gin.Context) {
 		out[i] = gin.H{"date": p.Date.Format(time.DateOnly), "rating": p.Rating}
 	}
 	c.JSON(http.StatusOK, out)
+}
+
+// decodeBody reads one JSON value with no unknown fields into v; false once it answered 400.
+func decodeBody(c *gin.Context, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		invalid(c, "the body is not the JSON this route takes: "+err.Error())
+		return false
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		invalid(c, "the body holds more than one JSON value")
+		return false
+	}
+	return true
+}
+
+func (s *server) run(c *gin.Context) {
+	n := 60
+	if v, given := c.GetQuery("count"); given {
+		k, err := strconv.Atoi(v)
+		if err != nil || k < 1 || k > 100 {
+			invalid(c, "count is a whole number from 1 to 100")
+			return
+		}
+		n = k
+	}
+	ps, err := s.Store.Run(c.Request.Context(), n)
+	if err != nil {
+		s.internal(c, err)
+		return
+	}
+	out := make([]puzzleJSON, len(ps))
+	for i, p := range ps {
+		out[i] = toJSON(p)
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+func bestJSON(b *store.Best) any {
+	if b == nil {
+		return nil
+	}
+	return gin.H{"score": b.Score, "at": b.At.UTC(), "runs": b.Runs}
+}
+
+// fileRun stores a finished run. shortcut: the score is the app's word (runs are unrated and
+// local-first); check the moves server-side if runs ever get a leaderboard.
+func (s *server) fileRun(c *gin.Context) {
+	var req struct {
+		Mode       *string `json:"mode"`
+		Score      *int    `json:"score"`
+		Mistakes   *int    `json:"mistakes"`
+		BestCombo  *int    `json:"best_combo"`
+		DurationMS *int    `json:"duration_ms"`
+	}
+	if !decodeBody(c, &req) {
+		return
+	}
+	if req.Mode == nil || (*req.Mode != "storm" && *req.Mode != "rush") {
+		invalid(c, "mode is storm or rush")
+		return
+	}
+	for _, f := range []struct {
+		name string
+		v    *int
+		max  int
+	}{{"score", req.Score, 100}, {"mistakes", req.Mistakes, 100}, {"best_combo", req.BestCombo, 100}, {"duration_ms", req.DurationMS, 3600000}} {
+		if f.v == nil || *f.v < 0 || *f.v > f.max {
+			invalid(c, fmt.Sprintf("%s is a whole number from 0 to %d", f.name, f.max))
+			return
+		}
+	}
+	best, newBest, err := s.Store.FileRun(c.Request.Context(), player(c), store.RunScore{
+		Mode: *req.Mode, Score: *req.Score, Mistakes: *req.Mistakes, BestCombo: *req.BestCombo, DurationMS: *req.DurationMS,
+	})
+	if err != nil {
+		s.internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"mode": *req.Mode, "best": bestJSON(&best), "new_best": newBest})
+}
+
+func (s *server) themes(c *gin.Context) {
+	ts, err := s.Store.Themes(c.Request.Context())
+	if err != nil {
+		s.internal(c, err)
+		return
+	}
+	out := make([]gin.H, len(ts))
+	for i, t := range ts {
+		out[i] = gin.H{"theme": t.Theme, "puzzles": t.Puzzles}
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+func (s *server) progress(c *gin.Context) {
+	p, err := s.Store.Progress(c.Request.Context(), player(c))
+	if err != nil {
+		s.internal(c, err)
+		return
+	}
+	themes := make([]gin.H, len(p.Themes))
+	for i, t := range p.Themes {
+		themes[i] = gin.H{"theme": t.Key, "tried": t.Tried, "solved": t.Solved}
+	}
+	bands := make([]gin.H, len(p.Bands))
+	for i, b := range p.Bands {
+		bands[i] = gin.H{"from": b.Key, "tried": b.Tried, "solved": b.Solved}
+	}
+	c.JSON(http.StatusOK, gin.H{"themes": themes, "bands": bands, "storm": bestJSON(p.Storm), "rush": bestJSON(p.Rush)})
 }

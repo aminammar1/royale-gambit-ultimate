@@ -181,6 +181,12 @@ func TestInvalidInput(t *testing.T) {
 		{"POST", "/v1/puzzles/smp01/attempts", `{"moves":[],"solution_shown":null}`},
 		{"POST", "/v1/puzzles/smp01/attempts", `{"moves":["d1d8","g1f1"]}`},
 		{"POST", "/v1/puzzles/x/attempts", `{"moves":[]}`},
+		{"GET", "/v1/puzzles/next?min=1200&max=1000", ""},
+		{"GET", "/v1/puzzles/next?max=5000", ""},
+		{"GET", "/v1/puzzles/run?count=0", ""},
+		{"POST", "/v1/puzzles/runs", `{"mode":"blitz","score":1,"mistakes":0,"best_combo":1,"duration_ms":1}`},
+		{"POST", "/v1/puzzles/runs", `{"mode":"storm","score":null,"mistakes":0,"best_combo":1,"duration_ms":1}`},
+		{"POST", "/v1/puzzles/runs", `{"mode":"rush","score":101,"mistakes":0,"best_combo":1,"duration_ms":1}`},
 	} {
 		var p map[string]any
 		if code := call(t, u, c.method, c.path, c.body, &p); code != 400 || !strings.HasSuffix(p["type"].(string), "invalid-request") {
@@ -381,5 +387,105 @@ func TestNotReadyWithoutTheBroker(t *testing.T) {
 	_ = res.Body.Close()
 	if res.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("ready with the broker down: %d", res.StatusCode)
+	}
+}
+
+func TestModes(t *testing.T) {
+	u := uuid.Must(uuid.NewV7())
+
+	// A level: only its band, whatever the player's rating.
+	var p struct {
+		ID     string `json:"id"`
+		Rating int    `json:"rating"`
+	}
+	if code := call(t, u, "GET", "/v1/puzzles/next?min=1200&max=1400", "", &p); code != 200 || p.ID != "smp04" {
+		t.Fatalf("level 1200-1399: %d %+v", code, p)
+	}
+	if code := call(t, u, "GET", "/v1/puzzles/next?min=2000&max=2200", "", nil); code != 404 {
+		t.Fatalf("empty level: %d", code)
+	}
+
+	// A run: the whole sample, easiest first, tried before or not.
+	var ladder []struct {
+		ID     string `json:"id"`
+		Rating int    `json:"rating"`
+	}
+	if code := call(t, u, "GET", "/v1/puzzles/run?count=10", "", &ladder); code != 200 || len(ladder) != 5 {
+		t.Fatalf("run: %d %+v", code, ladder)
+	}
+	for i := 1; i < len(ladder); i++ {
+		if ladder[i].Rating < ladder[i-1].Rating {
+			t.Fatalf("not rising: %+v", ladder)
+		}
+	}
+
+	// Runs: the best is kept, and said when beaten.
+	type record struct {
+		Mode string `json:"mode"`
+		Best struct {
+			Score int `json:"score"`
+			Runs  int `json:"runs"`
+		} `json:"best"`
+		NewBest bool `json:"new_best"`
+	}
+	file := func(score int) record {
+		var r record
+		body := fmt.Sprintf(`{"mode":"storm","score":%d,"mistakes":2,"best_combo":3,"duration_ms":180000}`, score)
+		if code := call(t, u, "POST", "/v1/puzzles/runs", body, &r); code != 200 {
+			t.Fatalf("file run: %d", code)
+		}
+		return r
+	}
+	if r := file(12); !r.NewBest || r.Best.Score != 12 || r.Best.Runs != 1 {
+		t.Fatalf("first run: %+v", r)
+	}
+	if r := file(9); r.NewBest || r.Best.Score != 12 || r.Best.Runs != 2 {
+		t.Fatalf("lower run: %+v", r)
+	}
+	if r := file(15); !r.NewBest || r.Best.Score != 15 || r.Best.Runs != 3 {
+		t.Fatalf("better run: %+v", r)
+	}
+
+	// Progress: first attempts by theme and band; runs leave attempts alone.
+	attempt(t, u, "smp02", `{"moves":["e1e8"]}`)
+	attempt(t, u, "smp04", `{"moves":["d5e6"]}`)
+	var prog struct {
+		Themes []struct {
+			Theme         string `json:"theme"`
+			Tried, Solved int
+		} `json:"themes"`
+		Bands []struct {
+			From          int `json:"from"`
+			Tried, Solved int
+		} `json:"bands"`
+		Storm *struct {
+			Score int `json:"score"`
+		} `json:"storm"`
+		Rush *struct{} `json:"rush"`
+	}
+	if code := call(t, u, "GET", "/v1/puzzles/me/progress", "", &prog); code != 200 {
+		t.Fatalf("progress: %d", code)
+	}
+	themes := map[string][2]int{}
+	for _, th := range prog.Themes {
+		themes[th.Theme] = [2]int{th.Tried, th.Solved}
+	}
+	if themes["endgame"] != [2]int{2, 1} || themes["fork"] != [2]int{1, 0} || themes["backRankMate"] != [2]int{1, 1} {
+		t.Fatalf("themes: %+v", prog.Themes)
+	}
+	if len(prog.Bands) != 2 || prog.Bands[0].From != 1000 || prog.Bands[1].From != 1200 || prog.Bands[0].Solved != 1 {
+		t.Fatalf("bands: %+v", prog.Bands)
+	}
+	if prog.Storm == nil || prog.Storm.Score != 15 || prog.Rush != nil {
+		t.Fatalf("runs: %+v %+v", prog.Storm, prog.Rush)
+	}
+
+	// Themes of the set.
+	var set []struct {
+		Theme   string `json:"theme"`
+		Puzzles int    `json:"puzzles"`
+	}
+	if code := call(t, u, "GET", "/v1/puzzles/themes", "", &set); code != 200 || set[0].Theme != "endgame" || set[0].Puzzles != 5 {
+		t.Fatalf("themes: %d %+v", code, set)
 	}
 }
