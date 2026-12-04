@@ -88,6 +88,7 @@ const games: MyGame[] = [
     opponentRating: 1580,
     outcome: "win",
     source: "chesscom",
+    account: "Hikaru",
     moves: 44,
   }),
   g({ playedAt: day("2026-12-03"), speed: "rapid", source: "here", outcome: "win", moves: 0 }),
@@ -107,7 +108,7 @@ describe("the Profile's numbers", () => {
     const now = day("2026-12-04");
     expect(applyFilter(games, { speed: "rapid", source: "all", period: "all" }, now)).toHaveLength(2);
     expect(applyFilter(games, { speed: "all", source: "here", period: "all" }, now)).toHaveLength(1);
-    expect(applyFilter(games, { speed: "all", source: "chesscom", period: "all" }, now)).toHaveLength(1);
+    expect(applyFilter(games, { speed: "all", source: "chesscom:hikaru", period: "all" }, now)).toHaveLength(1);
     expect(applyFilter(games, { speed: "all", source: "all", period: "quarter" }, now)).toHaveLength(7);
     expect(applyFilter(games, { speed: "all", source: "all", period: "quarter" }, day("2027-01-25"))).toHaveLength(5);
   });

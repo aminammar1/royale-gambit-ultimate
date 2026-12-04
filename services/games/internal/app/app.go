@@ -84,6 +84,7 @@ func New(opts Options) *gin.Engine {
 	v1.GET("/games/:id", s.getGame)
 	v1.DELETE("/games/:id", s.deleteGame)
 	v1.GET("/players/accounts", s.searchAccounts)
+	v1.GET("/players/ratings", s.accountRatings)
 	v1.GET("/players/fide", s.searchFide)
 	v1.GET("/players/fide/:id", s.fidePlayer)
 	v1.GET("/players/fide/:id/photo", s.fidePhoto)
@@ -632,6 +633,20 @@ func (s *server) searchAccounts(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"items": found})
+}
+
+func (s *server) accountRatings(c *gin.Context) {
+	site, name := c.Query("site"), c.Query("username")
+	if (site != "lichess" && site != "chesscom") || !usernamePattern.MatchString(name) {
+		invalid(c, "site is lichess or chesscom, username 2 to 30 letters, digits, - or _")
+		return
+	}
+	r, err := s.Players.Ratings(c.Request.Context(), site, name)
+	if err != nil {
+		s.playersFailed(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, r)
 }
 
 func (s *server) searchFide(c *gin.Context) {

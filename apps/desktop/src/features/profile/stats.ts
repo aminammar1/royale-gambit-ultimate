@@ -7,7 +7,18 @@ import { tally, type MyGame, type Outcome, type Side, type Tally } from "./myGam
 // page prints is tested here.
 
 export type Period = "all" | "year" | "quarter";
-export type SourceFilter = "all" | "here" | "lichess" | "chesscom" | "other";
+/** All games, one account ("lichess:drnyk", accountKey), games played here, or the rest (PGN, over the board). */
+export type SourceFilter = string;
+
+/** "lichess:drnykterstein": an account, its username in lower case. */
+export const accountKey = (site: "lichess" | "chesscom", username: string) => `${site}:${username.toLowerCase()}`;
+
+/** The account a game was played on: "here", accountKey, or "other". */
+export function keyOfGame(g: MyGame): string {
+  if (g.source === "here") return "here";
+  if ((g.source === "lichess" || g.source === "chesscom") && g.account) return accountKey(g.source, g.account);
+  return "other";
+}
 export type Filter = { speed: Speed | "all"; source: SourceFilter; period: Period };
 
 export const ALL: Filter = { speed: "all", source: "all", period: "all" };
@@ -21,9 +32,7 @@ export function applyFilter(list: readonly MyGame[], f: Filter, now = Date.now()
   return list.filter(
     (g) =>
       (f.speed === "all" || g.speed === f.speed) &&
-      (f.source === "all" ||
-        g.source === f.source ||
-        (f.source === "other" && (g.source === "otb" || g.source === "pgn"))) &&
+      (f.source === "all" || keyOfGame(g) === f.source) &&
       g.playedAt >= since,
   );
 }

@@ -56,6 +56,7 @@ export const putMyProfile = (write: ProfileWrite) => api.put<Profile>("/v1/profi
 
 export type {
   Account,
+  AccountRatings,
   FidePlayer,
   ImportOptions,
   Game,
