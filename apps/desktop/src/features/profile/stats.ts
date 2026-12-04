@@ -1,4 +1,5 @@
-import type { Speed } from "../../api";
+import type { RatingPool } from "../../api";
+import { SPEED_NAMES } from "../library/format";
 import { splitName } from "../../chess/openings";
 import { localDay } from "../puzzles/source";
 import { tally, type MyGame, type Outcome, type Side, type Tally } from "./myGames";
@@ -19,7 +20,7 @@ export function keyOfGame(g: MyGame): string {
   if ((g.source === "lichess" || g.source === "chesscom") && g.account) return accountKey(g.source, g.account);
   return "other";
 }
-export type Filter = { speed: Speed | "all"; source: SourceFilter; period: Period };
+export type Filter = { speed: RatingPool | "all"; source: SourceFilter; period: Period };
 
 export const ALL: Filter = { speed: "all", source: "all", period: "all" };
 
@@ -53,12 +54,15 @@ export function byColour(list: readonly MyGame[]): Record<Side, Line> {
   return { w: lineOf(list.filter((g) => g.side === "w")), b: lineOf(list.filter((g) => g.side === "b")) };
 }
 
-export const SPEEDS: readonly Speed[] = ["bullet", "blitz", "rapid", "classical", "correspondence"];
+/** The rating pools, as the sites keep them: the speeds, then Chess960 (rated apart whatever its clock). */
+export const SPEEDS: readonly RatingPool[] = ["bullet", "blitz", "rapid", "classical", "correspondence", "chess960"];
+
+export const POOL_NAMES: Record<RatingPool, string> = { ...SPEED_NAMES, chess960: "Chess960" };
 
 export type Dated = { rating: number; at: number };
 
 export type SpeedLine = Line & {
-  speed: Speed;
+  speed: RatingPool;
   /** The player's rating in their newest rated game at this speed. */
   rating?: Dated;
   peak?: Dated;
@@ -93,7 +97,7 @@ export function bySpeed(list: readonly MyGame[]): SpeedLine[] {
 export type Point = { at: number; rating: number };
 
 /** The player's rating at a speed over time: the rating of the last game of each day, oldest first. */
-export function ratingSeries(list: readonly MyGame[], speed: Speed): Point[] {
+export function ratingSeries(list: readonly MyGame[], speed: RatingPool): Point[] {
   const days = new Map<string, MyGame>();
   for (const g of [...list].sort((a, b) => a.playedAt - b.playedAt))
     if (g.speed === speed && g.rating !== undefined) days.set(localDay(new Date(g.playedAt)), g);

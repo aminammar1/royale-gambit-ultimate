@@ -53,7 +53,7 @@ describe("the player's own games", () => {
     });
   });
 
-  it("counts an import only under a marked name; never chess960 or unfinished games", () => {
+  it("counts an import only under a marked name, never an unfinished game; Chess960 as its own pool", () => {
     expect(fromImported(imported({}), ["Magnus"])).toBeUndefined();
     expect(fromImported(imported({}), ["Kingside_Tal"])).toMatchObject({
       side: "w",
@@ -62,7 +62,10 @@ describe("the player's own games", () => {
       outcome: "loss",
       open: { id: imported({}).id },
     });
-    expect(fromImported(imported({ variant: "chess960" }), ["kingside_tal"])).toBeUndefined();
+    // Rated apart whatever its clock, as Lichess does, and with no standard opening.
+    expect(
+      fromImported(imported({ variant: "chess960", speed: "blitz", eco: "A00", opening: "Polish" }), ["kingside_tal"]),
+    ).toMatchObject({ speed: "chess960", eco: undefined, opening: undefined });
     expect(fromImported(imported({ result: "*" }), ["kingside_tal"])).toBeUndefined();
   });
 

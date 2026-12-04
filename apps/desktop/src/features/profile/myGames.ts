@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import { games, type GameSummary, type Speed } from "../../api";
+import { games, type GameSummary, type RatingPool, type Speed } from "../../api";
 import { usePlayerCard } from "../../app/player";
 import { load } from "../../chess/game";
 import { loadOpenings, openingAt, splitName, type OpeningTable } from "../../chess/openings";
@@ -29,7 +29,8 @@ export type MyGame = {
   eco?: string;
   opening?: string;
   source: Source;
-  speed?: Speed;
+  /** The rating pool: the speed, or Chess960 whatever its clock (as Lichess rates it). */
+  speed?: RatingPool;
   /** Full moves played. */
   moves: number;
   /** The name the player had in an imported game, as written there. */
@@ -91,16 +92,16 @@ export function fromLocal(g: LocalGame, me: string, table?: OpeningTable): MyGam
     eco: opening?.eco,
     opening: opening?.name,
     source: "here",
-    speed: speedOf(g.timeControl),
+    speed: game?.variant === "chess960" ? "chess960" : speedOf(g.timeControl),
     moves: game ? Math.ceil(game.plies.length / 2) : 0,
     lastMove: game ? moveLabel(game.plies.map((p) => p.san)) : undefined,
     open: { pgn: g.pgn },
   };
 }
 
-/** An imported game, if one of `names` played it. Chess960 and unfinished games do not count. */
+/** An imported game, if one of `names` played it. Unfinished games do not count. */
 export function fromImported(s: GameSummary, names: readonly string[]): MyGame | undefined {
-  if (s.variant !== "standard" || s.result === "*") return undefined;
+  if (s.result === "*") return undefined;
   const side: Side | undefined = names.some((n) => same(s.white, n))
     ? "w"
     : names.some((n) => same(s.black, n))
@@ -117,10 +118,11 @@ export function fromImported(s: GameSummary, names: readonly string[]): MyGame |
     rating: (side === "w" ? s.white_elo : s.black_elo) ?? undefined,
     outcome: outcomeOf(s.result, side),
     result: s.result,
-    eco: s.eco ?? undefined,
-    opening: s.opening ?? undefined,
+    // A Chess960 game has no standard opening.
+    eco: s.variant === "chess960" ? undefined : (s.eco ?? undefined),
+    opening: s.variant === "chess960" ? undefined : (s.opening ?? undefined),
     source: s.source,
-    speed: s.speed ?? undefined,
+    speed: s.variant === "chess960" ? "chess960" : (s.speed ?? undefined),
     moves: Math.ceil(s.ply_count / 2),
     account: side === "w" ? s.white : s.black,
     open: { id: s.id },

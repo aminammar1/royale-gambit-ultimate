@@ -68,6 +68,7 @@ export type {
   Search,
   Site,
   Sort,
+  RatingPool,
   Speed,
   Storage,
 } from "./games";

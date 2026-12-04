@@ -56,6 +56,7 @@ describe("the player's accounts", () => {
           ratings: [
             { speed: "bullet", rating: 3201, games: 900, best: 3230, provisional: false },
             { speed: "classical", rating: 2500, games: 3, best: null, provisional: true },
+            { speed: "chess960", rating: 2400, games: 12, best: 2450, provisional: false },
           ],
           history: [{ speed: "bullet", points: [{ date: "2026-01-02", rating: 3230 }] }],
         },
@@ -67,6 +68,7 @@ describe("the player's accounts", () => {
     expect(lichess?.speeds.map((s) => [s.speed, s.rating, s.games, s.official])).toEqual([
       ["bullet", 3201, 900, true],
       ["classical", 2500, 3, true],
+      ["chess960", 2400, 12, true],
     ]);
     expect(lichess?.speeds[0]?.line).toMatchObject({ games: 2, wins: 1, losses: 1, score: 0.5 });
     expect(lichess?.speeds[0]?.points).toEqual([{ at: at("2026-01-02"), rating: 3230 }]);

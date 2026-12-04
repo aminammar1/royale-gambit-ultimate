@@ -19,6 +19,8 @@ export type AccountRatings = components["schemas"]["AccountRatings"];
 /** What an import takes besides the account: its years and its newest how many games. */
 export type ImportOptions = { from_year?: number; to_year?: number; max_games?: number };
 export type Speed = components["schemas"]["Speed"];
+/** A rating pool: a speed, or Chess960, rated apart whatever its clock. */
+export type RatingPool = components["schemas"]["RatingPool"];
 export type Sort = "newest" | "oldest" | "rating" | "longest" | "shortest";
 
 /** A search, as the Library sets it; empty values are left out. */
@@ -96,9 +98,7 @@ export function createGamesApi(api: ApiClient) {
       (await api.get<{ items: Account[] }>(`/v1/players/accounts?q=${encodeURIComponent(q)}`)).items,
     /** An account's ratings at each speed as its site shows them, with their history (Lichess only). */
     ratings: (site: "lichess" | "chesscom", username: string) =>
-      api.get<AccountRatings>(
-        `/v1/players/ratings?site=${site}&username=${encodeURIComponent(username)}`,
-      ),
+      api.get<AccountRatings>(`/v1/players/ratings?site=${site}&username=${encodeURIComponent(username)}`),
     /** FIDE-rated players whose name holds `q` (3 letters or more), for an over-the-board import. */
     searchFide: async (q: string) =>
       (await api.get<{ items: FidePlayer[] }>(`/v1/players/fide?q=${encodeURIComponent(q)}`)).items,
