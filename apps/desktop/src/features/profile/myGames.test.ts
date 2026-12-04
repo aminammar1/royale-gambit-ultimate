@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { GameSummary, PlayerStats } from "../../api";
+import type { GameSummary } from "../../api";
 import type { LocalGame } from "../../db/games";
-import { bestWin, favouriteOpening, fromImported, fromLocal, importedTally, moveLabel, tally, type MyGame } from "./myGames";
+import { bestWin, favouriteOpening, fromImported, fromLocal, moveLabel, speedOf, tally, type MyGame } from "./myGames";
 
 /** A local game that must count, for tests that build on it. */
 const mine = (over: Partial<LocalGame> = {}): MyGame => {
@@ -72,37 +72,41 @@ describe("the player's own games", () => {
     expect(moveLabel(["e4", "e5"])).toBe("1... e5");
   });
 
-  const stats = (over: Partial<PlayerStats>): PlayerStats => ({
-    player: "kingside_tal",
-    games: 6,
-    rating: 1540,
-    fide_id: null,
-    chesscom: "kingside_tal",
-    as_white: { wins: 2, draws: 1, losses: 0, unfinished: 0 },
-    as_black: { wins: 1, draws: 0, losses: 2, unfinished: 1 },
-    openings: [],
-    openings_white: [{ eco: "C95", opening: "Ruy Lopez: Breyer", games: 3, wins: 2, draws: 1, losses: 0 }],
-    openings_black: [
-      { eco: "B90", opening: "Sicilian Defense: Najdorf Variation", games: 2, wins: 0, draws: 0, losses: 2 },
-    ],
-    ...over,
+  it("tallies the games", () => {
+    expect(tally([mine(), mine({ result: "1/2-1/2" }), mine({ result: "0-1" })])).toEqual({
+      wins: 1,
+      draws: 1,
+      losses: 1,
+    });
   });
 
-  it("adds every import of every name to the tally, unfinished left out", () => {
-    expect(importedTally([stats({}), stats({})])).toEqual({ wins: 6, draws: 2, losses: 4 });
-    const games = [mine(), mine({ result: "1/2-1/2" })];
-    expect(tally(games)).toEqual({ wins: 1, draws: 1, losses: 0 });
+  it("finds the favourite opening by family and side", () => {
+    const ruy = { ...mine(), opening: "Ruy Lopez: Breyer Defense" };
+    const sicilian = { ...mine(), side: "b" as const, opening: "Sicilian Defense: Dragon Variation" };
+    expect(favouriteOpening([ruy, sicilian, sicilian])).toEqual({ family: "Sicilian Defense", side: "b", games: 2 });
+    expect(favouriteOpening([])).toBeUndefined();
   });
 
-  it("finds the favourite opening by family and side, local and imported together", () => {
-    expect(favouriteOpening([], [stats({})])).toEqual({ family: "Ruy Lopez", side: "w" });
-    const sicilians = Array.from({ length: 4 }, () => ({
-      ...mine(),
-      side: "b" as const,
-      opening: "Sicilian Defense: Dragon Variation",
-    }));
-    expect(favouriteOpening(sicilians, [stats({})])).toEqual({ family: "Sicilian Defense", side: "b" });
-    expect(favouriteOpening([], [])).toBeUndefined();
+  it("reads speed as Lichess does: base plus 40 increments", () => {
+    expect(speedOf("60+0")).toBe("bullet");
+    expect(speedOf("120+1")).toBe("bullet"); // 160 s: 2+1 is bullet on Lichess
+    expect(speedOf("180+0")).toBe("blitz");
+    expect(speedOf("300+3")).toBe("blitz"); // 420 s
+    expect(speedOf("600+0")).toBe("rapid");
+    expect(speedOf("900+10")).toBe("rapid"); // 1300 s
+    expect(speedOf("1800+0")).toBe("classical");
+    expect(speedOf("-")).toBeUndefined();
+  });
+
+  it("keeps each game's own rating, speed, length and source", () => {
+    expect(mine()).toMatchObject({ source: "here", speed: "rapid", moves: 4, rating: undefined });
+    expect(fromImported(imported({ speed: "blitz" }), ["kingside_tal"])).toMatchObject({
+      source: "chesscom",
+      speed: "blitz",
+      rating: 1540,
+      moves: 30,
+      account: "kingside_tal",
+    });
   });
 
   it("names the best win: the strongest opponent beaten, the newest of equals", () => {
