@@ -7,6 +7,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -37,11 +38,16 @@ var (
 	api     *httptest.Server
 	signKey *rsa.PrivateKey
 	db      *store.Store
+	verify  *auth.Verifier
 )
 
 type upBroker struct{}
 
 func (upBroker) Ping() error { return nil }
+
+type downBroker struct{}
+
+func (downBroker) Ping() error { return errors.New("rabbitmq connection closed") }
 
 func TestMain(m *testing.M) { os.Exit(run(m)) }
 
@@ -84,6 +90,7 @@ func run(m *testing.M) int {
 	}))
 	defer jwks.Close()
 	verifier, err := auth.NewVerifier(ctx, jwks.URL, "royale-gambit")
+	verify = verifier
 	if err != nil {
 		fmt.Println(err)
 		return 1
@@ -360,5 +367,19 @@ func TestSeedNumbersMatchTheStarterPackAndLoadOnce(t *testing.T) {
 	}
 	if added, err := db.Load(ctx, seed.Raw, ps); err != nil || added != 0 {
 		t.Fatalf("the same seed again added %d (%v)", added, err)
+	}
+}
+
+func TestNotReadyWithoutTheBroker(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	down := httptest.NewServer(app.New(app.Options{Service: "puzzles", Store: db, Broker: downBroker{}, Verifier: verify, Log: log}))
+	defer down.Close()
+	res, err := http.Get(down.URL + "/health/ready")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("ready with the broker down: %d", res.StatusCode)
 	}
 }
