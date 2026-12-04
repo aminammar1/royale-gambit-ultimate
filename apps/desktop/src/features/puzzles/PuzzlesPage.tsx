@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { puzzles, type AttemptResult, type Puzzle, type PuzzleRecord } from "../../api";
+import { puzzles, type AttemptResult, type Puzzle } from "../../api";
 import { useSession } from "../../api/auth/session";
 import { useEdition } from "../../app/edition";
 import { editionDate } from "../../app/editionDate";
@@ -21,6 +21,7 @@ import { Button } from "../../ui/Button";
 import { Kicker } from "../../ui/Kicker";
 import { Masthead } from "../../ui/Masthead";
 import { ThemedBoard, landingMs, type MoveGesture, type PromotionPiece } from "../board/ThemedBoard";
+import { refreshPuzzleRecord, usePuzzleRecord } from "./record";
 import { advancePractice, loadPuzzle, localDay } from "./source";
 import { motifOf, promptOf } from "./themes";
 
@@ -69,15 +70,12 @@ export function PuzzlesPage() {
   const [sent, setSent] = useState(false);
   const [retried, setRetried] = useState(false);
   const [outcome, setOutcome] = useState<AttemptResult>();
-  const [record, setRecord] = useState<PuzzleRecord>();
+  const record = usePuzzleRecord((s) => s.record);
   const [practice, setPractice] = useState<Practice>({ streak: 0, sheet: [] });
   const timers = useRef<number[]>([]);
   const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
 
-  const refreshRecord = useCallback(() => {
-    if (signedIn) void puzzles.record().then(setRecord, () => undefined);
-  }, [signedIn]);
-  useEffect(refreshRecord, [refreshRecord]);
+  useEffect(() => void refreshPuzzleRecord(), [signedIn]);
 
   // A new puzzle: its position first, then the opponent's move glides in.
   useEffect(() => {
@@ -144,7 +142,7 @@ export function PuzzlesPage() {
     void puzzles.attempt(puzzle.id, { moves, ...flags }).then(
       (r) => {
         setOutcome(r);
-        refreshRecord();
+        void refreshPuzzleRecord();
       },
       () => setOffline(true),
     );
