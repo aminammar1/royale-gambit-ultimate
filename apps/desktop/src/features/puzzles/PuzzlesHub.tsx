@@ -32,7 +32,9 @@ export function PuzzlesHub() {
   const levels = levelStates(progress?.bands ?? [], rating ?? 0);
   // The level of the player's rating, or the first one past it still to finish.
   const current =
-    levels.find((l) => l.open && !l.done && (rating ?? 0) < l.to) ?? levels.find((l) => l.open && !l.done) ?? levels.at(-1);
+    levels.find((l) => l.open && !l.done && (rating ?? 0) < l.to) ??
+    levels.find((l) => l.open && !l.done) ??
+    levels.at(-1);
   const themesTried = progress?.themes.filter((t) => t.tried > 0).length ?? 0;
 
   const tiles: ReadonlyArray<{

@@ -147,8 +147,8 @@ export function DailyCalendarPage() {
                     type="button"
                     disabled={future || !d}
                     aria-pressed={selected}
-                    aria-label={`${editionDate(noon(date))}${d ? `, puzzle No. ${d.puzzle.number}` : ""}: ${said}`}
-                    title={d && !future ? `No. ${d.puzzle.number} · rated ${d.puzzle.rating}` : undefined}
+                    aria-label={`${editionDate(noon(date))}${d ? `, puzzle rated ${d.puzzle.rating}` : ""}: ${said}`}
+                    title={d && !future ? `Rated ${d.puzzle.rating}` : undefined}
                     onClick={() => d && pick(d)}
                     className={`flex h-16 w-full flex-col items-start justify-between rounded-[var(--radius)] border px-2 py-1.5 text-left transition-colors duration-150 ${
                       selected

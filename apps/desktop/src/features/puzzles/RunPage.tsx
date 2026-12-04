@@ -57,7 +57,7 @@ export function RunPage({ mode }: { mode: RunMode }) {
   const [step, setStep] = useState<Step>("opening");
   const [selected, setSelected] = useState<string>();
   const [filed, setFiled] = useState<RunRecord>();
-  const [log, setLog] = useState<Array<{ number: number; rating: number; ok: boolean }>>([]);
+  const [log, setLog] = useState<Array<{ id: string; label: string; rating: number; ok: boolean }>>([]);
   const timers = useRef<number[]>([]);
   // A solve or a miss waiting to be counted: the clock does not end the run under it.
   const pending = useRef(false);
@@ -175,7 +175,7 @@ export function RunPage({ mode }: { mode: RunMode }) {
         setStep("yours");
       }, landingMs() + 120);
     } else if (r.verdict === "solved") {
-      setLog((l) => [{ number: puzzle.number, rating: puzzle.rating, ok: true }, ...l]);
+      setLog((l) => [{ id: puzzle.id, label: motifOf(puzzle.themes).label, rating: puzzle.rating, ok: true }, ...l]);
       // Counted at the time of the move, after the move is seen.
       pending.current = true;
       later(() => {
@@ -184,7 +184,7 @@ export function RunPage({ mode }: { mode: RunMode }) {
       }, landingMs() + 150);
       setStep("reply");
     } else {
-      setLog((l) => [{ number: puzzle.number, rating: puzzle.rating, ok: false }, ...l]);
+      setLog((l) => [{ id: puzzle.id, label: motifOf(puzzle.themes).label, rating: puzzle.rating, ok: false }, ...l]);
       setStep("missed");
       pending.current = true;
       later(() => {
@@ -265,20 +265,23 @@ export function RunPage({ mode }: { mode: RunMode }) {
 
         <section aria-label="Run board" className="border-l border-rule px-8 max-[1279px]:border-l-0 max-[1279px]:pl-0">
           <div className="relative mx-auto max-w-[min(100%,calc(100vh-14rem))]">
-            <ThemedBoard
-              fen={fen}
-              orientation={side === "w" ? "white" : "black"}
-              onMove={move}
-              lastMove={last ? { from: last.from, to: last.to } : undefined}
-              check={check}
-              selected={selected}
-              targets={targets}
-              onPick={setSelected}
-              interactive={!!puzzle && step === "yours"}
-              label={`Board, ${side === "w" ? "White" : "Black"} to move${check ? ", in check" : ""}`}
-            />
-            {!run || run.over ? (
-              <div className="absolute inset-0 flex items-center justify-center bg-paper/90">
+            {/* Before a run and after it, a plain sheet the size of the board: no board behind it, so no
+                piece or last move shows through. */}
+            {run && !run.over ? (
+              <ThemedBoard
+                fen={fen}
+                orientation={side === "w" ? "white" : "black"}
+                onMove={move}
+                lastMove={last ? { from: last.from, to: last.to } : undefined}
+                check={check}
+                selected={selected}
+                targets={targets}
+                onPick={setSelected}
+                interactive={!!puzzle && step === "yours"}
+                label={`Board, ${side === "w" ? "White" : "Black"} to move${check ? ", in check" : ""}`}
+              />
+            ) : (
+              <div className="flex aspect-square items-center justify-center border border-rule bg-paper-2">
                 <div className="w-[min(26rem,90%)] border-[3px] border-double border-ink bg-paper p-6">
                   {!run ? (
                     <>
@@ -298,7 +301,7 @@ export function RunPage({ mode }: { mode: RunMode }) {
                   )}
                 </div>
               </div>
-            ) : null}
+            )}
           </div>
         </section>
 
@@ -334,12 +337,15 @@ export function RunPage({ mode }: { mode: RunMode }) {
           {log.length ? (
             <ul className="mt-6 border-t border-ink" aria-label="This run">
               {log.slice(0, 12).map((e, i) => (
-                <li key={log.length - i} className="flex items-baseline gap-3 border-b border-rule py-2 font-body">
+                <li
+                  key={`${log.length - i}${e.id}`}
+                  className="flex items-baseline gap-3 border-b border-rule py-2 font-body"
+                >
                   <span aria-hidden className={e.ok ? "text-ink" : "text-accent"}>
                     {e.ok ? "✓" : "✗"}
                   </span>
                   <span className="sr-only">{e.ok ? "Solved:" : "Missed:"}</span>
-                  <span className="flex-1">No. {e.number}</span>
+                  <span className="flex-1">{e.label}</span>
                   <span className="numeric text-ink-2">{e.rating}</span>
                 </li>
               ))}
