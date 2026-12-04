@@ -127,6 +127,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/players/ratings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An account's ratings as its site shows them, and their history
+         * @description The account's current rating at each speed it has played on its site, with its games there, its best and whether the site counts it provisional; and the rating day by day (the newest 1000 days with a change for each speed). Lichess gives the history; Chess.com does not, so its `history` is empty and its `best` is the site's own. Chess.com has no classical speed; its daily games are `correspondence`. Kept an hour.
+         */
+        get: operations["accountRatings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/players/fide": {
         parameters: {
             query?: never;
@@ -458,6 +478,30 @@ export interface components {
             title: string | null;
             /** @description The name the player gives on the site (Chess.com only) */
             name: string | null;
+        };
+        AccountRatings: {
+            /** @enum {string} */
+            site: "lichess" | "chesscom";
+            /** @description As the site spells it (Lichess), or as asked (Chess.com) */
+            username: string;
+            ratings: {
+                speed: components["schemas"]["Speed"];
+                rating: number;
+                /** @description Rated games at this speed on the site */
+                games: number;
+                /** @description The highest rating there, when known */
+                best: number | null;
+                provisional: boolean;
+            }[];
+            history: {
+                speed: components["schemas"]["Speed"];
+                /** @description Oldest first, one a day the rating changed */
+                points: {
+                    /** Format: date */
+                    date: string;
+                    rating: number;
+                }[];
+            }[];
         };
         FidePlayer: {
             id: string;
@@ -824,6 +868,33 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    accountRatings: {
+        parameters: {
+            query: {
+                site: "lichess" | "chesscom";
+                username: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ratings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountRatings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
         };
     };

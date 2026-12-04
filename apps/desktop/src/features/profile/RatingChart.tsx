@@ -21,7 +21,11 @@ export function ticks(values: readonly number[]): number[] {
 export function timeTicks(from: number, to: number): { at: number; label: string }[] {
   const out: { at: number; label: string }[] = [];
   const start = new Date(from);
-  if (to - from > 60 * DAY) {
+  if (to - from > 3 * 365 * DAY) {
+    // Years of history (a Lichess account): one tick a year, its number.
+    for (let y = start.getFullYear() + 1; new Date(y, 0, 1).getTime() <= to; y++)
+      out.push({ at: new Date(y, 0, 1).getTime(), label: String(y) });
+  } else if (to - from > 60 * DAY) {
     for (
       let d = new Date(start.getFullYear(), start.getMonth() + 1, 1);
       d.getTime() <= to;
@@ -33,7 +37,10 @@ export function timeTicks(from: number, to: number): { at: number; label: string
         label:
           to - from > 365 * DAY
             ? `${d.toLocaleDateString("en-GB", { month: "short" })} ${String(d.getFullYear()).slice(2)}`
-            : d.toLocaleDateString("en-GB", d.getMonth() === 0 ? { month: "short", year: "numeric" } : { month: "short" }),
+            : d.toLocaleDateString(
+                "en-GB",
+                d.getMonth() === 0 ? { month: "short", year: "numeric" } : { month: "short" },
+              ),
       });
   } else {
     for (let t = from; t <= to; t += 7 * DAY) out.push({ at: t, label: shortDate(new Date(t)).replace(/ \d{4}$/, "") });

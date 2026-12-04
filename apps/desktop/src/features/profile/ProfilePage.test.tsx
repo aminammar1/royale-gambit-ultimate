@@ -78,7 +78,7 @@ describe("the Profile page", () => {
     expect(rows[0]?.textContent).toContain("Played here");
     // The card: the rapid rating is the player's own (Black's 1620), the tally and the score.
     const card = within(screen.getByRole("region", { name: "Card and ratings" }));
-    expect(card.getByText("Rapid rating")).toBeTruthy();
+    expect(card.getByText("Here rapid rating")).toBeTruthy();
     expect(card.getAllByText("1620").length).toBeGreaterThan(0);
     expect(card.getByText("W 1 · D 0 · L 1")).toBeTruthy();
     expect(card.getAllByText("50%").length).toBeGreaterThan(0);
