@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { puzzles, type HistoryPoint, type Speed } from "../../api";
+import { puzzles, type HistoryPoint, type RatingPool } from "../../api";
 import { useSession } from "../../api/auth/session";
 import { championsOfTheDay } from "../../app/champions";
 import { useEdition } from "../../app/edition";
@@ -11,7 +11,6 @@ import { splitName } from "../../chess/openings";
 import { Masthead } from "../../ui/Masthead";
 import { PlayerCard } from "../../ui/PlayerCard";
 import { Portrait } from "../../ui/Portrait";
-import { SPEED_NAMES } from "../library/format";
 import { refreshPuzzleRecord, usePuzzleRecord } from "../puzzles/record";
 import { countryByCode } from "../welcome/countries";
 import { useIdentities } from "../account/identities";
@@ -31,6 +30,7 @@ import {
   months,
   openings,
   percent,
+  POOL_NAMES,
   SPEEDS,
   streaks,
   type Filter,
@@ -42,8 +42,11 @@ import { syncTargets, useAccountSync, useAccountSyncOnOpen } from "./sync";
 
 const PAGE = 25;
 
-/** "23 Nov" */
-export const dayMonth = (ms: number) => shortDate(new Date(ms)).replace(/ \d{4}$/, "");
+/** "23 Nov" this year, "3 Dec 2019" before: an old game never reads as this week's. */
+export const dayMonth = (ms: number) =>
+  new Date(ms).getFullYear() === new Date().getFullYear()
+    ? shortDate(new Date(ms)).replace(/ \d{4}$/, "")
+    : shortDate(new Date(ms));
 
 /** The result as a score sheet prints it. */
 export const printedResult = (r: MyGame["result"]) => (r === "1/2-1/2" ? "½–½" : r.replace("-", "–"));
@@ -142,7 +145,7 @@ function RatingsTable({
 }: {
   rows: readonly AccountRow[];
   chosen: string;
-  choose: (c: { key: string; speed: Speed } | "puzzles") => void;
+  choose: (c: { key: string; speed: RatingPool } | "puzzles") => void;
   puzzles?: { rating: number; games: number; score?: number };
 }) {
   const estimated = rows.some((r) => r.speeds.some((x) => !x.official && r.site !== "here"));
@@ -164,10 +167,10 @@ function RatingsTable({
         <thead>
           <tr className="label border-b border-rule text-[length:var(--text-xs)] text-ink-2">
             <th className="py-2 font-medium">Speed</th>
-            <th className="py-2 text-right font-medium">Rating</th>
-            <th className="py-2 text-right font-medium">Best</th>
-            <th className="py-2 text-right font-medium">Games</th>
-            <th className="py-2 text-right font-medium" title="In the games filed here">
+            <th className="py-2 pl-4 text-right font-medium">Rating</th>
+            <th className="py-2 pl-4 text-right font-medium">Best</th>
+            <th className="py-2 pl-4 text-right font-medium">Games</th>
+            <th className="py-2 pl-4 text-right font-medium" title="In the games filed here">
               Score
             </th>
           </tr>
@@ -175,7 +178,7 @@ function RatingsTable({
         {rows.map((r) => (
           <tbody key={r.key}>
             <tr>
-              <th colSpan={5} scope="colgroup" className="pt-4 pb-1 text-left">
+              <th colSpan={5} scope="colgroup" className="border-b border-ink-2 pt-5 pb-1.5 text-left">
                 <span className="label text-[length:var(--text-xs)] text-ink">
                   {r.site === "here" ? "Played here" : `${SITE_NAMES[r.site]} · ${r.name}`}
                 </span>
@@ -183,20 +186,20 @@ function RatingsTable({
             </tr>
             {r.speeds.map((x) => {
               const id = `${r.key}|${x.speed}`;
-              const name = `${r.site === "here" ? "Here" : SITE_NAMES[r.site]} ${SPEED_NAMES[x.speed]}`;
+              const name = `${r.site === "here" ? "Here" : SITE_NAMES[r.site]} ${POOL_NAMES[x.speed]}`;
               return (
                 <tr key={id} className={`border-b border-rule ${chosen === id ? "bg-paper-2" : ""}`}>
-                  <td className="py-2">
-                    {pick(SPEED_NAMES[x.speed], chosen === id, () => choose({ key: r.key, speed: x.speed }), name)}
+                  <td className="py-2.5">
+                    {pick(POOL_NAMES[x.speed], chosen === id, () => choose({ key: r.key, speed: x.speed }), name)}
                   </td>
-                  <td className="numeric py-2 text-right">
+                  <td className="numeric py-2.5 pl-4 text-right whitespace-nowrap">
                     {x.rating ?? "—"}
                     {x.provisional ? <span title="Provisional: few games yet">?</span> : null}
                     {!x.official && r.site !== "here" ? <span title="From the games filed here">*</span> : null}
                   </td>
-                  <td className="numeric py-2 text-right text-ink-2">{x.best ?? "—"}</td>
-                  <td className="numeric py-2 text-right">{x.games.toLocaleString("en-GB")}</td>
-                  <td className="numeric py-2 text-right">{x.line.games ? percent(x.line.score) : "—"}</td>
+                  <td className="numeric py-2.5 pl-4 text-right text-ink-2">{x.best ?? "—"}</td>
+                  <td className="numeric py-2.5 pl-4 text-right">{x.games.toLocaleString("en-GB")}</td>
+                  <td className="numeric py-2.5 pl-4 text-right">{x.line.games ? percent(x.line.score) : "—"}</td>
                 </tr>
               );
             })}
@@ -204,16 +207,18 @@ function RatingsTable({
         ))}
         <tbody>
           <tr>
-            <th colSpan={5} scope="colgroup" className="pt-4 pb-1 text-left">
+            <th colSpan={5} scope="colgroup" className="border-b border-ink-2 pt-5 pb-1.5 text-left">
               <span className="label text-[length:var(--text-xs)] text-ink">Puzzles here</span>
             </th>
           </tr>
           <tr className={`border-b border-rule ${chosen === "puzzles" ? "bg-paper-2" : ""}`}>
-            <td className="py-2">{pick("Puzzles", chosen === "puzzles", () => choose("puzzles"), "puzzle")}</td>
-            <td className="numeric py-2 text-right">{puzzles?.rating ?? "—"}</td>
-            <td className="numeric py-2 text-right text-ink-2">—</td>
-            <td className="numeric py-2 text-right">{puzzles?.games ?? "—"}</td>
-            <td className="numeric py-2 text-right">{puzzles?.score !== undefined ? percent(puzzles.score) : "—"}</td>
+            <td className="py-2.5">{pick("Puzzles", chosen === "puzzles", () => choose("puzzles"), "puzzle")}</td>
+            <td className="numeric py-2.5 pl-4 text-right">{puzzles?.rating ?? "—"}</td>
+            <td className="numeric py-2.5 pl-4 text-right text-ink-2">—</td>
+            <td className="numeric py-2.5 pl-4 text-right">{puzzles?.games ?? "—"}</td>
+            <td className="numeric py-2.5 pl-4 text-right">
+              {puzzles?.score !== undefined ? percent(puzzles.score) : "—"}
+            </td>
           </tr>
         </tbody>
       </table>
@@ -280,7 +285,7 @@ export function ProfilePage() {
   const open = useOpenGame();
   const [history, setHistory] = useState<HistoryPoint[]>();
   const [filter, setFilter] = useState<Filter>(ALL);
-  const [chart, setChart] = useState<{ key: string; speed?: Speed } | "puzzles">();
+  const [chart, setChart] = useState<{ key: string; speed?: RatingPool } | "puzzles">();
   const [opening, setOpening] = useState<string>();
   const [shown, setShown] = useState(PAGE);
   useAccountSyncOnOpen(mine.list, mine.loading);
@@ -323,7 +328,7 @@ export function ProfilePage() {
     };
   }, [games]);
   const present = useMemo(() => {
-    const speeds = new Set<Speed>();
+    const speeds = new Set<RatingPool>();
     const sources = new Map<Source, number>();
     for (const g of mine.list) {
       if (g.speed) speeds.add(g.speed);
@@ -352,7 +357,7 @@ export function ProfilePage() {
   }
   const showing = chart === "puzzles" || !main ? ("puzzles" as const) : main;
   const lineName = (m: { row: AccountRow; speed: SpeedRow }) =>
-    `${m.row.site === "here" ? "Here" : SITE_NAMES[m.row.site]} ${SPEED_NAMES[m.speed.speed].toLowerCase()}`;
+    `${m.row.site === "here" ? "Here" : SITE_NAMES[m.row.site]} ${POOL_NAMES[m.speed.speed].toLowerCase()}`;
   const since =
     filter.period === "all" ? -Infinity : now.getTime() - (filter.period === "year" ? 365 : 91) * 86_400_000;
   const puzzlePoints: Point[] = (history ?? [])
@@ -413,7 +418,7 @@ export function ProfilePage() {
               onChange={(speed) => set({ speed })}
               options={[
                 { value: "all", label: "All" },
-                ...SPEEDS.filter((s) => present.speeds.has(s)).map((s) => ({ value: s, label: SPEED_NAMES[s] })),
+                ...SPEEDS.filter((s) => present.speeds.has(s)).map((s) => ({ value: s, label: POOL_NAMES[s] })),
               ]}
             />
             <Segments<SourceFilter>
@@ -532,11 +537,11 @@ export function ProfilePage() {
                   ]}
                 />
                 {showing !== "puzzles" && showing.row.speeds.length > 1 ? (
-                  <Segments<Speed>
+                  <Segments<RatingPool>
                     label="Speed"
                     value={showing.speed.speed}
                     onChange={(speed) => setChart({ key: showing.row.key, speed })}
-                    options={showing.row.speeds.map((x) => ({ value: x.speed, label: SPEED_NAMES[x.speed] }))}
+                    options={showing.row.speeds.map((x) => ({ value: x.speed, label: POOL_NAMES[x.speed] }))}
                   />
                 ) : null}
               </div>
@@ -820,8 +825,13 @@ export function ProfilePage() {
                       <span className="font-semibold">vs {g.opponent}</span>
                       {g.opponentRating ? <span className="numeric text-ink-2"> ({g.opponentRating})</span> : null}
                     </td>
-                    <td className="py-3 pr-4 font-body text-ink-2">{g.speed ? SPEED_NAMES[g.speed] : "—"}</td>
-                    <td className="py-3 pr-4 font-body">
+                    <td className="py-3 pr-4 font-body whitespace-nowrap text-ink-2">
+                      {g.speed ? POOL_NAMES[g.speed] : "—"}
+                    </td>
+                    <td
+                      className="w-full max-w-0 truncate py-3 pr-4 font-body"
+                      title={g.opening ? `${g.opening}${g.eco ? ` · ${g.eco}` : ""}` : undefined}
+                    >
                       {g.opening ?? "—"}
                       {g.eco ? <span className="text-ink-2"> · {g.eco}</span> : null}
                     </td>

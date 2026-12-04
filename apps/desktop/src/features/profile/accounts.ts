@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import { games, type AccountRatings, type Speed } from "../../api";
+import { games, type AccountRatings, type RatingPool } from "../../api";
 import type { MyGame } from "./myGames";
 import { accountKey, bySpeed, keyOfGame, lineOf, ratingSeries, SPEEDS, type Line, type Point } from "./stats";
 
@@ -19,7 +19,7 @@ export const SITE_NAMES: Record<AccountSite | "here", string> = {
 };
 
 export type SpeedRow = {
-  speed: Speed;
+  speed: RatingPool;
   rating?: number;
   best?: number;
   /** Rated games at this speed: on the site when it answered, else filed here. */
