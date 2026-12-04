@@ -97,10 +97,11 @@ func play(pos *chess.Position, uci string) (*chess.Position, error) {
 	return nil, fmt.Errorf("illegal move %s", uci)
 }
 
-// Valid says whether a puzzle's line is legal from its FEN: the importer drops any that is not.
+// Valid says whether a puzzle's line is legal from its FEN and ends on the player's move (an even
+// number of moves): the importer drops any that is not.
 func Valid(p Puzzle) bool {
 	pos, err := position(p.FEN)
-	if err != nil || len(p.Moves) < 2 {
+	if err != nil || len(p.Moves) < 2 || len(p.Moves)%2 != 0 {
 		return false
 	}
 	for _, m := range p.Moves {

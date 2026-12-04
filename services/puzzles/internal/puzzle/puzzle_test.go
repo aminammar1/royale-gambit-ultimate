@@ -73,6 +73,10 @@ func TestValid(t *testing.T) {
 	if puzzle.Valid(bad) {
 		t.Error("a line with an impossible move is not valid")
 	}
+	bad.Moves = []string{"a5a2", "d1d7", "g8f8"}
+	if puzzle.Valid(bad) {
+		t.Error("a line ending on the opponent's move is not valid")
+	}
 }
 
 func TestRateMatchesFixtures(t *testing.T) {
@@ -105,9 +109,9 @@ func TestRateMatchesFixtures(t *testing.T) {
 }
 
 func TestDailyIndexIsStable(t *testing.T) {
-	a, b := puzzle.DailyIndex("2026-12-04", 1000), puzzle.DailyIndex("2026-12-04", 1000)
-	if a != b || a < 0 || a >= 1000 {
-		t.Fatalf("%d, %d", a, b)
+	// Computed in Python; the app's offline pick (src/chess/puzzle.ts dailyIndex) checks the same numbers.
+	if a, b := puzzle.DailyIndex("2026-12-04", 1000), puzzle.DailyIndex("2026-01-01", 1000); a != 520 || b != 899 {
+		t.Fatalf("%d, %d; want 520, 899", a, b)
 	}
 	seen := map[int]bool{}
 	for d := 1; d <= 28; d++ {
