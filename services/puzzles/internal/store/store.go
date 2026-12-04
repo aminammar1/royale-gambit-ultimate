@@ -197,8 +197,9 @@ func (s *Store) Run(ctx context.Context, n int) ([]puzzle.Puzzle, error) {
 			return nil, err
 		}
 		out = append(out, more...)
-		slices.SortStableFunc(out, func(a, b puzzle.Puzzle) int { return a.Rating - b.Rating })
 	}
+	// The steps' windows overlap, so their picks are sorted for a ladder that only rises.
+	slices.SortStableFunc(out, func(a, b puzzle.Puzzle) int { return a.Rating - b.Rating })
 	return out, nil
 }
 

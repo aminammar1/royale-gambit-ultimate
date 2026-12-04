@@ -19,6 +19,7 @@ import (
 	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/internal/broker"
 	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/internal/outbox"
 	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/internal/store"
+	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/internal/testdata"
 	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/seed"
 )
 
@@ -55,12 +56,12 @@ func run(m *testing.M) int {
 		return 1
 	}
 	defer db.Close()
-	ps, err := seed.Puzzles()
+	ps, err := seed.Read(testdata.Sample)
 	if err != nil {
 		fmt.Println(err)
 		return 1
 	}
-	if _, err := db.Load(ctx, seed.Raw, ps); err != nil {
+	if _, err := db.Load(ctx, testdata.Sample, ps); err != nil {
 		fmt.Println(err)
 		return 1
 	}
