@@ -5,6 +5,7 @@ import { LibraryPage } from "./features/library/LibraryPage";
 import { AnalysisPage } from "./features/analysis/AnalysisPage";
 import { PlayPage } from "./features/play/PlayPage";
 import { ProfilePage } from "./features/profile/ProfilePage";
+import { DailyCalendarPage } from "./features/puzzles/DailyCalendarPage";
 import { LevelsPage } from "./features/puzzles/LevelsPage";
 import { PuzzlesHub } from "./features/puzzles/PuzzlesHub";
 import { PuzzlesPage } from "./features/puzzles/PuzzlesPage";
@@ -48,6 +49,7 @@ const router = createHashRouter([
           { path: "/puzzles/rush", element: <RunPage key="rush" mode="rush" /> },
           { path: "/puzzles/themes", element: <ThemesPage /> },
           { path: "/puzzles/levels", element: <LevelsPage /> },
+          { path: "/puzzles/daily", element: <DailyCalendarPage /> },
           { path: "/profile", element: <ProfilePage /> },
           { path: "/library", element: <LibraryPage /> },
           { path: "/settings", element: <SettingsPage /> },

@@ -76,6 +76,13 @@ export function PuzzlesHub() {
       action: "Climb",
     },
     {
+      kicker: "Daily · the calendar",
+      title: "Every day’s puzzle",
+      text: "One puzzle a day, the same for everyone. Missed a day? Open the calendar and play it.",
+      to: "/puzzles/daily",
+      action: "Open the calendar",
+    },
+    {
       kicker: "Themes",
       title: "Train a motif",
       text: "Forks, pins, mates in two, rook endgames: pick one and drill it.",

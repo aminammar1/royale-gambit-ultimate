@@ -332,17 +332,72 @@ const dailyPool = `popularity >= 90 AND rating BETWEEN 1200 AND 2000`
 // Daily is the puzzle of a date (YYYY-MM-DD): the same for everyone, from the date alone. With no
 // puzzle in the daily pool, any puzzle is picked the same way.
 func (s *Store) Daily(ctx context.Context, date string) (puzzle.Puzzle, error) {
+	where, n, err := s.dailyPool(ctx)
+	if err != nil {
+		return puzzle.Puzzle{}, err
+	}
+	return s.dailyAt(ctx, where, n, date)
+}
+
+// dailyPool is the pool the daily puzzles come from now, and its size.
+func (s *Store) dailyPool(ctx context.Context) (string, int, error) {
 	for _, where := range []string{dailyPool, "true"} {
 		var n int
 		if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM puzzles WHERE `+where).Scan(&n); err != nil {
-			return puzzle.Puzzle{}, err
+			return "", 0, err
 		}
 		if n > 0 {
-			return scanPuzzle(s.pool.QueryRow(ctx, `SELECT `+puzzleCols+` FROM puzzles WHERE `+where+`
-				ORDER BY number OFFSET $1 LIMIT 1`, puzzle.DailyIndex(date, n)))
+			return where, n, nil
 		}
 	}
-	return puzzle.Puzzle{}, ErrNotFound
+	return "", 0, ErrNotFound
+}
+
+func (s *Store) dailyAt(ctx context.Context, where string, n int, date string) (puzzle.Puzzle, error) {
+	return scanPuzzle(s.pool.QueryRow(ctx, `SELECT `+puzzleCols+` FROM puzzles WHERE `+where+`
+		ORDER BY number OFFSET $1 LIMIT 1`, puzzle.DailyIndex(date, n)))
+}
+
+// DailyDay is a day of the calendar: its puzzle and the player's first attempt at it.
+type DailyDay struct {
+	Date   string
+	Puzzle puzzle.Puzzle
+	// State is solved, missed or untried.
+	State string
+}
+
+// DailyMonth is the daily puzzle of each date, in order, with how the player's first attempt went.
+func (s *Store) DailyMonth(ctx context.Context, user uuid.UUID, dates []string) ([]DailyDay, error) {
+	where, n, err := s.dailyPool(ctx)
+	if err != nil {
+		return nil, err
+	}
+	days := make([]DailyDay, len(dates))
+	ids := make([]string, len(dates))
+	for i, d := range dates {
+		p, err := s.dailyAt(ctx, where, n, d)
+		if err != nil {
+			return nil, err
+		}
+		days[i] = DailyDay{Date: d, Puzzle: p, State: "untried"}
+		ids[i] = p.ID
+	}
+	rows, err := s.pool.Query(ctx, `SELECT puzzle_id, correct FROM attempts WHERE user_id = $1 AND puzzle_id = ANY($2)`, user, ids)
+	if err != nil {
+		return nil, err
+	}
+	first := map[string]bool{}
+	var id string
+	var correct bool
+	if _, err := pgx.ForEachRow(rows, []any{&id, &correct}, func() error { first[id] = correct; return nil }); err != nil {
+		return nil, err
+	}
+	for i := range days {
+		if ok, tried := first[days[i].Puzzle.ID]; tried {
+			days[i].State = map[bool]string{true: "solved", false: "missed"}[ok]
+		}
+	}
+	return days, nil
 }
 
 // Rating is the player's rating; a player with no attempt yet has puzzle.Start.

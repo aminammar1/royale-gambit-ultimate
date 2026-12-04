@@ -65,6 +65,7 @@ func New(opts Options) *gin.Engine {
 	v1.GET("/next", s.next)
 	v1.GET("/daily", s.daily)
 	v1.GET("/me", s.record)
+	v1.GET("/me/daily", s.dailyMonth)
 	v1.GET("/me/history", s.history)
 	v1.POST("/:id/attempts", s.attempt)
 	v1.GET("/run", s.run)
@@ -244,6 +245,32 @@ func (s *server) daily(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"date": date, "puzzle": toJSON(p)})
+}
+
+func (s *server) dailyMonth(c *gin.Context) {
+	start, err := time.Parse("2006-01", c.Query("month"))
+	if err != nil {
+		invalid(c, "month is YYYY-MM")
+		return
+	}
+	var dates []string
+	for d := start; d.Month() == start.Month(); d = d.AddDate(0, 0, 1) {
+		dates = append(dates, d.Format(time.DateOnly))
+	}
+	days, err := s.Store.DailyMonth(c.Request.Context(), player(c), dates)
+	if errors.Is(err, store.ErrNotFound) {
+		noPuzzles(c, "no puzzles are loaded")
+		return
+	}
+	if err != nil {
+		s.internal(c, err)
+		return
+	}
+	out := make([]gin.H, len(days))
+	for i, d := range days {
+		out[i] = gin.H{"date": d.Date, "puzzle": toJSON(d.Puzzle), "state": d.State}
+	}
+	c.JSON(http.StatusOK, gin.H{"month": c.Query("month"), "days": out})
 }
 
 func (s *server) attempt(c *gin.Context) {

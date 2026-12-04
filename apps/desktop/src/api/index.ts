@@ -85,6 +85,8 @@ export type {
   HistoryPoint,
   NextFilter,
   Progress,
+  DailyDay,
+  DailyMonth,
   Puzzle,
   PuzzleRecord,
   RunBest,
