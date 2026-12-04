@@ -128,22 +128,192 @@ func (s *Store) Get(ctx context.Context, id string) (puzzle.Puzzle, error) {
 
 // Next is a random puzzle the player has not tried, as close to their rating as there is one:
 // within 100 points, then 200, 400, 800, then any.
-func (s *Store) Next(ctx context.Context, user uuid.UUID, theme string) (puzzle.Puzzle, error) {
-	r, err := s.Rating(ctx, user)
-	if err != nil {
-		return puzzle.Puzzle{}, err
+func (s *Store) Next(ctx context.Context, user uuid.UUID, f Filter) (puzzle.Puzzle, error) {
+	windows := [][2]int{}
+	if f.Max > 0 {
+		windows = append(windows, [2]int{f.Min, f.Max - 1}) // a level: its band only
+	} else {
+		r, err := s.Rating(ctx, user)
+		if err != nil {
+			return puzzle.Puzzle{}, err
+		}
+		for _, w := range []int{100, 200, 400, 800, math.MaxInt32 / 2} {
+			windows = append(windows, [2]int{max(int(r.Rating)-w, f.Min), int(r.Rating) + w})
+		}
 	}
-	for _, window := range []int{100, 200, 400, 800, math.MaxInt32} {
-		lo, hi := int(r.Rating)-window, int(r.Rating)+window
+	for _, w := range windows {
 		p, err := scanPuzzle(s.pool.QueryRow(ctx, `SELECT `+puzzleCols+` FROM puzzles p
 			WHERE rating BETWEEN $2 AND $3 AND ($4::text = '' OR themes @> ARRAY[$4::text])
 			AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.user_id = $1 AND a.puzzle_id = p.id)
-			ORDER BY random() LIMIT 1`, user, max(lo, math.MinInt32), min(hi, math.MaxInt32), theme))
+			ORDER BY random() LIMIT 1`, user, w[0], w[1], f.Theme))
 		if !errors.Is(err, ErrNotFound) {
 			return p, err
 		}
 	}
 	return puzzle.Puzzle{}, ErrNotFound
+}
+
+// Filter narrows Next: a theme, and a rating band [Min, Max) for a level (Max 0: near the
+// player's rating, from Min up).
+type Filter struct {
+	Theme    string
+	Min, Max int
+}
+
+// Run is a ladder of up to n puzzles for Storm or Rush, from about 600 up by 30 a step, easiest
+// first; tried before or not. Steps the set has no puzzle for are filled from the rest.
+func (s *Store) Run(ctx context.Context, n int) ([]puzzle.Puzzle, error) {
+	rows, err := s.pool.Query(ctx, `SELECT r.* FROM generate_series(0, $1 - 1) AS i
+		CROSS JOIN LATERAL (SELECT `+puzzleCols+` FROM puzzles
+			WHERE rating BETWEEN 500 + i * 30 AND 700 + i * 30 ORDER BY random() LIMIT 1) r
+		ORDER BY i`, n)
+	if err != nil {
+		return nil, err
+	}
+	ladder, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (puzzle.Puzzle, error) { return scanPuzzle(r) })
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	out := ladder[:0]
+	for _, p := range ladder {
+		if !seen[p.ID] {
+			seen[p.ID] = true
+			out = append(out, p)
+		}
+	}
+	if len(out) < n {
+		ids := make([]string, 0, len(out))
+		for id := range seen {
+			ids = append(ids, id)
+		}
+		rows, err := s.pool.Query(ctx, `SELECT `+puzzleCols+` FROM puzzles WHERE id <> ALL($1)
+			ORDER BY random() LIMIT $2`, ids, n-len(out))
+		if err != nil {
+			return nil, err
+		}
+		more, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (puzzle.Puzzle, error) { return scanPuzzle(r) })
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, more...)
+		slices.SortStableFunc(out, func(a, b puzzle.Puzzle) int { return a.Rating - b.Rating })
+	}
+	return out, nil
+}
+
+// RunScore is a finished run, as the app files it.
+type RunScore struct {
+	Mode                                   string
+	Score, Mistakes, BestCombo, DurationMS int
+}
+
+// Best is a player's best run in a mode.
+type Best struct {
+	Score int
+	At    time.Time
+	Runs  int
+}
+
+// FileRun stores a run and answers the player's best in its mode, and whether this run set it.
+func (s *Store) FileRun(ctx context.Context, user uuid.UUID, r RunScore) (Best, bool, error) {
+	var best Best
+	var newBest bool
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var before *int
+		if err := tx.QueryRow(ctx, `SELECT max(score) FROM runs WHERE user_id = $1 AND mode = $2`, user, r.Mode).Scan(&before); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO runs (id, user_id, mode, score, mistakes, best_combo, duration_ms)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`, uuid.Must(uuid.NewV7()), user, r.Mode, r.Score, r.Mistakes, r.BestCombo, r.DurationMS); err != nil {
+			return err
+		}
+		newBest = before == nil || r.Score > *before
+		return tx.QueryRow(ctx, `SELECT score, at, count(*) OVER () FROM runs WHERE user_id = $1 AND mode = $2
+			ORDER BY score DESC, at LIMIT 1`, user, r.Mode).Scan(&best.Score, &best.At, &best.Runs)
+	})
+	return best, newBest, err
+}
+
+// ThemeCount is how many puzzles of the set have a theme.
+type ThemeCount struct {
+	Theme   string
+	Puzzles int
+}
+
+// Themes is every theme of the set, most puzzles first.
+func (s *Store) Themes(ctx context.Context) ([]ThemeCount, error) {
+	rows, err := s.pool.Query(ctx, `SELECT t, count(*) FROM puzzles, unnest(themes) AS t GROUP BY t ORDER BY 2 DESC, 1`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ThemeCount, error) {
+		var t ThemeCount
+		err := r.Scan(&t.Theme, &t.Puzzles)
+		return t, err
+	})
+}
+
+// Tried counts first attempts under a key: a theme, or a band's lowest rating.
+type Tried[K any] struct {
+	Key           K
+	Tried, Solved int
+}
+
+// Progress is a player's first attempts by theme and by 200-point band, and their best runs.
+type Progress struct {
+	Themes      []Tried[string]
+	Bands       []Tried[int]
+	Storm, Rush *Best
+}
+
+// Progress reads the player's progress.
+func (s *Store) Progress(ctx context.Context, user uuid.UUID) (Progress, error) {
+	var out Progress
+	rows, err := s.pool.Query(ctx, `SELECT t, count(*), count(*) FILTER (WHERE a.correct)
+		FROM attempts a JOIN puzzles p ON p.id = a.puzzle_id, unnest(p.themes) AS t
+		WHERE a.user_id = $1 GROUP BY t ORDER BY 1`, user)
+	if err != nil {
+		return out, err
+	}
+	if out.Themes, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Tried[string], error) {
+		var t Tried[string]
+		err := r.Scan(&t.Key, &t.Tried, &t.Solved)
+		return t, err
+	}); err != nil {
+		return out, err
+	}
+	rows, err = s.pool.Query(ctx, `SELECT p.rating / 200 * 200, count(*), count(*) FILTER (WHERE a.correct)
+		FROM attempts a JOIN puzzles p ON p.id = a.puzzle_id WHERE a.user_id = $1 GROUP BY 1 ORDER BY 1`, user)
+	if err != nil {
+		return out, err
+	}
+	if out.Bands, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Tried[int], error) {
+		var t Tried[int]
+		err := r.Scan(&t.Key, &t.Tried, &t.Solved)
+		return t, err
+	}); err != nil {
+		return out, err
+	}
+	rows, err = s.pool.Query(ctx, `SELECT DISTINCT ON (mode) mode, score, at, count(*) OVER (PARTITION BY mode)
+		FROM runs WHERE user_id = $1 ORDER BY mode, score DESC, at`, user)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var mode string
+		var b Best
+		if err := rows.Scan(&mode, &b.Score, &b.At, &b.Runs); err != nil {
+			return out, err
+		}
+		if mode == "storm" {
+			out.Storm = &b
+		} else {
+			out.Rush = &b
+		}
+	}
+	return out, rows.Err()
 }
 
 // dailyPool is where the daily puzzle comes from: popular, from 1200 to 2000.

@@ -66,7 +66,7 @@ export function DailyPuzzle({ date, puzzle }: { date: string; puzzle?: Puzzle })
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-4">
             <Link
-              to={`/puzzles?daily=${date}`}
+              to={`/puzzles/solve?daily=${date}`}
               className="label rounded-[var(--radius)] border border-ink px-5 py-3 text-ink transition-colors duration-150 hover:bg-ink hover:text-paper"
             >
               Solve it

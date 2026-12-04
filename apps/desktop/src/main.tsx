@@ -5,7 +5,11 @@ import { LibraryPage } from "./features/library/LibraryPage";
 import { AnalysisPage } from "./features/analysis/AnalysisPage";
 import { PlayPage } from "./features/play/PlayPage";
 import { ProfilePage } from "./features/profile/ProfilePage";
+import { LevelsPage } from "./features/puzzles/LevelsPage";
+import { PuzzlesHub } from "./features/puzzles/PuzzlesHub";
 import { PuzzlesPage } from "./features/puzzles/PuzzlesPage";
+import { RunPage } from "./features/puzzles/RunPage";
+import { ThemesPage } from "./features/puzzles/ThemesPage";
 import { BoardSettingsPage } from "./features/settings/BoardSettingsPage";
 import { AppShell, OnboardingShell } from "./app/AppShell";
 import { Root } from "./app/Root";
@@ -38,7 +42,12 @@ const router = createHashRouter([
           { path: "/", element: <HomePage /> },
           { path: "/play", element: <PlayPage /> },
           { path: "/analyze", element: <AnalysisPage /> },
-          { path: "/puzzles", element: <PuzzlesPage /> },
+          { path: "/puzzles", element: <PuzzlesHub /> },
+          { path: "/puzzles/solve", element: <PuzzlesPage /> },
+          { path: "/puzzles/storm", element: <RunPage key="storm" mode="storm" /> },
+          { path: "/puzzles/rush", element: <RunPage key="rush" mode="rush" /> },
+          { path: "/puzzles/themes", element: <ThemesPage /> },
+          { path: "/puzzles/levels", element: <LevelsPage /> },
           { path: "/profile", element: <ProfilePage /> },
           { path: "/library", element: <LibraryPage /> },
           { path: "/settings", element: <SettingsPage /> },
