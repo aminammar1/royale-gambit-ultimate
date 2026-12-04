@@ -16,7 +16,21 @@ export type FinishedGame = {
   ratingChange?: { white: number; black: number };
 };
 
+/** A stored game, with its players' names as they are now (null for a guest or a removed player). */
+export type LocalGame = {
+  id: number;
+  pgn: string;
+  result: "1-0" | "0-1" | "1/2-1/2";
+  reason: string;
+  timeControl: string;
+  playedAt: number;
+  white: string | null;
+  black: string | null;
+};
+
 /** Games played on this computer. Local first: saved here, synced to the server later. */
 export const localGamesDb = {
   save: (game: FinishedGame): Promise<number> => invoke<number>("game_save", { game }),
+  /** The games where `name` sat at one side (case ignored), newest first. */
+  listOf: (name: string): Promise<LocalGame[]> => invoke<LocalGame[]>("game_list", { name }),
 };

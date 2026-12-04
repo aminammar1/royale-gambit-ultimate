@@ -66,7 +66,6 @@ export const SECTIONS: readonly Section[] = [
     label: "Profile",
     kicker: "Profile",
     title: "Player card",
-    opensIn: { milestone: "M7", what: "Your federation card, puzzle rating chart and results table." },
   },
 ];
 

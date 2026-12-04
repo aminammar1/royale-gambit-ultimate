@@ -38,6 +38,7 @@ pub fn run() {
             db::commands::settings_get,
             db::commands::settings_set,
             db::commands::game_save,
+            db::commands::game_list,
             db::commands::players_list,
             db::commands::player_add,
             db::commands::player_update,

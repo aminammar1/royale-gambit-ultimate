@@ -64,6 +64,11 @@ pub fn game_save(db: State<'_, Database>, game: games::NewGame) -> Result<i64> {
 }
 
 #[tauri::command]
+pub fn game_list(db: State<'_, Database>, name: String) -> Result<Vec<games::LocalGame>> {
+    games::list_of(&db, &name)
+}
+
+#[tauri::command]
 pub fn players_list(db: State<'_, Database>) -> Result<Vec<Player>> {
     players::list(&db)
 }

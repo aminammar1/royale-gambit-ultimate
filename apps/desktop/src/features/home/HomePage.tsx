@@ -6,8 +6,10 @@ import { editionDate, greeting } from "../../app/editionDate";
 import { championsOfTheDay } from "../../app/champions";
 import { useEdition } from "../../app/edition";
 import { Portrait } from "../../ui/Portrait";
-import { BoardPlaceholder } from "../../ui/BoardPlaceholder";
 import { Kicker } from "../../ui/Kicker";
+import { DailyPuzzle, useDailyPuzzle } from "../puzzles/DailyPuzzle";
+import { dayMonth, printedResult, useOpenGame } from "../profile/ProfilePage";
+import { useMyGames } from "../profile/myGames";
 import { Masthead } from "../../ui/Masthead";
 
 const HEADLINES: ReadonlyArray<{
@@ -52,12 +54,15 @@ export function HomePage() {
   const edition = useEdition();
   const now = new Date();
   const username = usePlayerName();
+  const daily = useDailyPuzzle();
+  const mine = useMyGames();
+  const open = useOpenGame();
   return (
     <>
       <Masthead
         kicker="Front page"
         title="Royale Gambit Ultimate"
-        dateline={[`${edition} edition`, editionDate(now), "No. 1", `${greeting(now)}, ${username ?? "Guest"}`]}
+        dateline={[`${edition} edition`, editionDate(now), daily.puzzle ? `No. ${daily.puzzle.number}` : "No. —", `${greeting(now)}, ${username ?? "Guest"}`]}
         actions={
           <ul aria-label="Today’s champions" className="flex gap-2">
             {championsOfTheDay(now, 3).map((champion) => (
@@ -106,24 +111,18 @@ export function HomePage() {
           aria-labelledby="column"
           className="border-l border-rule px-8 max-[1599px]:border-l-0 max-[1599px]:pt-8 max-[1599px]:pl-0"
         >
-          <Kicker aside="No. —">
-            <span id="column">The chess column</span>
-          </Kicker>
-          <h2 className="mt-4 font-masthead text-[length:var(--text-3xl)] font-bold">Daily puzzle</h2>
-          <div className="mt-4 max-w-[26rem] max-[1599px]:max-w-[20rem]">
-            <BoardPlaceholder label="The daily puzzle board, printed from M6" />
-          </div>
-          <p className="mt-4 font-body text-[length:var(--text-xl)] font-semibold">
-            The column goes to press with Puzzles.
-          </p>
-          <p className="mt-2 font-body text-[length:var(--text-lg)] text-ink-2 italic">
-            Each day a new position, set like a newspaper problem. Until then, the board waits.
-          </p>
+          <DailyPuzzle date={daily.date} puzzle={daily.puzzle} />
         </section>
 
         <div className="border-l border-rule pl-8 max-[1599px]:pt-8">
           <section aria-labelledby="recent">
-            <Kicker aside={<span className="label">All results</span>}>
+            <Kicker
+              aside={
+                <Link to="/profile" className="label text-ink underline underline-offset-4">
+                  All results
+                </Link>
+              }
+            >
               <span id="recent">Recent games</span>
             </Kicker>
             <table className="mt-2 w-full border-collapse text-left">
@@ -135,11 +134,33 @@ export function HomePage() {
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td colSpan={3} className="border-b border-rule py-6 font-body text-ink-2 italic">
-                    No games filed yet. Play a local game and it is filed here.
-                  </td>
-                </tr>
+                {mine.list.slice(0, 5).map((g) => (
+                  <tr key={g.key} className="border-b border-rule">
+                    <td className="numeric py-3 align-top whitespace-nowrap text-ink-2">{dayMonth(g.playedAt)}</td>
+                    <td className="py-3 pr-2">
+                      <button
+                        type="button"
+                        onClick={() => void open(g)}
+                        className="text-left hover:underline hover:underline-offset-4"
+                        title="Open in Analysis"
+                      >
+                        <span className="block font-body font-semibold">vs {g.opponent}</span>
+                        <span className="block font-label text-[length:var(--text-sm)] text-ink-2">{g.opening ?? "—"}</span>
+                      </button>
+                    </td>
+                    <td className="numeric py-3 text-right align-top whitespace-nowrap">
+                      <span className="sr-only">{g.outcome}, </span>
+                      {printedResult(g.result)}
+                    </td>
+                  </tr>
+                ))}
+                {!mine.loading && mine.list.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="border-b border-rule py-6 font-body text-ink-2 italic">
+                      No games filed yet. Play a local game under your card’s name and it is filed here.
+                    </td>
+                  </tr>
+                ) : null}
               </tbody>
             </table>
           </section>

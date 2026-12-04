@@ -4,6 +4,8 @@ import { useSession } from "../api/auth/session";
 import { playerName } from "../features/account/cards";
 import { useIdentities } from "../features/account/identities";
 import { countryByCode } from "../features/welcome/countries";
+import { refreshPuzzleRecord, usePuzzleRecord } from "../features/puzzles/record";
+import { useEffect } from "react";
 import { Flag } from "./Flag";
 
 /** Bottom of the nav: the player's card in brief. Opens the account settings, or sign-in for a guest. */
@@ -12,6 +14,8 @@ export function PlayerSlot() {
   const status = useSession((s) => s.status);
   const signedInAs = useIdentities((s) => playerName(s.list));
   const signedIn = status === "signedIn" || status === "offline";
+  const rating = usePuzzleRecord((s) => s.record?.rating);
+  useEffect(() => void refreshPuzzleRecord(), [status]);
 
   const alpha3 = card ? (countryByCode(card.country)?.alpha3 ?? card.country) : undefined;
   const name = card?.username ?? (signedIn ? (signedInAs ?? "Signed in") : "Guest");
@@ -19,7 +23,8 @@ export function PlayerSlot() {
     ? status === "offline"
       ? "Offline · signed in"
       : card
-        ? "1500 · provisional"
+        ? // Everyone starts at 1500, provisional, until the service says otherwise.
+          `${rating?.rating ?? 1500}${(rating?.provisional ?? true) ? " · provisional" : ""}`
         : "Signed in"
     : "Not signed in · sign in";
 

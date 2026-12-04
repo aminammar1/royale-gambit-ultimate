@@ -10,6 +10,8 @@ type Props = {
   draft?: boolean;
   /** Where the card lives: on this machine, or saved to the player's account. */
   saved?: boolean;
+  /** The player's figures, two to a row (Profile); a new card shows its starting three. */
+  stats?: ReadonlyArray<{ label: string; value: string; note: string }>;
 };
 
 function Stat({ label, value, note }: { label: string; value: string; note: string }) {
@@ -23,7 +25,7 @@ function Stat({ label, value, note }: { label: string; value: string; note: stri
 }
 
 /** The federation player card: drafted on the Welcome page, then the player's badge. */
-export function PlayerCard({ cardNo, username, country, issuedAt, draft = false, saved = false }: Props) {
+export function PlayerCard({ cardNo, username, country, issuedAt, draft = false, saved = false, stats }: Props) {
   return (
     <div className="border-[3px] border-double border-ink p-1">
       <div className="border border-ink px-5 pt-4 pb-3">
@@ -55,11 +57,23 @@ export function PlayerCard({ cardNo, username, country, issuedAt, draft = false,
             </p>
           </div>
         </div>
-        <div className="grid grid-cols-3 border-y border-ink">
-          <Stat label="Rating" value="1500" note="Provisional" />
-          <Stat label="Games" value="0" note="None filed yet" />
-          <Stat label="Score" value="—" note="After 5 games" />
-        </div>
+        {stats ? (
+          <dl className="grid grid-cols-2 border-y border-ink">
+            {stats.map((s, i) => (
+              <div key={s.label} className={`border-rule px-3 py-2.5 ${i % 2 ? "border-l" : ""} ${i > 1 ? "border-t" : ""}`}>
+                <dt className="label text-ink-2">{s.label}</dt>
+                <dd className="numeric mt-1 text-[length:var(--text-2xl)] text-ink">{s.value}</dd>
+                <dd className="font-body text-[length:var(--text-sm)] text-ink-2">{s.note}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <div className="grid grid-cols-3 border-y border-ink">
+            <Stat label="Rating" value="1500" note="Provisional" />
+            <Stat label="Games" value="0" note="None filed yet" />
+            <Stat label="Score" value="—" note="After 5 games" />
+          </div>
+        )}
         <div className="label flex justify-between pt-3 text-ink-2">
           <span>Issued {shortDate(issuedAt)}</span>
           <span>{saved ? "Saved to your account" : "Held on this machine"}</span>
