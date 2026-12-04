@@ -13,6 +13,8 @@ node_modules/
 dist/
 target/
 build/
+# Go packages named build are code, not output
+!services/*/internal/build/
 bin/
 .venv/
 __pycache__/

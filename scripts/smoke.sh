@@ -92,6 +92,17 @@ contract_check games.yaml "$base" --header "Authorization: Bearer $gtoken" --exc
 contract_check games.yaml "$base" --header "Authorization: Bearer $gtoken" --include-path-regex '^/v1/(explorer|players)' \
   --exclude-checks positive_data_acceptance,not_a_server_error
 
+base=http://localhost:8086
+echo "== puzzles $base"
+curl -fsS "$base/health/ready" >/dev/null
+ptoken=$(curl -fsS -X POST http://localhost:8081/v1/auth/guest | json_field access_token)
+# smp01 from the built-in sample: Rd8 mates; a first try is rated.
+correct=$(curl -fsS -H "Authorization: Bearer $ptoken" -H 'Content-Type: application/json' -d '{"moves":["d1d8"]}' \
+  "$base/v1/puzzles/smp01/attempts" | json_field correct)
+[[ $correct == True || $correct == true ]] || { echo "   solving smp01: correct '$correct', want true"; fail=1; }
+check_metrics "$base"
+contract_check puzzles.yaml "$base" --header "Authorization: Bearer $ptoken"
+
 # The real path from the desktop app: everything through the gateway.
 gw=http://localhost:8080
 echo "== gateway $gw"
@@ -132,7 +143,13 @@ count=$(curl -fsS -H "Authorization: Bearer $guest" "$gw/v1/games" | python3 -c 
 [[ $count == 0 ]] || { echo "   a new guest's library through the gateway has $count games, want 0"; fail=1; }
 status=$(curl -s -o /dev/null -w '%{http_code}' "$gw/v1/games")
 [[ $status == 401 ]] || { echo "   games without a token got $status at the gateway, want 401"; fail=1; }
+# Puzzles through the gateway: a guest's token is enough; none is not.
+id=$(curl -fsS -H "Authorization: Bearer $guest" "$gw/v1/puzzles/daily?date=2026-12-04" |
+  python3 -c "import json, sys; print(json.load(sys.stdin)['puzzle']['id'])")
+[[ -n $id ]] || { echo "   the daily puzzle through the gateway: no id"; fail=1; }
+status=$(curl -s -o /dev/null -w '%{http_code}' "$gw/v1/puzzles/next")
+[[ $status == 401 ]] || { echo "   puzzles without a token got $status at the gateway, want 401"; fail=1; }
 check_metrics "$gw"
-echo "   email sign-in, identities, profile, analysis, games and token checks through the gateway ok"
+echo "   email sign-in, identities, profile, analysis, games, puzzles and token checks through the gateway ok"
 
 exit $fail

@@ -22,6 +22,7 @@ type Config struct {
 	AuthProfile     *url.URL // UPSTREAM_AUTH_PROFILE_URL
 	Analysis        *url.URL // UPSTREAM_ANALYSIS_URL
 	Games           *url.URL // UPSTREAM_GAMES_URL
+	Puzzles         *url.URL // UPSTREAM_PUZZLES_URL
 	JWKSURL         string
 	Issuer          string
 	Redis           *redis.Options
@@ -49,6 +50,9 @@ func Load() (Config, error) {
 		errs = append(errs, err)
 	}
 	if c.Games, err = absoluteURL("UPSTREAM_GAMES_URL"); err != nil {
+		errs = append(errs, err)
+	}
+	if c.Puzzles, err = absoluteURL("UPSTREAM_PUZZLES_URL"); err != nil {
 		errs = append(errs, err)
 	}
 	if _, err := absoluteURL("JWKS_URL"); err != nil {

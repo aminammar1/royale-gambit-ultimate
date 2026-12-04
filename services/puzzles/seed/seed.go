@@ -1,0 +1,28 @@
+// Package seed is the puzzle set built into the service: puzzles.csv.zst, written by
+// cmd/build-puzzles from the Lichess puzzle database (CC0). Every machine gets the same puzzles,
+// numbers and daily puzzles.
+package seed
+
+import (
+	"bytes"
+	_ "embed"
+
+	"github.com/klauspost/compress/zstd"
+
+	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/internal/puzzle"
+)
+
+//go:embed puzzles.csv.zst
+var Raw []byte
+
+// Puzzles reads the seed, in its order.
+func Puzzles() ([]puzzle.Puzzle, error) {
+	zr, err := zstd.NewReader(bytes.NewReader(Raw))
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	var out []puzzle.Puzzle
+	err = puzzle.ReadCSV(zr, func(p puzzle.Puzzle) error { out = append(out, p); return nil })
+	return out, err
+}
