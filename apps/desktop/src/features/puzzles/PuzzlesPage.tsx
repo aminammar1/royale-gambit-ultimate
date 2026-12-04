@@ -225,11 +225,19 @@ export function PuzzlesPage() {
     <>
       <Masthead
         kicker="Puzzles"
-        title={daily ? "Daily puzzle" : theme ? themeLabel(theme) : level ? `Level ${level.n} · ${level.name}` : "Rated puzzles"}
+        title={
+          daily
+            ? "Daily puzzle"
+            : theme
+              ? themeLabel(theme)
+              : level
+                ? `Level ${level.n} · ${level.name}`
+                : "Rated puzzles"
+        }
         dateline={[
           `${edition} edition`,
           editionDate(new Date()),
-          puzzle ? `Puzzle No. ${puzzle.number}` : "",
+          puzzle ? `Puzzle rated ${puzzle.rating}` : "",
           rated ? `Rating ${rating ?? "—"}` : "Practice",
         ]}
         actions={
@@ -284,9 +292,7 @@ export function PuzzlesPage() {
                     {e.correct ? "✓" : "✗"}
                   </span>
                   <span className="sr-only">{e.correct ? "Solved:" : "Missed:"}</span>
-                  <span className="flex-1">
-                    No. {e.number} · {e.label}
-                  </span>
+                  <span className="flex-1">{e.label}</span>
                   {rated ? <span className="numeric text-ink-2">{signed(e.change)}</span> : null}
                 </li>
               ))}
@@ -359,7 +365,7 @@ export function PuzzlesPage() {
             <>
               <Kicker>
                 <span id="puzzle">
-                  Puzzle No. {puzzle.number} · {motif.label}
+                  {motif.label}
                   {daily ? " · Daily" : ""}
                 </span>
               </Kicker>
