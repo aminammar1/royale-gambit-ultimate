@@ -183,10 +183,12 @@ func TestInvalidInput(t *testing.T) {
 		{"POST", "/v1/puzzles/x/attempts", `{"moves":[]}`},
 		{"GET", "/v1/puzzles/next?min=1200&max=1000", ""},
 		{"GET", "/v1/puzzles/next?max=5000", ""},
+		{"GET", "/v1/puzzles/next?max=0", ""},
+		{"POST", "/v1/puzzles/runs", `{"mode":"storm","score":1,"mistakes":0,"best_combo":1,"duration_ms":1}`},
 		{"GET", "/v1/puzzles/run?count=0", ""},
-		{"POST", "/v1/puzzles/runs", `{"mode":"blitz","score":1,"mistakes":0,"best_combo":1,"duration_ms":1}`},
-		{"POST", "/v1/puzzles/runs", `{"mode":"storm","score":null,"mistakes":0,"best_combo":1,"duration_ms":1}`},
-		{"POST", "/v1/puzzles/runs", `{"mode":"rush","score":101,"mistakes":0,"best_combo":1,"duration_ms":1}`},
+		{"POST", "/v1/puzzles/runs", `{"id":"0193f5c4-0000-7000-8000-00000000000a","mode":"blitz","score":1,"mistakes":0,"best_combo":1,"duration_ms":1}`},
+		{"POST", "/v1/puzzles/runs", `{"id":"0193f5c4-0000-7000-8000-00000000000a","mode":"storm","score":null,"mistakes":0,"best_combo":1,"duration_ms":1}`},
+		{"POST", "/v1/puzzles/runs", `{"id":"0193f5c4-0000-7000-8000-00000000000a","mode":"rush","score":101,"mistakes":0,"best_combo":1,"duration_ms":1}`},
 	} {
 		var p map[string]any
 		if code := call(t, u, c.method, c.path, c.body, &p); code != 400 || !strings.HasSuffix(p["type"].(string), "invalid-request") {
@@ -430,7 +432,7 @@ func TestModes(t *testing.T) {
 	}
 	file := func(score int) record {
 		var r record
-		body := fmt.Sprintf(`{"mode":"storm","score":%d,"mistakes":2,"best_combo":3,"duration_ms":180000}`, score)
+		body := fmt.Sprintf(`{"id":"%s","mode":"storm","score":%d,"mistakes":2,"best_combo":3,"duration_ms":180000}`, uuid.Must(uuid.NewV7()), score)
 		if code := call(t, u, "POST", "/v1/puzzles/runs", body, &r); code != 200 {
 			t.Fatalf("file run: %d", code)
 		}
@@ -444,6 +446,26 @@ func TestModes(t *testing.T) {
 	}
 	if r := file(15); !r.NewBest || r.Best.Score != 15 || r.Best.Runs != 3 {
 		t.Fatalf("better run: %+v", r)
+	}
+
+	// Filed twice (a retry): stored once, answered the same; the id is not anyone else's.
+	again := `{"id":"0193f5c4-0000-7000-8000-0000000000aa","mode":"rush","score":7,"mistakes":3,"best_combo":4,"duration_ms":90000}`
+	var first, second record
+	call(t, u, "POST", "/v1/puzzles/runs", again, &first)
+	call(t, u, "POST", "/v1/puzzles/runs", again, &second)
+	if !first.NewBest || first.Best.Runs != 1 || second != first {
+		t.Fatalf("retried run: %+v then %+v", first, second)
+	}
+	if code := call(t, uuid.Must(uuid.NewV7()), "POST", "/v1/puzzles/runs", again, nil); code != 409 {
+		t.Fatalf("someone else's run id: %d", code)
+	}
+
+	// min alone: near the player's rating, never below min.
+	for range 3 {
+		var q struct{ Rating int }
+		if code := call(t, uuid.Must(uuid.NewV7()), "GET", "/v1/puzzles/next?min=1300", "", &q); code != 200 || q.Rating < 1300 {
+			t.Fatalf("min alone: %d %+v", code, q)
+		}
 	}
 
 	// Progress: first attempts by theme and band; runs leave attempts alone.
@@ -461,7 +483,9 @@ func TestModes(t *testing.T) {
 		Storm *struct {
 			Score int `json:"score"`
 		} `json:"storm"`
-		Rush *struct{} `json:"rush"`
+		Rush *struct {
+			Runs int `json:"runs"`
+		} `json:"rush"`
 	}
 	if code := call(t, u, "GET", "/v1/puzzles/me/progress", "", &prog); code != 200 {
 		t.Fatalf("progress: %d", code)
@@ -476,7 +500,7 @@ func TestModes(t *testing.T) {
 	if len(prog.Bands) != 2 || prog.Bands[0].From != 1000 || prog.Bands[1].From != 1200 || prog.Bands[0].Solved != 1 {
 		t.Fatalf("bands: %+v", prog.Bands)
 	}
-	if prog.Storm == nil || prog.Storm.Score != 15 || prog.Rush != nil {
+	if prog.Storm == nil || prog.Storm.Score != 15 || prog.Rush == nil {
 		t.Fatalf("runs: %+v %+v", prog.Storm, prog.Rush)
 	}
 
