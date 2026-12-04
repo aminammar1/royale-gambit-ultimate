@@ -13,6 +13,8 @@ CREATE TABLE puzzles (
 );
 CREATE INDEX puzzles_rating ON puzzles (rating);
 CREATE INDEX puzzles_themes ON puzzles USING gin (themes);
+-- The daily pool (store.Daily): counted and walked by number on every /daily request.
+CREATE INDEX puzzles_daily ON puzzles (number) WHERE popularity >= 90 AND rating BETWEEN 1200 AND 2000;
 
 -- Seeds already loaded, by their SHA-256, so a start loads a new seed once.
 CREATE TABLE seeds (

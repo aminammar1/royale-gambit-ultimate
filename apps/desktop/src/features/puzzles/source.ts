@@ -10,7 +10,8 @@ import starter from "./starter.json";
 export const STARTER: readonly Puzzle[] = starter;
 
 /** The player's own day, YYYY-MM-DD, as the daily puzzle is asked for. */
-export const localDay = (date = new Date()): string => date.toLocaleDateString("en-CA");
+export const localDay = (date = new Date()): string =>
+  [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 
 // The practice puzzle on the board, for this run of the app. It moves on only when the player is
 // done with one (solved, shown or skipped), so opening the page again shows the same one.
