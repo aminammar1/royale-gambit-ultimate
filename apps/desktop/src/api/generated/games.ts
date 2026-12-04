@@ -136,7 +136,7 @@ export interface paths {
         };
         /**
          * An account's ratings as its site shows them, and their history
-         * @description The account's current rating at each speed it has played on its site, with its games there, its best and whether the site counts it provisional; and the rating day by day (the newest 1000 days with a change for each speed). Lichess gives the history; Chess.com does not, so its `history` is empty and its `best` is the site's own. Chess.com has no classical speed; its daily games are `correspondence`. Kept an hour.
+         * @description The account's current rating at each speed it has played on its site, with its games there, its best and whether the site counts it provisional; and the rating day by day (the newest 1000 days with a change for each speed). Lichess gives the history; Chess.com does not, so its `history` is empty and its `best` is the site's own. Chess.com has no classical speed; its daily games are `correspondence`. Chess960 is its own pool. Kept an hour.
          */
         get: operations["accountRatings"];
         put?: never;
@@ -479,13 +479,18 @@ export interface components {
             /** @description The name the player gives on the site (Chess.com only) */
             name: string | null;
         };
+        /**
+         * @description A site's rating pools: the speeds, and Chess960, rated apart whatever its clock (Chess.com: its daily Chess960)
+         * @enum {string}
+         */
+        RatingPool: "bullet" | "blitz" | "rapid" | "classical" | "correspondence" | "chess960";
         AccountRatings: {
             /** @enum {string} */
             site: "lichess" | "chesscom";
             /** @description As the site spells it (Lichess), or as asked (Chess.com) */
             username: string;
             ratings: {
-                speed: components["schemas"]["Speed"];
+                speed: components["schemas"]["RatingPool"];
                 rating: number;
                 /** @description Rated games at this speed on the site */
                 games: number;
@@ -494,7 +499,7 @@ export interface components {
                 provisional: boolean;
             }[];
             history: {
-                speed: components["schemas"]["Speed"];
+                speed: components["schemas"]["RatingPool"];
                 /** @description Oldest first, one a day the rating changed */
                 points: {
                     /** Format: date */

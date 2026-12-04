@@ -41,7 +41,8 @@ const (
 	maxPoints  = 1000
 )
 
-var speeds = []string{"bullet", "blitz", "rapid", "classical", "correspondence"}
+// The rating pools, in this order: the speeds, then Chess960, rated apart whatever its clock.
+var speeds = []string{"bullet", "blitz", "rapid", "classical", "correspondence", "chess960"}
 
 // Ratings reads an account's ratings at each speed it has played on its site; Lichess also gives
 // their history. ErrNotFound for an unknown site or account.
@@ -121,6 +122,7 @@ func (d *Directory) chessComRatings(ctx context.Context, name, lower string) (Ra
 		Blitz  *stat `json:"chess_blitz"`
 		Rapid  *stat `json:"chess_rapid"`
 		Daily  *stat `json:"chess_daily"`
+		C960   *stat `json:"chess960_daily"`
 	}
 	if err := d.cachedJSON(ctx, "players:v1:chesscom-stats:"+lower, ratingsTTL,
 		d.ChessCom+"/pub/player/"+lower+"/stats", &stats); err != nil {
@@ -133,9 +135,10 @@ func (d *Directory) chessComRatings(ctx context.Context, name, lower string) (Ra
 		speed string
 	}{
 		{stats.Bullet, "bullet"}, {stats.Blitz, "blitz"}, {stats.Rapid, "rapid"}, {stats.Daily, "correspondence"},
+		{stats.C960, "chess960"},
 	} {
 		s := k.s
-		if s == nil || s.Last == nil {
+		if s == nil || s.Last == nil || s.Record.Win+s.Record.Loss+s.Record.Draw == 0 {
 			continue
 		}
 		r := Rating{Speed: k.speed, Rating: s.Last.Rating, Games: s.Record.Win + s.Record.Loss + s.Record.Draw}
