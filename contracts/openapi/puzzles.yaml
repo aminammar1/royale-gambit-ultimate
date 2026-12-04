@@ -52,7 +52,7 @@ paths:
       parameters:
         - { name: theme, in: query, description: "Only puzzles with this Lichess theme, e.g. `fork`", schema: { type: string, pattern: "^[A-Za-z0-9]{1,40}$" } }
         - { name: min, in: query, description: "Only puzzles rated this or more (a level); with `max`, the player's rating is not used", schema: { type: integer, minimum: 0, maximum: 4000 } }
-        - { name: max, in: query, description: "Only puzzles rated below this (a level)", schema: { type: integer, minimum: 0, maximum: 4000 } }
+        - { name: max, in: query, description: "Only puzzles rated below this (a level)", schema: { type: integer, minimum: 1, maximum: 4000 } }
       responses:
         "200": { description: The puzzle, content: { application/json: { schema: { $ref: "#/components/schemas/Puzzle" } } } }
         "400": { $ref: "#/components/responses/Problem" }
@@ -110,6 +110,7 @@ paths:
         "200": { description: The player's record in that mode, content: { application/json: { schema: { $ref: "#/components/schemas/RunRecord" } } } }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /v1/puzzles/themes:
     get:
       operationId: puzzleThemes
@@ -263,8 +264,9 @@ components:
     RunRequest:
       type: object
       additionalProperties: false
-      required: [mode, score, mistakes, best_combo, duration_ms]
+      required: [id, mode, score, mistakes, best_combo, duration_ms]
       properties:
+        id: { type: string, format: uuid, description: "Made by the app when the run starts: filing the same run again stores it once and answers the same" }
         mode: { $ref: "#/components/schemas/Mode" }
         score: { type: integer, minimum: 0, maximum: 100, description: Puzzles solved }
         mistakes: { type: integer, minimum: 0, maximum: 100 }

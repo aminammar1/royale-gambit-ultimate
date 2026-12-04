@@ -204,6 +204,7 @@ func (s *Store) Run(ctx context.Context, n int) ([]puzzle.Puzzle, error) {
 
 // RunScore is a finished run, as the app files it.
 type RunScore struct {
+	ID                                     uuid.UUID
 	Mode                                   string
 	Score, Mistakes, BestCombo, DurationMS int
 }
@@ -215,25 +216,33 @@ type Best struct {
 	Runs  int
 }
 
-// FileRun stores a run and answers the player's best in its mode, and whether this run set it.
+// FileRun stores a run once (by its id: filing it again changes nothing) and answers the
+// player's best in its mode, and whether this run set it when it was filed.
 func (s *Store) FileRun(ctx context.Context, user uuid.UUID, r RunScore) (Best, bool, error) {
 	var best Best
 	var newBest bool
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		var before *int
-		if err := tx.QueryRow(ctx, `SELECT max(score) FROM runs WHERE user_id = $1 AND mode = $2`, user, r.Mode).Scan(&before); err != nil {
-			return err
-		}
 		if _, err := tx.Exec(ctx, `INSERT INTO runs (id, user_id, mode, score, mistakes, best_combo, duration_ms)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`, uuid.Must(uuid.NewV7()), user, r.Mode, r.Score, r.Mistakes, r.BestCombo, r.DurationMS); err != nil {
+			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING`, r.ID, user, r.Mode, r.Score, r.Mistakes, r.BestCombo, r.DurationMS); err != nil {
 			return err
 		}
-		newBest = before == nil || r.Score > *before
+		// As stored (a resent run keeps its first numbers): a best when no earlier run scored as much.
+		if err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM runs o WHERE o.user_id = r.user_id
+				AND o.mode = r.mode AND o.id <> r.id AND o.at <= r.at AND o.score >= r.score)
+			FROM runs r WHERE r.id = $1 AND r.user_id = $2 AND r.mode = $3`, r.ID, user, r.Mode).Scan(&newBest); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrRunTaken
+			}
+			return err
+		}
 		return tx.QueryRow(ctx, `SELECT score, at, count(*) OVER () FROM runs WHERE user_id = $1 AND mode = $2
 			ORDER BY score DESC, at LIMIT 1`, user, r.Mode).Scan(&best.Score, &best.At, &best.Runs)
 	})
 	return best, newBest, err
 }
+
+// ErrRunTaken: a run id already filed by another player or in another mode.
+var ErrRunTaken = errors.New("run id taken")
 
 // ThemeCount is how many puzzles of the set have a theme.
 type ThemeCount struct {

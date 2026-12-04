@@ -59,6 +59,9 @@ export function RunPage({ mode }: { mode: RunMode }) {
   const [filed, setFiled] = useState<RunRecord>();
   const [log, setLog] = useState<Array<{ number: number; rating: number; ok: boolean }>>([]);
   const timers = useRef<number[]>([]);
+  // A solve or a miss waiting to be counted: the clock does not end the run under it.
+  const pending = useRef(false);
+  const [runId, setRunId] = useState("");
   const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
   const clear = () => {
     timers.current.forEach((t) => window.clearTimeout(t));
@@ -75,7 +78,7 @@ export function RunPage({ mode }: { mode: RunMode }) {
     const id = window.setInterval(() => {
       const t = Date.now();
       setNow(t);
-      setRun((r) => (r ? tick(r, t) : r));
+      if (!pending.current) setRun((r) => (r ? tick(r, t) : r));
     }, 250);
     return () => window.clearInterval(id);
   }, [run]);
@@ -104,6 +107,7 @@ export function RunPage({ mode }: { mode: RunMode }) {
     if (!over || !run || practice || !signedIn) return;
     void puzzles
       .fileRun({
+        id: runId,
         mode,
         score: run.score,
         mistakes: Math.min(100, run.mistakes),
@@ -118,6 +122,7 @@ export function RunPage({ mode }: { mode: RunMode }) {
 
   const begin = async () => {
     setFiled(undefined);
+    setRunId(crypto.randomUUID());
     setLog([]);
     let l: Puzzle[] = [];
     let offline = !signedIn;
@@ -137,7 +142,9 @@ export function RunPage({ mode }: { mode: RunMode }) {
   };
 
   const fen = fenAt(game, game.plies.length);
-  const side = puzzle ? sideToMove(fenAt(startPuzzle(puzzle), 1)) : "w";
+  // After the run, the board stays as the last puzzle was played.
+  const shown = puzzle ?? (run && ladder && run.index > 0 ? ladder[Math.min(run.index, ladder.length) - 1] : undefined);
+  const side = shown ? sideToMove(fenAt(startPuzzle(shown), 1)) : "w";
   const check = inCheck(fen) ? kingSquare(fen, sideToMove(fen)) : undefined;
   const targets = selected ? legalTargets(fen, selected) : [];
   const last = game.plies.at(-1);
@@ -147,7 +154,12 @@ export function RunPage({ mode }: { mode: RunMode }) {
     // Runs are fast, so no picker: a pawn reaching the last rank becomes what the line asks for
     // when it is the line's move (an underpromotion puzzle stays solvable), else a queen.
     const want = puzzle.moves[game.plies.length];
-    const promo = !isPromotion(fen, from, to) ? "" : want?.startsWith(from + to) ? (want[4] ?? "q") : "q";
+    const promo = !isPromotion(fen, from, to)
+      ? ""
+      : want?.startsWith(from + to)
+        ? (want[4] ?? "q")
+        : // Off the line, an alternative mate may need a lesser piece.
+          (["q", "r", "b", "n"].find((piece) => judge(puzzle, game, from + to + piece).verdict === "solved") ?? "q");
     const r = judge(puzzle, game, from + to + promo);
     setSelected(undefined);
     if (r.game === game) return false;
@@ -164,12 +176,21 @@ export function RunPage({ mode }: { mode: RunMode }) {
       }, landingMs() + 120);
     } else if (r.verdict === "solved") {
       setLog((l) => [{ number: puzzle.number, rating: puzzle.rating, ok: true }, ...l]);
-      later(() => setRun((x) => (x ? solved(x, Date.now(), puzzle.rating, ladder.length) : x)), landingMs() + 150);
+      // Counted at the time of the move, after the move is seen.
+      pending.current = true;
+      later(() => {
+        pending.current = false;
+        setRun((x) => (x ? solved(x, t, puzzle.rating, ladder.length) : x));
+      }, landingMs() + 150);
       setStep("reply");
     } else {
       setLog((l) => [{ number: puzzle.number, rating: puzzle.rating, ok: false }, ...l]);
       setStep("missed");
-      later(() => setRun((x) => (x ? missed(x, t, ladder.length) : x)), 700);
+      pending.current = true;
+      later(() => {
+        pending.current = false;
+        setRun((x) => (x ? missed(x, t, ladder.length) : x));
+      }, 700);
     }
     return true;
   };

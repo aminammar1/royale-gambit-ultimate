@@ -294,6 +294,11 @@ export interface components {
          */
         Mode: "storm" | "rush";
         RunRequest: {
+            /**
+             * Format: uuid
+             * @description Made by the app when the run starts: filing the same run again stores it once and answers the same
+             */
+            id: string;
             mode: components["schemas"]["Mode"];
             /** @description Puzzles solved */
             score: number;
@@ -546,6 +551,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     puzzleThemes: {
