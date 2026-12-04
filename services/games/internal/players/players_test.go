@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -72,6 +73,33 @@ func sites(t *testing.T, calls *int) (*httptest.Server, *players.Directory) {
 				{"id": "hikaru", "name": "Hikaru"},
 				{"id": "bad/name", "name": "bad/name"},
 			}})
+		case "/api/user/drnyk":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "drnyk", "username": "DrNyk", "perfs": map[string]any{
+				"bullet":    map[string]any{"games": 900, "rating": 3201, "rd": 45, "prog": 12},
+				"rapid":     map[string]any{"games": 4, "rating": 2650, "rd": 150, "prog": 0, "prov": true},
+				"classical": map[string]any{"games": 0, "rating": 1500, "rd": 500, "prog": 0, "prov": true},
+				"puzzle":    map[string]any{"games": 50, "rating": 2900},
+				"chess960":  map[string]any{"games": 10, "rating": 2500},
+			}})
+		case "/api/user/drnyk/rating-history":
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"name": "Bullet", "points": [][]int{{2025, 11, 31, 3150}, {2026, 0, 2, 3230}, {2026, 1, 9, 3201}}},
+				{"name": "Rapid", "points": [][]int{{2026, 10, 3, 2650}}},
+				{"name": "Puzzles", "points": [][]int{{2026, 0, 1, 2900}}},
+				{"name": "Classical", "points": [][]int{}},
+				{"name": "Chess960", "points": [][]int{{2026, 4, 1, 2480}, {2026, 5, 1, 2500}}},
+			})
+		case "/pub/player/hikaru/stats":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"chess_blitz": map[string]any{"last": map[string]any{"rating": 3301, "rd": 40},
+					"best": map[string]any{"rating": 3400, "date": 1700000000}, "record": map[string]any{"win": 70, "loss": 20, "draw": 10}},
+				"chess_daily": map[string]any{"last": map[string]any{"rating": 2200, "rd": 200},
+					"record": map[string]any{"win": 1, "loss": 0, "draw": 0}},
+				"chess960_daily": map[string]any{"last": map[string]any{"rating": 2000},
+					"record": map[string]any{"win": 2, "loss": 1, "draw": 0}},
+				"tactics": map[string]any{"highest": map[string]any{"rating": 3000}},
+				"fide":    0,
+			})
 		case "/img/s.webp", "/img/m.webp":
 			w.Header().Set("Content-Type", "image/webp")
 			_, _ = w.Write(webp)
@@ -234,3 +262,57 @@ func TestAccountsUnavailableWhenNeitherSiteAnswers(t *testing.T) {
 		t.Fatalf("want ErrUnavailable, got %v", err)
 	}
 }
+
+func TestLichessRatingsWithTheirHistory(t *testing.T) {
+	calls := 0
+	srv, d := sites(t, &calls)
+	defer srv.Close()
+	r, err := d.Ratings(context.Background(), "lichess", "DrNyk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Unplayed speeds and the other perfs (puzzles, other variants) are left out; Chess960 is a
+	// pool of its own; best comes from the history.
+	want := []players.Rating{
+		{Speed: "bullet", Rating: 3201, Games: 900, Best: ptr(3230)},
+		{Speed: "rapid", Rating: 2650, Games: 4, Best: ptr(2650), Provisional: true},
+		{Speed: "chess960", Rating: 2500, Games: 10, Best: ptr(2500)},
+	}
+	if r.Username != "DrNyk" || !reflect.DeepEqual(r.Ratings, want) {
+		t.Fatalf("got %+v", r)
+	}
+	if len(r.History) != 3 || r.History[0].Speed != "bullet" || r.History[2].Speed != "chess960" ||
+		!reflect.DeepEqual(r.History[0].Points[0], players.RatingPoint{Date: "2025-12-31", Rating: 3150}) {
+		t.Fatalf("history %+v", r.History)
+	}
+	before := calls
+	if _, err := d.Ratings(context.Background(), "lichess", "drnyk"); err != nil || calls != before {
+		t.Fatalf("cached: %v, %d calls", err, calls-before)
+	}
+}
+
+func TestChessComRatingsHaveNoHistory(t *testing.T) {
+	calls := 0
+	srv, d := sites(t, &calls)
+	defer srv.Close()
+	r, err := d.Ratings(context.Background(), "chesscom", "Hikaru")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []players.Rating{
+		{Speed: "blitz", Rating: 3301, Games: 100, Best: ptr(3400)},
+		{Speed: "correspondence", Rating: 2200, Games: 1},
+		{Speed: "chess960", Rating: 2000, Games: 3},
+	}
+	if r.Username != "Hikaru" || !reflect.DeepEqual(r.Ratings, want) || r.History == nil || len(r.History) != 0 {
+		t.Fatalf("got %+v", r)
+	}
+	if _, err := d.Ratings(context.Background(), "chesscom", "nobody"); !errors.Is(err, players.ErrNotFound) {
+		t.Fatalf("unknown account: %v", err)
+	}
+	if _, err := d.Ratings(context.Background(), "fics", "hikaru"); !errors.Is(err, players.ErrNotFound) {
+		t.Fatalf("unknown site: %v", err)
+	}
+}
+
+func ptr(n int) *int { return &n }

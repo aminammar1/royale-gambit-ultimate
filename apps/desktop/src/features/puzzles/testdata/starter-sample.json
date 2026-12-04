@@ -3,89 +3,40 @@
     "id": "smp02",
     "number": 1,
     "fen": "k7/pp6/7n/8/8/8/5PPP/3RR1K1 b - - 0 1",
-    "moves": [
-      "h6g4",
-      "d1d8"
-    ],
+    "moves": ["h6g4", "d1d8"],
     "rating": 1000,
-    "themes": [
-      "backRankMate",
-      "endgame",
-      "mate",
-      "mateIn1",
-      "oneMove"
-    ]
+    "themes": ["backRankMate", "endgame", "mate", "mateIn1", "oneMove"]
   },
   {
     "id": "smp03",
     "number": 2,
     "fen": "7k/4P1pp/8/8/8/8/r5PP/6K1 b - - 0 1",
-    "moves": [
-      "a2b2",
-      "e7e8q"
-    ],
+    "moves": ["a2b2", "e7e8q"],
     "rating": 1100,
-    "themes": [
-      "backRankMate",
-      "endgame",
-      "mate",
-      "mateIn1",
-      "oneMove",
-      "promotion"
-    ]
+    "themes": ["backRankMate", "endgame", "mate", "mateIn1", "oneMove", "promotion"]
   },
   {
     "id": "smp01",
     "number": 3,
     "fen": "6k1/5ppp/8/q7/8/8/P4PPP/3R2K1 b - - 0 1",
-    "moves": [
-      "a5a2",
-      "d1d8"
-    ],
+    "moves": ["a5a2", "d1d8"],
     "rating": 950,
-    "themes": [
-      "backRankMate",
-      "endgame",
-      "mate",
-      "mateIn1",
-      "oneMove"
-    ]
+    "themes": ["backRankMate", "endgame", "mate", "mateIn1", "oneMove"]
   },
   {
     "id": "smp04",
     "number": 4,
     "fen": "6k1/2q2ppp/8/3N4/8/8/5PPP/6K1 b - - 0 1",
-    "moves": [
-      "c7c6",
-      "d5e7",
-      "g8h8",
-      "e7c6"
-    ],
+    "moves": ["c7c6", "d5e7", "g8h8", "e7c6"],
     "rating": 1250,
-    "themes": [
-      "crushing",
-      "endgame",
-      "fork",
-      "short"
-    ]
+    "themes": ["crushing", "endgame", "fork", "short"]
   },
   {
     "id": "smp05",
     "number": 5,
     "fen": "2r3k1/5ppp/1q6/8/8/8/3R1PPP/3R2K1 b - - 0 1",
-    "moves": [
-      "b6b2",
-      "d2d8",
-      "c8d8",
-      "d1d8"
-    ],
+    "moves": ["b6b2", "d2d8", "c8d8", "d1d8"],
     "rating": 1400,
-    "themes": [
-      "backRankMate",
-      "endgame",
-      "mate",
-      "mateIn2",
-      "short"
-    ]
+    "themes": ["backRankMate", "endgame", "mate", "mateIn2", "short"]
   }
 ]

@@ -184,6 +184,8 @@ func run(m *testing.M) int {
 			w.WriteHeader(http.StatusBadGateway)
 		case "/pub/player/hikaru":
 			_ = json.NewEncoder(w).Encode(map[string]any{"username": "hikaru", "name": "Hikaru Nakamura", "title": "GM"})
+		case "/pub/player/hikaru/stats":
+			_, _ = w.Write([]byte(`{"chess_blitz":{"last":{"rating":3301},"best":{"rating":3400},"record":{"win":2,"loss":1,"draw":0}}}`))
 		case "/api/player/autocomplete":
 			_ = json.NewEncoder(w).Encode(map[string]any{"result": []map[string]any{{"id": "hikaru", "name": "Hikaru"}}})
 		case "/s.webp", "/m.webp":
@@ -657,6 +659,20 @@ func TestFidePlayersAndPhotos(t *testing.T) {
 	for _, q := range []string{"", "ab", "a%2Fb"} {
 		if code, _, _ := call(t, "GET", "/v1/players/accounts?q="+q, me, nil); code != 400 {
 			t.Errorf("accounts q=%q: %d", q, code)
+		}
+	}
+
+	code, r, _ := call(t, "GET", "/v1/players/ratings?site=chesscom&username=Hikaru", me, nil)
+	rs, _ := r["ratings"].([]any)
+	if code != 200 || len(rs) != 1 || rs[0].(map[string]any)["games"] != float64(3) {
+		t.Fatalf("ratings %d %v", code, r)
+	}
+	if code, _, _ := call(t, "GET", "/v1/players/ratings?site=chesscom&username=nobody", me, nil); code != 404 {
+		t.Fatalf("no account: %d", code)
+	}
+	for _, q := range []string{"site=fics&username=hikaru", "site=lichess&username=a", "site=lichess"} {
+		if code, _, _ := call(t, "GET", "/v1/players/ratings?"+q, me, nil); code != 400 {
+			t.Errorf("ratings %s: %d", q, code)
 		}
 	}
 }

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -68,12 +68,44 @@ describe("the Profile page", () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("heading", { level: 1, name: "kingside_tal" })).toBeTruthy();
-    await waitFor(() => expect(screen.getByText("W 1 · D 0 · L 1")).toBeTruthy());
+    const results = () => within(screen.getByRole("region", { name: "Results" }));
+    await waitFor(() => expect(results().getAllByRole("row")).toHaveLength(3));
     expect(invoke).toHaveBeenCalledWith("game_list", { name: "kingside_tal" });
-    expect(screen.getByText("50.0%")).toBeTruthy();
-    const rows = screen.getAllByRole("row").slice(1);
+    // Newest first, each with its speed (10 minutes: rapid) and where it was played.
+    const rows = results().getAllByRole("row").slice(1);
     expect(rows.map((r) => r.querySelector("td")?.textContent)).toEqual(["23 Nov", "21 Nov"]);
+    expect(rows[0]?.textContent).toContain("Rapid");
+    expect(rows[0]?.textContent).toContain("Played here");
+    // The card: the rapid rating is the player's own (Black's 1620), the tally and the score.
+    const card = within(screen.getByRole("region", { name: "Card and ratings" }));
+    expect(card.getByText("Here rapid rating")).toBeTruthy();
+    expect(card.getAllByText("1620").length).toBeGreaterThan(0);
+    expect(card.getByText("W 1 · D 0 · L 1")).toBeTruthy();
+    expect(card.getAllByText("50%").length).toBeGreaterThan(0);
+    // Both games were as Black: one won, one lost.
+    expect(screen.getByRole("img", { name: /^As Black: 1 won, 0 drawn, 1 lost/ })).toBeTruthy();
+    expect(screen.getByRole("img", { name: /^As White: 0 won/ })).toBeTruthy();
     expect(screen.getByText("23 Nov · 2... Qh4# (1480)")).toBeTruthy(); // the win, as Black, against White's 1480
-    expect(screen.getByText(/Sign in to keep one/)).toBeTruthy();
+  });
+
+  it("filters by period and speed", async () => {
+    render(
+      <MemoryRouter>
+        <ProfilePage />
+      </MemoryRouter>,
+    );
+    const results = () => within(screen.getByRole("region", { name: "Results" }));
+    await waitFor(() => expect(results().getAllByRole("row")).toHaveLength(3));
+    const pressed = (group: string) =>
+      screen.getByRole("group", { name: group }).querySelector("[aria-pressed=true]")?.textContent;
+    fireEvent.click(within(screen.getByRole("group", { name: "Speed" })).getByRole("button", { name: "Rapid" }));
+    expect(pressed("Speed")).toBe("Rapid");
+    expect(results().getAllByRole("row")).toHaveLength(3);
+    // Both games are from late November: none is left a year on.
+    vi.setSystemTime(new Date("2028-01-01T12:00:00"));
+    fireEvent.click(within(screen.getByRole("group", { name: "When" })).getByRole("button", { name: "3 months" }));
+    expect(pressed("When")).toBe("3 months");
+    expect(results().getByText("No games match these filters.")).toBeTruthy();
+    vi.useRealTimers();
   });
 });

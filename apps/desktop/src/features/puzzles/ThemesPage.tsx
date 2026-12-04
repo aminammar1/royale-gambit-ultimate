@@ -68,7 +68,11 @@ export function ThemesPage() {
                   <>
                     <span className="font-masthead text-[length:var(--text-xl)] font-bold">{themeLabel(key)}</span>
                     <span className="numeric mt-1 text-[length:var(--text-sm)] text-ink-2">
-                      {inSet ? (n ? `${n.toLocaleString("en-GB")} puzzle${n === 1 ? "" : "s"}` : "None in the set yet") : "…"}
+                      {inSet
+                        ? n
+                          ? `${n.toLocaleString("en-GB")} puzzle${n === 1 ? "" : "s"}`
+                          : "None in the set yet"
+                        : "…"}
                     </span>
                     {t ? (
                       <span className="mt-3 block">

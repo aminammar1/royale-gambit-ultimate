@@ -57,7 +57,7 @@ describe("the Puzzles page, as a guest", () => {
     );
     // The pack's first puzzle (smp02): Black's knight goes to g4, then White mates on the back rank.
     await yourMove();
-    expect(screen.getByText("Puzzle No. 1 · Back rank")).toBeTruthy();
+    expect(screen.getByText("Back rank", { selector: "#puzzle" })).toBeTruthy();
     expect(screen.getByText("White to move and mate in one.")).toBeTruthy();
     expect(screen.getByText(/Practice puzzles, not rated/)).toBeTruthy();
 

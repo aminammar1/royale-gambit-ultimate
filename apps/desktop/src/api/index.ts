@@ -56,6 +56,7 @@ export const putMyProfile = (write: ProfileWrite) => api.put<Profile>("/v1/profi
 
 export type {
   Account,
+  AccountRatings,
   FidePlayer,
   ImportOptions,
   Game,
@@ -67,6 +68,7 @@ export type {
   Search,
   Site,
   Sort,
+  RatingPool,
   Speed,
   Storage,
 } from "./games";
@@ -85,6 +87,8 @@ export type {
   HistoryPoint,
   NextFilter,
   Progress,
+  DailyDay,
+  DailyMonth,
   Puzzle,
   PuzzleRecord,
   RunBest,

@@ -22,6 +22,10 @@
   body,
   #root {
     height: 100%;
+    /* Only the page column scrolls; the window itself never does, so nothing below the page
+       (an absolutely placed screen-reader label, say) lets it run on past the end. */
+    overflow: hidden;
+    overscroll-behavior: none;
   }
   body {
     margin: 0;

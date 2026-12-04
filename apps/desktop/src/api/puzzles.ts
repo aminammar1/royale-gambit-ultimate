@@ -14,6 +14,8 @@ export type RunRecord = components["schemas"]["RunRecord"];
 export type RunBest = components["schemas"]["RunBest"];
 export type ThemeCount = components["schemas"]["ThemeCount"];
 export type Progress = components["schemas"]["Progress"];
+export type DailyDay = components["schemas"]["DailyDay"];
+export type DailyMonth = components["schemas"]["DailyMonth"];
 /** What `next` narrows to: a theme, a rating band [min, max) for a level. */
 export type NextFilter = { theme?: string; min?: number; max?: number };
 
@@ -31,6 +33,8 @@ export function createPuzzlesApi(api: Pick<ApiClient, "get" | "post">) {
     /** The puzzle of the player's own day (YYYY-MM-DD). */
     daily: (date: string) => api.get<{ date: string; puzzle: Puzzle }>(`/v1/puzzles/daily?date=${date}`),
     /** Only the first attempt is rated; sending it again answers the same. */
+    /** The calendar: every day of a month (YYYY-MM) with its puzzle and the player's result. */
+    dailyMonth: (month: string) => api.get<DailyMonth>(`/v1/puzzles/me/daily?month=${month}`),
     attempt: (id: string, a: Attempt) => api.post<AttemptResult>(`/v1/puzzles/${encodeURIComponent(id)}/attempts`, a),
     record: () => api.get<PuzzleRecord>("/v1/puzzles/me"),
     history: (days = 84) => api.get<HistoryPoint[]>(`/v1/puzzles/me/history?days=${days}`),
