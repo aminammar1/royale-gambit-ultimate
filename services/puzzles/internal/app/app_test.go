@@ -70,12 +70,12 @@ func run(m *testing.M) int {
 		return 1
 	}
 	defer db.Close()
-	ps, err := seed.Puzzles()
+	ps, err := seed.Read(testdata.Sample)
 	if err != nil {
 		fmt.Println(err)
 		return 1
 	}
-	if _, err := db.Load(ctx, seed.Raw, ps); err != nil {
+	if _, err := db.Load(ctx, testdata.Sample, ps); err != nil {
 		fmt.Println(err)
 		return 1
 	}
@@ -363,7 +363,10 @@ func TestEventsMatchTheirSchema(t *testing.T) {
 
 func TestSeedNumbersMatchTheStarterPackAndLoadOnce(t *testing.T) {
 	ctx := context.Background()
-	ps, err := seed.Puzzles()
+	if shipped, err := seed.Puzzles(); err != nil || len(shipped) == 0 {
+		t.Fatalf("the shipped seed: %d puzzles (%v)", len(shipped), err)
+	}
+	ps, err := seed.Read(testdata.Sample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +376,7 @@ func TestSeedNumbersMatchTheStarterPackAndLoadOnce(t *testing.T) {
 			t.Fatalf("%s: number %d (%v), want its place in the seed, %d", p.ID, got.Number, err, i+1)
 		}
 	}
-	if added, err := db.Load(ctx, seed.Raw, ps); err != nil || added != 0 {
+	if added, err := db.Load(ctx, testdata.Sample, ps); err != nil || added != 0 {
 		t.Fatalf("the same seed again added %d (%v)", added, err)
 	}
 }
