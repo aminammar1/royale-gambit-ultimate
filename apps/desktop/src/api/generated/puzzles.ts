@@ -87,6 +87,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/puzzles/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A ladder of puzzles for a run, rising in rating from about 600, tried before or not */
+        get: operations["puzzleRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/puzzles/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** File a finished run's score; answers the player's best in that mode */
+        post: operations["fileRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/puzzles/themes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every theme in the set and how many puzzles have it, most first */
+        get: operations["puzzleThemes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/puzzles/me/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The player's first attempts by theme and by 200-point band, and their best runs */
+        get: operations["myProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/puzzles/me": {
         parameters: {
             query?: never;
@@ -220,6 +288,63 @@ export interface components {
             date: string;
             rating: number;
         };
+        /**
+         * @description storm: three minutes, a mistake costs ten seconds; rush: three mistakes end the run
+         * @enum {string}
+         */
+        Mode: "storm" | "rush";
+        RunRequest: {
+            /**
+             * Format: uuid
+             * @description Made by the app when the run starts: filing the same run again stores it once and answers the same
+             */
+            id: string;
+            mode: components["schemas"]["Mode"];
+            /** @description Puzzles solved */
+            score: number;
+            mistakes: number;
+            /** @description Most puzzles solved in a row */
+            best_combo: number;
+            duration_ms: number;
+        };
+        RunBest: {
+            score: number;
+            /**
+             * Format: date-time
+             * @description When the best was set
+             */
+            at: string;
+            /** @description Runs filed in this mode */
+            runs: number;
+        };
+        RunRecord: {
+            mode: components["schemas"]["Mode"];
+            best: components["schemas"]["RunBest"];
+            /** @description This run set the best */
+            new_best: boolean;
+        };
+        ThemeCount: {
+            theme: string;
+            puzzles: number;
+        };
+        Tried: {
+            /** @description First attempts */
+            tried: number;
+            /** @description First attempts solved */
+            solved: number;
+        };
+        Progress: {
+            themes: (components["schemas"]["Tried"] & {
+                theme: string;
+            })[];
+            /** @description By puzzle rating, 200 points wide, lowest first; only bands with an attempt */
+            bands: (components["schemas"]["Tried"] & {
+                /** @description The band is from this rating to 199 above */
+                from: number;
+            })[];
+            storm: components["schemas"]["RunBest"] | null;
+            rush: components["schemas"]["RunBest"] | null;
+        };
     };
     responses: {
         /**
@@ -297,6 +422,10 @@ export interface operations {
             query?: {
                 /** @description Only puzzles with this Lichess theme, e.g. `fork` */
                 theme?: string;
+                /** @description Only puzzles rated this or more (a level); with `max`, the player's rating is not used */
+                min?: number;
+                /** @description Only puzzles rated below this (a level) */
+                max?: number;
             };
             header?: never;
             path?: never;
@@ -371,6 +500,100 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    puzzleRun: {
+        parameters: {
+            query?: {
+                /** @description How many puzzles (default 60) */
+                count?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The puzzles, easiest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Puzzle"][];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+        };
+    };
+    fileRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunRequest"];
+            };
+        };
+        responses: {
+            /** @description The player's record in that mode */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRecord"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    puzzleThemes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The themes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThemeCount"][];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    myProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            401: components["responses"]["Problem"];
         };
     };
     myRecord: {

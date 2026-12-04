@@ -4,11 +4,18 @@
 package testdata
 
 import (
+	_ "embed"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
 )
+
+// Sample is the seed cmd/build-puzzles makes from contracts/fixtures/puzzles/sample.csv: the five
+// hand-checked puzzles the tests are written for, whatever set the service ships.
+//
+//go:embed sample.csv.zst
+var Sample []byte
 
 // Contracts returns the contracts folder or fails the test.
 func Contracts(t testing.TB) string {

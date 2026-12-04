@@ -79,7 +79,19 @@ export type { Explorer, ExplorerDb, ExplorerMove, PopularGame, TopGame } from ".
 /** The opening explorer; a guest reads the masters database too. */
 export const explorer = createExplorerApi(analysis.get);
 
-export type { Attempt, AttemptResult, HistoryPoint, Puzzle, PuzzleRecord } from "./puzzles";
+export type {
+  Attempt,
+  AttemptResult,
+  HistoryPoint,
+  NextFilter,
+  Progress,
+  Puzzle,
+  PuzzleRecord,
+  RunBest,
+  RunMode,
+  RunRecord,
+  ThemeCount,
+} from "./puzzles";
 
 /** Rated puzzles: a signed-in player's own (a guest practises the starter pack, unrated). */
 export const puzzles = createPuzzlesApi(api);

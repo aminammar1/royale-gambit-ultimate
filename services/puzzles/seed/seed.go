@@ -16,8 +16,11 @@ import (
 var Raw []byte
 
 // Puzzles reads the seed, in its order.
-func Puzzles() ([]puzzle.Puzzle, error) {
-	zr, err := zstd.NewReader(bytes.NewReader(Raw))
+func Puzzles() ([]puzzle.Puzzle, error) { return Read(Raw) }
+
+// Read reads a seed file (zstd CSV, as cmd/build-puzzles writes it), in its order.
+func Read(raw []byte) ([]puzzle.Puzzle, error) {
+	zr, err := zstd.NewReader(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}
