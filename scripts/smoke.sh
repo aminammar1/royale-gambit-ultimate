@@ -96,10 +96,14 @@ base=http://localhost:8086
 echo "== puzzles $base"
 curl -fsS "$base/health/ready" >/dev/null
 ptoken=$(curl -fsS -X POST http://localhost:8081/v1/auth/guest | json_field access_token)
-# smp01 from the built-in sample: Rd8 mates; a first try is rated.
-correct=$(curl -fsS -H "Authorization: Bearer $ptoken" -H 'Content-Type: application/json' -d '{"moves":["d1d8"]}' \
-  "$base/v1/puzzles/smp01/attempts" | json_field correct)
-[[ $correct == True || $correct == true ]] || { echo "   solving smp01: correct '$correct', want true"; fail=1; }
+# Whichever set is built in: the next puzzle, solved along its own line (the player's moves are
+# the odd ones); a first try is rated.
+next=$(curl -fsS -H "Authorization: Bearer $ptoken" "$base/v1/puzzles/next")
+pid=$(json_field id <<<"$next")
+solution=$(python3 -c 'import json,sys; print(json.dumps({"moves": json.load(sys.stdin)["moves"][1::2]}))' <<<"$next")
+correct=$(curl -fsS -H "Authorization: Bearer $ptoken" -H 'Content-Type: application/json' -d "$solution" \
+  "$base/v1/puzzles/$pid/attempts" | json_field correct)
+[[ $correct == True || $correct == true ]] || { echo "   solving $pid along its line: correct '$correct', want true"; fail=1; }
 check_metrics "$base"
 contract_check puzzles.yaml "$base" --header "Authorization: Bearer $ptoken"
 
