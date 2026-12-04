@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
@@ -67,14 +67,16 @@ afterEach(() => {
 });
 
 describe("a Puzzle Rush, as a guest", () => {
-  it("plays the pack easiest first: a solve scores, the third mistake ends the run", async () => {
+  it("sets the first puzzle at once, starts on the first move; a solve scores, the third mistake ends it", async () => {
     render(
       <MemoryRouter>
         <RunPage mode="rush" />
       </MemoryRouter>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Start the run" }));
-    await yourMove();
+    // Nothing over the board: the rules read beside it, and the first move starts the run.
+    await waitFor(() => expect(screen.getByText("Your move starts the run.")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: /start/i })).toBeNull();
+    expect(within(screen.getByRole("region", { name: "This puzzle" })).getByText(/Three mistakes/)).toBeTruthy();
 
     // The easiest puzzle, solved along its line.
     const first = practiceLadder()[0];
@@ -95,7 +97,11 @@ describe("a Puzzle Rush, as a guest", () => {
         await new Promise((r) => setTimeout(r, 800));
       });
     }
-    await waitFor(() => expect(screen.getByText("Three strikes.")).toBeTruthy());
+    // The results beside the board, which stays as it was.
+    await waitFor(() =>
+      expect(within(screen.getByRole("region", { name: "This puzzle" })).getByText("Three strikes.")).toBeTruthy(),
+    );
+    expect(board()).toBeTruthy();
     expect(screen.getByText("Practice: not kept.")).toBeTruthy();
     expect(screen.getByLabelText("3 of 3 mistakes")).toBeTruthy();
   }, 20_000);
