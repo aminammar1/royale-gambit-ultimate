@@ -1,6 +1,7 @@
 import { puzzles, type Puzzle } from "../../api";
 import { isApiError } from "../../api/problem";
 import { dailyIndex } from "../../chess/puzzle";
+import type { Level } from "./ladder";
 import starter from "./starter.json";
 
 // Where puzzles come from: the puzzles service for a signed-in player (rated), or the starter pack
@@ -17,8 +18,20 @@ export const localDay = (date = new Date()): string =>
 // done with one (solved, shown or skipped), so opening the page again shows the same one.
 let practiceAt = 0;
 
-/** The practice puzzle to show: the pack in order, then round again. */
-export const currentPractice = (): Puzzle | undefined => STARTER[practiceAt % Math.max(1, STARTER.length)];
+/** What the page asks for: the daily puzzle of a date, or the next of a theme or a level. */
+export type Want = { daily?: string | null; theme?: string | null; level?: Level };
+
+const fits = (p: Puzzle, w: Want) =>
+  (!w.theme || p.themes.includes(w.theme)) && (!w.level || (p.rating >= w.level.from && p.rating < w.level.to));
+
+/** The practice puzzle to show: the pack (or its puzzles that fit) in order, then round again. */
+export function currentPractice(w: Want = {}): Puzzle | undefined {
+  const pool = STARTER.filter((p) => fits(p, w));
+  return pool[practiceAt % Math.max(1, pool.length)];
+}
+
+/** A run's ladder offline: the whole pack, easiest first. */
+export const practiceLadder = (): Puzzle[] => [...STARTER].sort((a, b) => a.rating - b.rating);
 
 /** The player is done with the current practice puzzle. */
 export function advancePractice(): void {
@@ -32,19 +45,22 @@ export const dailyPractice = (date: string): Puzzle | undefined =>
 export type Loaded = { puzzle: Puzzle | undefined; rated: boolean; offline: boolean };
 
 /**
- * A puzzle for the page: the date's when `daily` is given, else the next one. Signed in, from the
- * service (undefined when every puzzle was tried); a failed call falls back to practice.
+ * A puzzle for the page. Signed in, from the service (undefined when every puzzle that fits was
+ * tried); a failed call falls back to practice.
  */
-export async function loadPuzzle(signedIn: boolean, daily?: string | null): Promise<Loaded> {
+export async function loadPuzzle(signedIn: boolean, w: Want = {}): Promise<Loaded> {
+  const practice = () => (w.daily ? dailyPractice(w.daily) : currentPractice(w));
   if (signedIn) {
     try {
-      const puzzle = daily ? (await puzzles.daily(daily)).puzzle : await puzzles.next();
+      const puzzle = w.daily
+        ? (await puzzles.daily(w.daily)).puzzle
+        : await puzzles.next({ theme: w.theme ?? undefined, min: w.level?.from, max: w.level?.to });
       return { puzzle, rated: true, offline: false };
     } catch (error) {
-      if (isApiError(error) && error.kind === "problem" && error.problemType === "no-puzzles" && !daily)
+      if (isApiError(error) && error.kind === "problem" && error.problemType === "no-puzzles" && !w.daily)
         return { puzzle: undefined, rated: true, offline: false };
-      return { puzzle: daily ? dailyPractice(daily) : currentPractice(), rated: false, offline: true };
+      return { puzzle: practice(), rated: false, offline: true };
     }
   }
-  return { puzzle: daily ? dailyPractice(daily) : currentPractice(), rated: false, offline: false };
+  return { puzzle: practice(), rated: false, offline: false };
 }

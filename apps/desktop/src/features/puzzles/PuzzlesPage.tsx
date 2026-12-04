@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { puzzles, type AttemptResult, type Puzzle } from "../../api";
 import { useSession } from "../../api/auth/session";
@@ -19,11 +19,13 @@ import { hintSquare, judge, playerMoves, solution, startPuzzle } from "../../che
 import { useSettings } from "../../db/settings";
 import { Button } from "../../ui/Button";
 import { Kicker } from "../../ui/Kicker";
+import { ProgressBar } from "../../ui/ProgressBar";
 import { Masthead } from "../../ui/Masthead";
 import { ThemedBoard, landingMs, type MoveGesture, type PromotionPiece } from "../board/ThemedBoard";
+import { LEVEL_GOAL, levelByNumber } from "./ladder";
 import { refreshPuzzleRecord, usePuzzleRecord } from "./record";
 import { advancePractice, loadPuzzle, localDay } from "./source";
-import { motifOf, promptOf } from "./themes";
+import { motifOf, promptOf, themeLabel } from "./themes";
 
 type Phase = "loading" | "empty" | "opening" | "yours" | "reply" | "wrong" | "solved" | "shown";
 
@@ -57,6 +59,18 @@ export function PuzzlesPage() {
   const signedIn = useSession((s) => s.status === "signedIn");
   const [params, setParams] = useSearchParams();
   const daily = params.get("daily");
+  const theme = params.get("theme");
+  const levelNo = Number(params.get("level"));
+  const level = levelByNumber(levelNo);
+  const [levelSolved, setLevelSolved] = useState<number>();
+  const countLevel = useCallback(() => {
+    if (!level || !signedIn) return;
+    void puzzles.progress().then(
+      (p) => setLevelSolved(p.bands.find((b) => b.from === level.from)?.solved ?? 0),
+      () => undefined,
+    );
+  }, [level, signedIn]);
+  useEffect(countLevel, [countLevel]);
 
   const [round, setRound] = useState(0);
   const [puzzle, setPuzzle] = useState<Puzzle>();
@@ -80,7 +94,7 @@ export function PuzzlesPage() {
   // A new puzzle: its position first, then the opponent's move glides in.
   useEffect(() => {
     let live = true;
-    void loadPuzzle(signedIn, daily).then(({ puzzle: p, rated: r, offline: o }) => {
+    void loadPuzzle(signedIn, { daily, theme, level }).then(({ puzzle: p, rated: r, offline: o }) => {
       if (!live) return;
       setPuzzle(p);
       setRated(r);
@@ -110,7 +124,9 @@ export function PuzzlesPage() {
       pending.forEach((t) => window.clearTimeout(t));
       timers.current = [];
     };
-  }, [signedIn, daily, round]);
+    // `level` is found again from `levelNo` on each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn, daily, theme, levelNo, round]);
 
   const next = () => {
     if (!rated && !daily) advancePractice();
@@ -143,6 +159,7 @@ export function PuzzlesPage() {
       (r) => {
         setOutcome(r);
         void refreshPuzzleRecord();
+        countLevel();
       },
       () => setOffline(true),
     );
@@ -208,7 +225,7 @@ export function PuzzlesPage() {
     <>
       <Masthead
         kicker="Puzzles"
-        title="Puzzles"
+        title={daily ? "Daily puzzle" : theme ? themeLabel(theme) : level ? `Level ${level.n} · ${level.name}` : "Rated puzzles"}
         dateline={[
           `${edition} edition`,
           editionDate(new Date()),
@@ -217,6 +234,9 @@ export function PuzzlesPage() {
         ]}
         actions={
           <>
+            <Link to="/puzzles" className="label text-ink underline underline-offset-4">
+              All modes
+            </Link>
             <Link to="/settings/board" className="label text-ink underline underline-offset-4">
               Board settings
             </Link>
@@ -283,7 +303,11 @@ export function PuzzlesPage() {
           {phase === "empty" ? (
             <div className="flex h-64 items-center justify-center border border-dashed border-ink-2">
               <p className="font-body text-ink-2 italic">
-                {rated ? "You have tried every puzzle in the set. More go to press soon." : "No puzzles bundled."}
+                {theme || level
+                  ? `No puzzle left to try ${theme ? `in ${themeLabel(theme)}` : `at level ${level?.n}`}${rated ? "" : " among the practice puzzles"}.`
+                  : rated
+                    ? "You have tried every puzzle in the set. More go to press soon."
+                    : "No puzzles bundled."}
               </p>
             </div>
           ) : (
@@ -334,6 +358,16 @@ export function PuzzlesPage() {
                   {daily ? " · Daily" : ""}
                 </span>
               </Kicker>
+              {level && levelSolved !== undefined ? (
+                <div className="mt-3">
+                  <p className="numeric text-[length:var(--text-sm)] text-ink-2">
+                    {levelSolved >= LEVEL_GOAL
+                      ? `Level ${level.n} done: ${levelSolved} solved`
+                      : `Level ${level.n} · ${levelSolved} of ${LEVEL_GOAL} solved`}
+                  </p>
+                  <ProgressBar value={levelSolved / LEVEL_GOAL} label={`Level ${level.n} progress`} className="mt-2" />
+                </div>
+              ) : null}
               <h2 className="mt-4 font-masthead text-[length:var(--text-3xl)] leading-tight font-bold">
                 {promptOf(puzzle.themes, side)}
               </h2>

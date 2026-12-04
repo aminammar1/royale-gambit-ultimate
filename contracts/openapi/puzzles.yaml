@@ -20,6 +20,12 @@ info:
 
     **The daily puzzle** is the same for everyone on a date: a popular puzzle from 1200 to 2000,
     picked from the date alone.
+
+    **Modes.** Themes and levels are rated puzzles too: `next` with a `theme`, or a rating range
+    (`min`, `max`) for a level. A run (Storm: against the clock; Rush: three strikes) is unrated:
+    `GET /v1/puzzles/run` gives a ladder of puzzles rising in rating, the app plays them and checks
+    the moves itself, then files its score with `POST /v1/puzzles/runs`. Runs keep no attempts, so
+    they never use up a player's rated puzzles.
   license: { name: Puzzles from the Lichess database, CC0, url: https://database.lichess.org/#puzzles }
 servers:
   - url: http://localhost:8086
@@ -45,6 +51,8 @@ paths:
       summary: A puzzle near the player's rating that they have not tried yet
       parameters:
         - { name: theme, in: query, description: "Only puzzles with this Lichess theme, e.g. `fork`", schema: { type: string, pattern: "^[A-Za-z0-9]{1,40}$" } }
+        - { name: min, in: query, description: "Only puzzles rated this or more (a level); with `max`, the player's rating is not used", schema: { type: integer, minimum: 0, maximum: 4000 } }
+        - { name: max, in: query, description: "Only puzzles rated below this (a level)", schema: { type: integer, minimum: 0, maximum: 4000 } }
       responses:
         "200": { description: The puzzle, content: { application/json: { schema: { $ref: "#/components/schemas/Puzzle" } } } }
         "400": { $ref: "#/components/responses/Problem" }
@@ -77,6 +85,47 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/puzzles/run:
+    get:
+      operationId: puzzleRun
+      summary: A ladder of puzzles for a run, rising in rating from about 600, tried before or not
+      parameters:
+        - { name: count, in: query, description: "How many puzzles (default 60)", schema: { type: integer, minimum: 1, maximum: 100, default: 60 } }
+      responses:
+        "200":
+          description: The puzzles, easiest first
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Puzzle" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /v1/puzzles/runs:
+    post:
+      operationId: fileRun
+      summary: File a finished run's score; answers the player's best in that mode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RunRequest" }
+      responses:
+        "200": { description: The player's record in that mode, content: { application/json: { schema: { $ref: "#/components/schemas/RunRecord" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /v1/puzzles/themes:
+    get:
+      operationId: puzzleThemes
+      summary: Every theme in the set and how many puzzles have it, most first
+      responses:
+        "200":
+          description: The themes
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/ThemeCount" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
+  /v1/puzzles/me/progress:
+    get:
+      operationId: myProgress
+      summary: The player's first attempts by theme and by 200-point band, and their best runs
+      responses:
+        "200": { description: The progress, content: { application/json: { schema: { $ref: "#/components/schemas/Progress" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
   /v1/puzzles/me:
     get:
       operationId: myRecord
@@ -207,3 +256,58 @@ components:
       properties:
         date: { type: string, format: date }
         rating: { type: integer }
+    Mode:
+      type: string
+      enum: [storm, rush]
+      description: "storm: three minutes, a mistake costs ten seconds; rush: three mistakes end the run"
+    RunRequest:
+      type: object
+      additionalProperties: false
+      required: [mode, score, mistakes, best_combo, duration_ms]
+      properties:
+        mode: { $ref: "#/components/schemas/Mode" }
+        score: { type: integer, minimum: 0, maximum: 100, description: Puzzles solved }
+        mistakes: { type: integer, minimum: 0, maximum: 100 }
+        best_combo: { type: integer, minimum: 0, maximum: 100, description: Most puzzles solved in a row }
+        duration_ms: { type: integer, minimum: 0, maximum: 3600000 }
+    RunBest:
+      type: object
+      required: [score, at, runs]
+      properties:
+        score: { type: integer }
+        at: { type: string, format: date-time, description: When the best was set }
+        runs: { type: integer, description: Runs filed in this mode }
+    RunRecord:
+      type: object
+      required: [mode, best, new_best]
+      properties:
+        mode: { $ref: "#/components/schemas/Mode" }
+        best: { $ref: "#/components/schemas/RunBest" }
+        new_best: { type: boolean, description: This run set the best }
+    ThemeCount:
+      type: object
+      required: [theme, puzzles]
+      properties:
+        theme: { type: string }
+        puzzles: { type: integer }
+    Tried:
+      type: object
+      required: [tried, solved]
+      properties:
+        tried: { type: integer, description: First attempts }
+        solved: { type: integer, description: First attempts solved }
+    Progress:
+      type: object
+      required: [themes, bands, storm, rush]
+      properties:
+        themes:
+          type: array
+          items:
+            allOf: [{ $ref: "#/components/schemas/Tried" }, { type: object, required: [theme], properties: { theme: { type: string } } }]
+        bands:
+          type: array
+          description: By puzzle rating, 200 points wide, lowest first; only bands with an attempt
+          items:
+            allOf: [{ $ref: "#/components/schemas/Tried" }, { type: object, required: [from], properties: { from: { type: integer, description: "The band is from this rating to 199 above" } } }]
+        storm: { oneOf: [{ $ref: "#/components/schemas/RunBest" }, { type: "null" }] }
+        rush: { oneOf: [{ $ref: "#/components/schemas/RunBest" }, { type: "null" }] }
