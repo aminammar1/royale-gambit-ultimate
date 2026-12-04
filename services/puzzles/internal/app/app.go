@@ -202,8 +202,8 @@ func (s *server) next(c *gin.Context) {
 	}{{"min", &f.Min}, {"max", &f.Max}} {
 		if v, given := c.GetQuery(q.name); given {
 			n, err := strconv.Atoi(v)
-			if err != nil || n < 0 || n > 4000 {
-				invalid(c, q.name+" is a rating from 0 to 4000")
+			if err != nil || n < 0 || n > 4000 || (q.name == "max" && n < 1) {
+				invalid(c, q.name+" is a rating from 0 (max: 1) to 4000")
 				return
 			}
 			*q.into = n
@@ -409,13 +409,18 @@ func bestJSON(b *store.Best) any {
 // local-first); check the moves server-side if runs ever get a leaderboard.
 func (s *server) fileRun(c *gin.Context) {
 	var req struct {
-		Mode       *string `json:"mode"`
-		Score      *int    `json:"score"`
-		Mistakes   *int    `json:"mistakes"`
-		BestCombo  *int    `json:"best_combo"`
-		DurationMS *int    `json:"duration_ms"`
+		ID         *uuid.UUID `json:"id"`
+		Mode       *string    `json:"mode"`
+		Score      *int       `json:"score"`
+		Mistakes   *int       `json:"mistakes"`
+		BestCombo  *int       `json:"best_combo"`
+		DurationMS *int       `json:"duration_ms"`
 	}
 	if !decodeBody(c, &req) {
+		return
+	}
+	if req.ID == nil {
+		invalid(c, "id is required: the run's own UUID")
 		return
 	}
 	if req.Mode == nil || (*req.Mode != "storm" && *req.Mode != "rush") {
@@ -433,8 +438,12 @@ func (s *server) fileRun(c *gin.Context) {
 		}
 	}
 	best, newBest, err := s.Store.FileRun(c.Request.Context(), player(c), store.RunScore{
-		Mode: *req.Mode, Score: *req.Score, Mistakes: *req.Mistakes, BestCombo: *req.BestCombo, DurationMS: *req.DurationMS,
+		ID: *req.ID, Mode: *req.Mode, Score: *req.Score, Mistakes: *req.Mistakes, BestCombo: *req.BestCombo, DurationMS: *req.DurationMS,
 	})
+	if errors.Is(err, store.ErrRunTaken) {
+		httpx.Abort(c, httpx.NewProblem(c, http.StatusConflict, "run-taken", "Run already filed", "this run id was filed by someone else or in another mode"))
+		return
+	}
 	if err != nil {
 		s.internal(c, err)
 		return
