@@ -10,6 +10,7 @@ func required(t *testing.T) {
 	t.Setenv("UPSTREAM_AUTH_PROFILE_URL", "http://auth-profile:8081")
 	t.Setenv("UPSTREAM_ANALYSIS_URL", "http://analysis:8084")
 	t.Setenv("UPSTREAM_GAMES_URL", "http://games:8085")
+	t.Setenv("UPSTREAM_PUZZLES_URL", "http://puzzles:8086")
 	t.Setenv("JWKS_URL", "http://auth-profile:8081/.well-known/jwks.json")
 	t.Setenv("REDIS_URL", "redis://redis:6379/0")
 }
@@ -25,7 +26,7 @@ func TestDefaultsAreTheDocumentedOnes(t *testing.T) {
 		t.Fatalf("defaults: %+v", cfg)
 	}
 	if cfg.AuthProfile.String() != "http://auth-profile:8081" || cfg.Analysis.String() != "http://analysis:8084" ||
-		cfg.Games.String() != "http://games:8085" {
+		cfg.Games.String() != "http://games:8085" || cfg.Puzzles.String() != "http://puzzles:8086" {
 		t.Fatalf("upstreams %v %v %v", cfg.AuthProfile, cfg.Analysis, cfg.Games)
 	}
 }
@@ -48,6 +49,7 @@ func TestMissingOrBrokenSettingsStopTheStart(t *testing.T) {
 		"no upstream":   {"UPSTREAM_AUTH_PROFILE_URL", ""},
 		"no analysis":   {"UPSTREAM_ANALYSIS_URL", ""},
 		"no games":      {"UPSTREAM_GAMES_URL", ""},
+		"no puzzles":    {"UPSTREAM_PUZZLES_URL", ""},
 		"no jwks":       {"JWKS_URL", ""},
 		"no redis":      {"REDIS_URL", ""},
 		"relative url":  {"UPSTREAM_AUTH_PROFILE_URL", "auth-profile:8081"},
