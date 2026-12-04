@@ -68,7 +68,9 @@ func (s *Store) Close() { s.pool.Close() }
 // Ping checks the database answers.
 func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 
-// Load adds a seed's puzzles in order, once per seed: puzzles already there keep their number.
+// Load adds a seed's puzzles in order, once per seed: puzzles already there keep their number, new
+// ones are numbered after the highest, in seed order, so a first seed's numbers are its places
+// (1, 2, …) as in the app's starter pack.
 // It answers how many were new (0 when this seed was loaded before).
 func (s *Store) Load(ctx context.Context, seed []byte, puzzles []puzzle.Puzzle) (int, error) {
 	sum := sha256.Sum256(seed)
@@ -90,9 +92,11 @@ func (s *Store) Load(ctx context.Context, seed []byte, puzzles []puzzle.Puzzle) 
 		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"seed"}, cols, pgx.CopyFromRows(rows)); err != nil {
 			return err
 		}
-		tag, err = tx.Exec(ctx, `INSERT INTO puzzles (id, fen, moves, rating, deviation, popularity, plays, themes, game_url)
-			SELECT id, fen, moves, rating, deviation, popularity, plays, themes, game_url FROM seed ORDER BY ord
-			ON CONFLICT (id) DO NOTHING`)
+		tag, err = tx.Exec(ctx, `INSERT INTO puzzles (id, number, fen, moves, rating, deviation, popularity, plays, themes, game_url)
+			OVERRIDING SYSTEM VALUE
+			SELECT id, (SELECT coalesce(max(number), 0) FROM puzzles) + row_number() OVER (ORDER BY ord),
+				fen, moves, rating, deviation, popularity, plays, themes, game_url
+			FROM seed s WHERE NOT EXISTS (SELECT 1 FROM puzzles p WHERE p.id = s.id) ORDER BY ord`)
 		added = int(tag.RowsAffected())
 		return err
 	})

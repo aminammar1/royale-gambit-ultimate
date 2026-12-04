@@ -345,3 +345,20 @@ func TestEventsMatchTheirSchema(t *testing.T) {
 		t.Fatal("no puzzle.attempted event for the attempt")
 	}
 }
+
+func TestSeedNumbersMatchTheStarterPackAndLoadOnce(t *testing.T) {
+	ctx := context.Background()
+	ps, err := seed.Puzzles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range ps {
+		got, err := db.Get(ctx, p.ID)
+		if err != nil || got.Number != i+1 {
+			t.Fatalf("%s: number %d (%v), want its place in the seed, %d", p.ID, got.Number, err, i+1)
+		}
+	}
+	if added, err := db.Load(ctx, seed.Raw, ps); err != nil || added != 0 {
+		t.Fatalf("the same seed again added %d (%v)", added, err)
+	}
+}
