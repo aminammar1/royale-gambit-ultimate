@@ -237,6 +237,11 @@ export function PuzzlesPage() {
             <Link to="/puzzles" className="label text-ink underline underline-offset-4">
               All modes
             </Link>
+            {daily ? (
+              <Link to={`/puzzles/daily?date=${daily}`} className="label text-ink underline underline-offset-4">
+                The calendar
+              </Link>
+            ) : null}
             <Link to="/settings/board" className="label text-ink underline underline-offset-4">
               Board settings
             </Link>

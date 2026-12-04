@@ -19,7 +19,8 @@ info:
     Glicko-1 (`contracts/fixtures/puzzles/rating.json`).
 
     **The daily puzzle** is the same for everyone on a date: a popular puzzle from 1200 to 2000,
-    picked from the date alone.
+    picked from the date alone. `GET /v1/puzzles/me/daily?month=` is the calendar: every day of a
+    month with its puzzle and how the player's first attempt at it went.
 
     **Modes.** Themes and levels are rated puzzles too: `next` with a `theme`, or a rating range
     (`min`, `max`) for a level. A run (Storm: against the clock; Rush: three strikes) is unrated:
@@ -127,6 +128,17 @@ paths:
       responses:
         "200": { description: The progress, content: { application/json: { schema: { $ref: "#/components/schemas/Progress" } } } }
         "401": { $ref: "#/components/responses/Problem" }
+  /v1/puzzles/me/daily:
+    get:
+      operationId: myDailyMonth
+      summary: The daily puzzles of a month, each with the player's result
+      parameters:
+        - { name: month, in: query, required: true, description: "YYYY-MM", schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200": { description: Every day of the month, first to last, content: { application/json: { schema: { $ref: "#/components/schemas/DailyMonth" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/puzzles/me:
     get:
       operationId: myRecord
@@ -198,6 +210,22 @@ components:
       properties:
         date: { type: string, format: date }
         puzzle: { $ref: "#/components/schemas/Puzzle" }
+    DailyDay:
+      type: object
+      required: [date, puzzle, state]
+      properties:
+        date: { type: string, format: date }
+        puzzle: { $ref: "#/components/schemas/Puzzle" }
+        state:
+          type: string
+          enum: [solved, missed, untried]
+          description: "The player's first attempt at the puzzle (on any day, in any mode): solved, missed (wrong, or the solution shown), or none yet"
+    DailyMonth:
+      type: object
+      required: [month, days]
+      properties:
+        month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+        days: { type: array, minItems: 28, maxItems: 31, items: { $ref: "#/components/schemas/DailyDay" } }
     AttemptRequest:
       type: object
       additionalProperties: false
