@@ -9,6 +9,7 @@ import { editionDate, shortDate } from "../../app/editionDate";
 import { usePlayerCard } from "../../app/player";
 import { splitName } from "../../chess/openings";
 import { Masthead } from "../../ui/Masthead";
+import { Segments } from "../../ui/Segments";
 import { PlayerCard } from "../../ui/PlayerCard";
 import { Portrait } from "../../ui/Portrait";
 import { refreshPuzzleRecord, usePuzzleRecord } from "../puzzles/record";
@@ -68,40 +69,6 @@ const SOURCE_NAMES: Record<Source, string> = {
 
 const sideName = (s: "w" | "b") => (s === "w" ? "White" : "Black");
 const plural = (n: number, word: string) => `${n.toLocaleString("en-GB")} ${word}${n === 1 ? "" : "s"}`;
-
-/** A row of choices, one pressed: the Profile's filters and the chart's speeds. */
-function Segments<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: ReadonlyArray<{ value: T; label: string }>;
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div role="group" aria-label={label} className="flex items-center gap-3">
-      <span className="label text-[length:var(--text-xs)] text-ink-2">{label}</span>
-      <span className="flex rounded-[var(--radius)] border border-ink-2">
-        {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            aria-pressed={o.value === value}
-            onClick={() => onChange(o.value)}
-            className={`label border-l border-ink-2 px-3 py-1.5 text-[length:var(--text-xs)] transition-colors duration-150 first:border-l-0 ${
-              o.value === value ? "bg-ink text-paper" : "text-ink hover:bg-paper-2"
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
-      </span>
-    </div>
-  );
-}
 
 /** A section's head: a serif title on a rule, a note at the right. */
 function Head({
