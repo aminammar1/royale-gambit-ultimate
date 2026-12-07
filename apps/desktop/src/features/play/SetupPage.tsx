@@ -449,7 +449,7 @@ function SeatStrip({ side, seat, players, clock }: { side: Side; seat: Seat; pla
             </select>
             <CaretDown aria-hidden size={16} weight="fill" className="pointer-events-none ml-1 shrink-0 text-ink-2" />
           </label>
-          <p className="flex items-center gap-2 text-[length:var(--text-sm)] text-ink-2">
+          <p className="flex items-center gap-2 overflow-hidden text-[length:var(--text-sm)] whitespace-nowrap text-ink-2">
             <SideKing side={side} />
             <span className="label">{SIDE[side]}</span>
             {seat.rating !== undefined ? <span className="numeric">· {seat.rating}</span> : null}
@@ -481,12 +481,15 @@ function PlayerForm({
   onCancel,
   submitLabel,
   prefix,
+  onRemove,
 }: {
   initial: PlayerInput;
   submit: (player: PlayerInput) => Promise<unknown>;
   onDone: () => void;
   onCancel: () => void;
   submitLabel: string;
+  /** An existing player: they can be removed here, away from the row's Edit. */
+  onRemove?: { name: string; remove: () => void };
   prefix: string;
 }) {
   const [name, setName] = useState(initial.name);
@@ -530,7 +533,18 @@ function PlayerForm({
       <p className="font-body text-[length:var(--text-sm)] text-ink-2">
         {error ?? `Rating ${MIN_RATING} to ${MAX_RATING}; rated games move it.`}
       </p>
-      <div className="flex justify-end gap-2">
+      <div className="flex items-center justify-end gap-2">
+        {onRemove ? (
+          <ConfirmButton
+            onConfirm={onRemove.remove}
+            label={`Remove ${onRemove.name}`}
+            armedLabel={`Remove ${onRemove.name}? Click again`}
+            className="label mr-auto flex items-center gap-1.5 rounded-[var(--radius)] border border-transparent px-2 py-1.5 text-[length:var(--text-xs)] text-ink hover:border-ink-2 data-[armed=true]:border-ink"
+          >
+            <Trash aria-hidden size={14} weight="fill" />
+            <span aria-hidden>Remove</span>
+          </ConfirmButton>
+        ) : null}
         <Button variant="ghost" className="px-3 py-1.5" onClick={onCancel}>
           Cancel
         </Button>
@@ -555,6 +569,7 @@ function PlayerRow({ player, no }: { player: LocalPlayer; no: number }) {
           onCancel={() => setEditing(false)}
           submitLabel="Save"
           prefix=""
+          onRemove={{ name: player.name, remove: () => void localGame.removePlayer(player.id) }}
         />
       </li>
     );
@@ -573,25 +588,15 @@ function PlayerRow({ player, no }: { player: LocalPlayer; no: number }) {
         </span>
       </span>
       <span className="numeric text-[length:var(--text-lg)] font-medium text-ink">{player.rating}</span>
-      <span className="flex gap-0.5 opacity-50 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
-        <button
-          type="button"
-          aria-label={`Edit ${player.name}`}
-          title="Edit"
-          onClick={() => setEditing(true)}
-          className="rounded-[var(--radius)] p-1.5 text-ink hover:bg-paper-2"
-        >
-          <PencilSimple aria-hidden size={15} weight="fill" />
-        </button>
-        <ConfirmButton
-          onConfirm={() => void localGame.removePlayer(player.id)}
-          label={`Remove ${player.name}`}
-          armedLabel={`Remove ${player.name}? Click again`}
-          className="label rounded-[var(--radius)] p-1.5 text-ink hover:bg-paper-2 data-[armed=true]:border data-[armed=true]:border-ink data-[armed=true]:px-2"
-        >
-          <Trash aria-hidden size={15} weight="fill" />
-        </ConfirmButton>
-      </span>
+      <button
+        type="button"
+        aria-label={`Edit ${player.name}`}
+        title="Edit the name, rating or picture, or remove"
+        onClick={() => setEditing(true)}
+        className="flex size-9 shrink-0 items-center justify-center rounded-[var(--radius)] border border-transparent text-ink hover:border-ink-2"
+      >
+        <PencilSimple aria-hidden size={16} weight="fill" />
+      </button>
     </li>
   );
 }
@@ -697,7 +702,7 @@ export function SetupPage() {
           <div
             className={`mx-auto w-full min-w-[18rem] ${
               setup.start.kind === "custom"
-                ? "max-w-[min(100%,calc((100vh-24rem)*0.8))]"
+                ? "max-w-[min(100%,calc((100vh-26rem)*0.8))]"
                 : "max-w-[min(100%,calc(100vh-20rem))]"
             }`}
           >
