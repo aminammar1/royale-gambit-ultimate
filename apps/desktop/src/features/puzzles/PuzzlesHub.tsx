@@ -1,16 +1,12 @@
 import { ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link } from "react-router";
-import { puzzles } from "../../api";
 import { useSession } from "../../api/auth/session";
 import { useEdition } from "../../app/edition";
 import { editionDate } from "../../app/editionDate";
 import { Kicker } from "../../ui/Kicker";
 import { Masthead } from "../../ui/Masthead";
 import { ProgressBar } from "../../ui/ProgressBar";
-import { Segments } from "../../ui/Segments";
-import { RatingChart } from "../profile/RatingChart";
-import type { Point } from "../profile/stats";
 import { DailyPuzzle, useDailyPuzzle } from "./DailyPuzzle";
 import { levelStates, rankOf } from "./ladder";
 import { usePuzzleProgress } from "./progress";
@@ -30,24 +26,6 @@ export function PuzzlesHub() {
     void refreshPuzzleRecord();
     void usePuzzleProgress.getState().refresh();
   }, [signedIn]);
-
-  // The rating over a chosen span, as Chess.com draws it (the history goes back a year at most).
-  const [span, setSpan] = useState("30");
-  const [history, setHistory] = useState<{ span: string; points: Point[] }>();
-  useEffect(() => {
-    if (!signedIn) return;
-    let live = true;
-    const done = (points: Point[]) => live && setHistory({ span, points });
-    puzzles.history(Number(span)).then(
-      (h) => done(h.map((p) => ({ at: Date.parse(`${p.date}T12:00:00`), rating: p.rating }))),
-      () => done([]),
-    );
-    return () => {
-      live = false;
-    };
-  }, [signedIn, span]);
-  const points = history?.span === span ? history.points : [];
-  const ratings = points.map((p) => p.rating);
 
   const rating = record?.rating.rating;
   const rank = rating !== undefined ? rankOf(rating) : undefined;
@@ -209,49 +187,6 @@ export function PuzzlesHub() {
           <DailyPuzzle date={daily.date} puzzle={daily.puzzle} />
         </section>
       </div>
-      {signedIn ? (
-        <section aria-labelledby="over-time" className="border-t-2 border-ink py-6">
-          <div className="flex flex-wrap items-baseline justify-between gap-4">
-            <h2 id="over-time" className="font-masthead text-[length:var(--text-2xl)] font-bold">
-              Rating over time
-            </h2>
-            <Segments
-              label="Span"
-              value={span}
-              onChange={setSpan}
-              options={[
-                { value: "7", label: "Week" },
-                { value: "30", label: "Month" },
-                { value: "91", label: "3 months" },
-                { value: "366", label: "Year" },
-              ]}
-            />
-          </div>
-          {points.length > 1 ? (
-            <dl className="numeric mt-3 flex gap-8 text-[length:var(--text-sm)] text-ink-2">
-              {[
-                ["Change", signedChange((points.at(-1)?.rating ?? 0) - (points[0]?.rating ?? 0))],
-                ["Best", String(Math.max(...ratings))],
-                ["Lowest", String(Math.min(...ratings))],
-              ].map(([term, value]) => (
-                <div key={term} className="flex gap-2">
-                  <dt className="label text-[length:var(--text-xs)]">{term}</dt>
-                  <dd className="text-ink">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
-          <div className="mt-4">
-            <RatingChart
-              points={points}
-              label="Puzzle rating"
-              empty="No rated puzzle in this span: the line starts with your first."
-            />
-          </div>
-        </section>
-      ) : null}
     </>
   );
 }
-
-const signedChange = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "±0");
