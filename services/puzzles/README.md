@@ -8,8 +8,8 @@ through an outbox. Consumes nothing: a player's rating row is made at their firs
 - **Checking:** the player's moves are replayed with `corentings/chess` (ADR-03); any checkmating move
   solves a puzzle, even off the line (alternative mates). Only the first attempt at a puzzle counts and
   is stored; sending it again answers the same; later tries are checked and change nothing.
-- **Rating:** Glicko-1 against the puzzle's Lichess rating, start 1500 / deviation 200, deviation kept
-  in [60, 350], provisional above 110 (`contracts/fixtures/puzzles/rating.json`). A hint or the solution
+- **Rating:** Glicko-1 against the puzzle's Lichess rating, start 1500 / deviation 100 (about 26 points a puzzle at first, 7 when settled), deviation kept
+  in [50, 350], provisional above 75; a deviation stored before is brought down to 100 at the next attempt (`contracts/fixtures/puzzles/rating.json`). A hint or the solution
   makes the attempt unrated; a hint also ends the streak.
 - **Daily puzzle:** a popular puzzle from 1200 to 2000, picked by an FNV hash of the date.
 

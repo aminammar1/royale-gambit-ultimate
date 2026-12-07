@@ -240,7 +240,7 @@ components:
       properties:
         rating: { type: integer }
         deviation: { type: integer }
-        provisional: { type: boolean, description: "Deviation above 110: too few puzzles yet to trust the number" }
+        provisional: { type: boolean, description: "Deviation above 75: too few puzzles yet to trust the number (about ten)" }
     AttemptResult:
       type: object
       required: [correct, rated, rating_before, rating, streak, solution]

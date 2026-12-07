@@ -122,12 +122,13 @@ type Result struct {
 
 // Start is a new player's rating; Floor and Ceiling bound the deviation; a player is provisional
 // while their deviation is above ProvisionalAbove (contracts/fixtures/puzzles/rating.json).
-var Start = Rating{1500, 200}
+// A first puzzle at the player's level moves them about 26 points, a settled player about 7.
+var Start = Rating{1500, 100}
 
 const (
-	Floor            = 60
+	Floor            = 50
 	Ceiling          = 350
-	ProvisionalAbove = 110
+	ProvisionalAbove = 75
 )
 
 var q = math.Ln10 / 400

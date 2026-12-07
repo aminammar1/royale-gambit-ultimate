@@ -315,6 +315,10 @@ func TestAttemptsRateOnceAndStreak(t *testing.T) {
 		!first.Rating.Provisional || first.Streak != 1 || len(first.Solution) != 2 {
 		t.Fatalf("first: %+v", first)
 	}
+	// A first solve moves a new player a measured step, not the 85 points a deviation of 200 gave.
+	if gain := first.Rating.Rating - 1500; gain > 40 {
+		t.Fatalf("a first solve gained %d", gain)
+	}
 	if again := attempt(t, u, "smp02", `{"moves":["e1e8"]}`); !reflect.DeepEqual(again, first) {
 		t.Fatalf("the same request again: %+v, want %+v", again, first)
 	}

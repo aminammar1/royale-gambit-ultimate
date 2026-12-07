@@ -273,7 +273,7 @@ export interface components {
         Rating: {
             rating: number;
             deviation: number;
-            /** @description Deviation above 110: too few puzzles yet to trust the number */
+            /** @description Deviation above 75: too few puzzles yet to trust the number (about ten) */
             provisional: boolean;
         };
         AttemptResult: {
