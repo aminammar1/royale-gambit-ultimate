@@ -62,11 +62,7 @@ export function ScoreSheet({
     );
 
   if (list.length === 0) {
-    return (
-      <p className="mt-4 font-body text-[length:var(--text-sm)] text-ink-2 italic">
-        {empty}
-      </p>
-    );
+    return <p className="mt-4 font-body text-[length:var(--text-sm)] text-ink-2 italic">{empty}</p>;
   }
   return (
     <ol className="mt-2 max-h-[min(46vh,30rem)] overflow-y-auto" aria-label="Moves">

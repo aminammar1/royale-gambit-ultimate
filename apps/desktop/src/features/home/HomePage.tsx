@@ -10,6 +10,7 @@ import { Kicker } from "../../ui/Kicker";
 import { DailyPuzzle, useDailyPuzzle } from "../puzzles/DailyPuzzle";
 import { dayMonth, printedResult, useOpenGame } from "../profile/ProfilePage";
 import { useMyGames } from "../profile/myGames";
+import { useAccountSyncOnOpen } from "../profile/sync";
 import { Masthead } from "../../ui/Masthead";
 
 const HEADLINES: ReadonlyArray<{
@@ -56,13 +57,19 @@ export function HomePage() {
   const username = usePlayerName();
   const daily = useDailyPuzzle();
   const mine = useMyGames();
+  useAccountSyncOnOpen(mine.list, mine.loading);
   const open = useOpenGame();
   return (
     <>
       <Masthead
         kicker="Front page"
         title="Royale Gambit Ultimate"
-        dateline={[`${edition} edition`, editionDate(now), daily.puzzle ? `No. ${daily.puzzle.number}` : "No. —", `${greeting(now)}, ${username ?? "Guest"}`]}
+        dateline={[
+          `${edition} edition`,
+          editionDate(now),
+          daily.puzzle ? `Daily puzzle rated ${daily.puzzle.rating}` : "Daily puzzle",
+          `${greeting(now)}, ${username ?? "Guest"}`,
+        ]}
         actions={
           <ul aria-label="Today’s champions" className="flex gap-2">
             {championsOfTheDay(now, 3).map((champion) => (
@@ -145,7 +152,9 @@ export function HomePage() {
                         title="Open in Analysis"
                       >
                         <span className="block font-body font-semibold">vs {g.opponent}</span>
-                        <span className="block font-label text-[length:var(--text-sm)] text-ink-2">{g.opening ?? "—"}</span>
+                        <span className="block font-label text-[length:var(--text-sm)] text-ink-2">
+                          {g.opening ?? "—"}
+                        </span>
                       </button>
                     </td>
                     <td className="numeric py-3 text-right align-top whitespace-nowrap">

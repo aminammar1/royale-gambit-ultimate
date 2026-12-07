@@ -66,6 +66,8 @@ type Props = {
   lastMove?: { from: string; to: string };
   /** The king's square when the side to move is in check. */
   check?: string;
+  /** A square a hint points at (the piece to move), coloured whole. */
+  hint?: string;
   /** The square of the picked piece (click or drag). */
   selected?: string;
   /** Where the picked piece can go. */
@@ -75,6 +77,8 @@ type Props = {
   /** False for a board only to look at: nothing is picked up. */
   interactive?: boolean;
   arrows?: readonly BoardArrow[];
+  /** Arrows shown as if the player had drawn them (the Board & pieces preview). */
+  drawn?: readonly Drawing[];
   /** A pawn waiting on the last rank: the pieces it may become stand over the board there. */
   promotion?: { square: string; color: "w" | "b" };
   /** The piece chosen, or undefined when the player pressed elsewhere or Escape. */
@@ -145,6 +149,8 @@ type Drag = { from: string; piece: string; moved: boolean };
  * corners, the last move and the picked piece tinted, check as a red glow, engine arrows. Only the
  * side to move can pick up a piece. The right button draws arrows and circles (a left press wipes them); right-click drops the pick.
  */
+const NO_DRAWINGS: readonly Drawing[] = [];
+
 export function ThemedBoard({
   fen,
   orientation,
@@ -152,12 +158,14 @@ export function ThemedBoard({
   lastMove,
   check,
   selected,
+  hint,
   targets = [],
   onPick,
   interactive = true,
   arrows = [],
   promotion,
   onPromote,
+  drawn = NO_DRAWINGS,
   display,
   id = "board",
   label,
@@ -349,13 +357,14 @@ export function ThemedBoard({
       add(lastMove.to, fill(lastMove.to, highlight, 50, 18));
     }
     if (selected) add(selected, fill(selected, highlight, 72, 30));
+    if (hint) add(hint, fill(hint, "green", 75, 40));
     // Squares marked with the right button, filled whole, as on chess sites.
     for (const d of view.drawings) if (d.from === d.to) add(d.from, fill(d.from, markColour, 80, 45));
     if (show.legalMoves) for (const t of targets) add(t.square, t.capture ? ring(t.square) : dot(t.square));
     if (check)
       add(check, "radial-gradient(circle, color-mix(in srgb, var(--accent) 45%, transparent) 0%, transparent 70%)");
     return layers;
-  }, [lastMove, check, selected, targets, show.lastMove, show.legalMoves, highlight, markColour, view.drawings]);
+  }, [lastMove, check, selected, hint, targets, show.lastMove, show.legalMoves, highlight, markColour, view.drawings]);
 
   const cells = useMemo(
     () =>
@@ -534,7 +543,7 @@ export function ThemedBoard({
         {/* Keyed by position: each position gets a fresh layer, so nothing drawn for the last one stays. */}
         {show.arrows ? <ArrowLayer key={fen} arrows={arrows} flipped={orientation === "black"} /> : null}
         <DrawingLayer
-          drawings={view.drawings.filter((d) => d.from !== d.to)}
+          drawings={[...drawn, ...view.drawings.filter((d) => d.from !== d.to)]}
           pending={drawFrom && hover && hover !== drawFrom ? { from: drawFrom, to: hover } : undefined}
           flipped={orientation === "black"}
         />

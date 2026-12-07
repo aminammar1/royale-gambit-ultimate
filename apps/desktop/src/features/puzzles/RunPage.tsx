@@ -44,6 +44,8 @@ type Step = "opening" | "yours" | "reply" | "missed";
 /**
  * A run (Storm or Rush): a ladder of puzzles rising in rating, played back to back. Unrated; the
  * app checks the moves with the same rules as the service, then files the score when signed in.
+ * As on Lichess, nothing covers the board: the first puzzle is set up at once and the first move
+ * starts the clock; the rules and the results read in the side column.
  */
 export function RunPage({ mode }: { mode: RunMode }) {
   const edition = useEdition();
@@ -57,7 +59,7 @@ export function RunPage({ mode }: { mode: RunMode }) {
   const [step, setStep] = useState<Step>("opening");
   const [selected, setSelected] = useState<string>();
   const [filed, setFiled] = useState<RunRecord>();
-  const [log, setLog] = useState<Array<{ number: number; rating: number; ok: boolean }>>([]);
+  const [log, setLog] = useState<Array<{ id: string; label: string; rating: number; ok: boolean }>>([]);
   const timers = useRef<number[]>([]);
   // A solve or a miss waiting to be counted: the clock does not end the run under it.
   const pending = useRef(false);
@@ -70,7 +72,7 @@ export function RunPage({ mode }: { mode: RunMode }) {
   useEffect(() => clear, []);
   useEffect(() => void usePuzzleProgress.getState().refresh(), [signedIn]);
 
-  const puzzle = run && ladder && !run.over ? ladder[run.index] : undefined;
+  const puzzle = ladder && !run?.over ? ladder[run?.index ?? 0] : undefined;
 
   // The clock: every quarter second, and the run ends when it runs out.
   useEffect(() => {
@@ -120,7 +122,9 @@ export function RunPage({ mode }: { mode: RunMode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over]);
 
+  /** A fresh ladder on the board; the clock waits for the first move. */
   const begin = async () => {
+    setRun(undefined);
     setFiled(undefined);
     setRunId(crypto.randomUUID());
     setLog([]);
@@ -136,10 +140,15 @@ export function RunPage({ mode }: { mode: RunMode }) {
     if (offline || l.length === 0) l = practiceLadder();
     setPractice(offline);
     setLadder(l);
-    const t = Date.now();
-    setNow(t);
-    setRun(startRun(mode, t));
   };
+
+  // The ladder is set up on arrival, and again with the player's sign-in.
+  useEffect(() => {
+    const id = window.setTimeout(() => void begin(), 0);
+    return () => window.clearTimeout(id);
+    // `begin` reads the sign-in it is set up for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn]);
 
   const fen = fenAt(game, game.plies.length);
   // After the run, the board stays as the last puzzle was played.
@@ -150,7 +159,7 @@ export function RunPage({ mode }: { mode: RunMode }) {
   const last = game.plies.at(-1);
 
   const move = (from: string, to: string, gesture: MoveGesture): boolean => {
-    if (!puzzle || !run || !ladder || step !== "yours") return false;
+    if (!puzzle || !ladder || step !== "yours") return false;
     // Runs are fast, so no picker: a pawn reaching the last rank becomes what the line asks for
     // when it is the line's move (an underpromotion puzzle stays solvable), else a queen.
     const want = puzzle.moves[game.plies.length];
@@ -163,6 +172,12 @@ export function RunPage({ mode }: { mode: RunMode }) {
     const r = judge(puzzle, game, from + to + promo);
     setSelected(undefined);
     if (r.game === game) return false;
+    // The first move starts the run, and its clock.
+    if (!run) {
+      const t = Date.now();
+      setNow(t);
+      setRun(startRun(mode, t));
+    }
     const shown = r.verdict === "continue" ? { ...r.game, plies: r.game.plies.slice(0, -1) } : r.game;
     setGame(shown);
     sound(shown, gesture === "drop" ? 0 : landingMs());
@@ -175,7 +190,7 @@ export function RunPage({ mode }: { mode: RunMode }) {
         setStep("yours");
       }, landingMs() + 120);
     } else if (r.verdict === "solved") {
-      setLog((l) => [{ number: puzzle.number, rating: puzzle.rating, ok: true }, ...l]);
+      setLog((l) => [{ id: puzzle.id, label: motifOf(puzzle.themes).label, rating: puzzle.rating, ok: true }, ...l]);
       // Counted at the time of the move, after the move is seen.
       pending.current = true;
       later(() => {
@@ -184,7 +199,7 @@ export function RunPage({ mode }: { mode: RunMode }) {
       }, landingMs() + 150);
       setStep("reply");
     } else {
-      setLog((l) => [{ number: puzzle.number, rating: puzzle.rating, ok: false }, ...l]);
+      setLog((l) => [{ id: puzzle.id, label: motifOf(puzzle.themes).label, rating: puzzle.rating, ok: false }, ...l]);
       setStep("missed");
       pending.current = true;
       later(() => {
@@ -277,36 +292,29 @@ export function RunPage({ mode }: { mode: RunMode }) {
               interactive={!!puzzle && step === "yours"}
               label={`Board, ${side === "w" ? "White" : "Black"} to move${check ? ", in check" : ""}`}
             />
-            {!run || run.over ? (
-              <div className="absolute inset-0 flex items-center justify-center bg-paper/90">
-                <div className="w-[min(26rem,90%)] border-[3px] border-double border-ink bg-paper p-6">
-                  {!run ? (
-                    <>
-                      <Kicker>{NAMES[mode]}</Kicker>
-                      <p className="mt-4 font-body text-[length:var(--text-lg)]">{RULES[mode]}</p>
-                      {best ? (
-                        <p className="numeric mt-3 text-ink-2">
-                          Your best: {best.score} · {best.runs} run{best.runs === 1 ? "" : "s"}
-                        </p>
-                      ) : null}
-                      <Button variant="primary" className="mt-5" onClick={() => void begin()} autoFocus>
-                        Start the run
-                      </Button>
-                    </>
-                  ) : (
-                    <Results run={run} filed={filed} practice={practice || !signedIn} again={() => void begin()} />
-                  )}
-                </div>
-              </div>
-            ) : null}
           </div>
         </section>
 
         <section aria-label="This puzzle" className="border-l border-rule pl-8">
+          {run?.over ? (
+            <div className="mb-6">
+              <Results run={run} filed={filed} practice={practice || !signedIn} again={() => void begin()} />
+            </div>
+          ) : !run ? (
+            <div className="mb-6 border-b border-ink pb-4">
+              <Kicker>{NAMES[mode]}</Kicker>
+              <p className="mt-3 font-body text-[length:var(--text-lg)]">{RULES[mode]}</p>
+              {best ? (
+                <p className="numeric mt-2 text-ink-2">
+                  Your best: {best.score} · {best.runs} run{best.runs === 1 ? "" : "s"}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {puzzle ? (
             <>
               <Kicker aside={`${puzzle.rating}`}>
-                Puzzle {run ? run.index + 1 : ""} · {motifOf(puzzle.themes).label}
+                Puzzle {(run?.index ?? 0) + 1} · {motifOf(puzzle.themes).label}
               </Kicker>
               <h2 className="mt-4 font-masthead text-[length:var(--text-2xl)] leading-tight font-bold">
                 {promptOf(puzzle.themes, side)}
@@ -325,8 +333,12 @@ export function RunPage({ mode }: { mode: RunMode }) {
                   <>
                     <span aria-hidden>✓ </span>Good.
                   </>
-                ) : (
+                ) : run ? (
                   "Your move."
+                ) : (
+                  <span className="font-semibold not-italic">
+                    Your move{mode === "storm" ? " starts the clock" : " starts the run"}.
+                  </span>
                 )}
               </p>
             </>
@@ -334,12 +346,15 @@ export function RunPage({ mode }: { mode: RunMode }) {
           {log.length ? (
             <ul className="mt-6 border-t border-ink" aria-label="This run">
               {log.slice(0, 12).map((e, i) => (
-                <li key={log.length - i} className="flex items-baseline gap-3 border-b border-rule py-2 font-body">
+                <li
+                  key={`${log.length - i}${e.id}`}
+                  className="flex items-baseline gap-3 border-b border-rule py-2 font-body"
+                >
                   <span aria-hidden className={e.ok ? "text-ink" : "text-accent"}>
                     {e.ok ? "✓" : "✗"}
                   </span>
                   <span className="sr-only">{e.ok ? "Solved:" : "Missed:"}</span>
-                  <span className="flex-1">No. {e.number}</span>
+                  <span className="flex-1">{e.label}</span>
                   <span className="numeric text-ink-2">{e.rating}</span>
                 </li>
               ))}
@@ -369,7 +384,7 @@ function Results({
       <Kicker>{why}</Kicker>
       <p className="numeric mt-3 text-[4rem] leading-none">{run.score}</p>
       <p className="font-body text-ink-2">solved</p>
-      {filed?.new_best ? (
+      {filed?.new_best && run.score > 0 ? (
         <p className="mt-2 font-masthead text-[length:var(--text-xl)] font-bold">A new best.</p>
       ) : filed ? (
         <p className="numeric mt-2 text-ink-2">Your best: {filed.best.score}</p>
@@ -379,16 +394,16 @@ function Results({
       <dl className="mt-4 grid grid-cols-3 border-y border-rule">
         {[
           ["Mistakes", run.mistakes],
-          ["Best combo", run.bestCombo],
+          ["Combo", run.bestCombo],
           ["Hardest", run.top || "—"],
         ].map(([term, value], i) => (
           <div key={term} className={`px-2 py-2 ${i ? "border-l border-rule" : ""}`}>
-            <dt className="label text-ink-2">{term}</dt>
+            <dt className="label text-[length:var(--text-xs)] whitespace-nowrap text-ink-2">{term}</dt>
             <dd className="numeric text-[length:var(--text-xl)]">{value}</dd>
           </div>
         ))}
       </dl>
-      <div className="mt-5 flex gap-2">
+      <div className="mt-5 flex flex-wrap gap-2 whitespace-nowrap">
         <Button variant="primary" onClick={again} autoFocus>
           Play again
         </Button>

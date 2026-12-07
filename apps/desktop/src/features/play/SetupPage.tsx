@@ -6,13 +6,13 @@ import {
   HourglassMedium,
   Infinity as Endless,
   PencilSimple,
+  Trash,
   Play,
   RocketLaunch,
   Shuffle,
   SlidersHorizontal,
   SquaresFour,
   Timer,
-  Trash,
   Trophy,
   UserPlus,
   UsersThree,
@@ -32,7 +32,6 @@ import { Masthead } from "../../ui/Masthead";
 import { ThemedBoard } from "../board/ThemedBoard";
 import { piecesFor } from "../board/pieces";
 import { Avatar, AvatarPicker } from "./avatars";
-import { ConfirmButton } from "../library/ConfirmButton";
 import { categoryOf, controlLabel, formatClock, type Side, type TimeControl } from "./clock";
 import { eloChange, signed } from "./elo";
 import {
@@ -449,7 +448,7 @@ function SeatStrip({ side, seat, players, clock }: { side: Side; seat: Seat; pla
             </select>
             <CaretDown aria-hidden size={16} weight="fill" className="pointer-events-none ml-1 shrink-0 text-ink-2" />
           </label>
-          <p className="flex items-center gap-2 text-[length:var(--text-sm)] text-ink-2">
+          <p className="flex items-center gap-2 overflow-hidden text-[length:var(--text-sm)] whitespace-nowrap text-ink-2">
             <SideKing side={side} />
             <span className="label">{SIDE[side]}</span>
             {seat.rating !== undefined ? <span className="numeric">· {seat.rating}</span> : null}
@@ -530,7 +529,7 @@ function PlayerForm({
       <p className="font-body text-[length:var(--text-sm)] text-ink-2">
         {error ?? `Rating ${MIN_RATING} to ${MAX_RATING}; rated games move it.`}
       </p>
-      <div className="flex justify-end gap-2">
+      <div className="flex items-center justify-end gap-2">
         <Button variant="ghost" className="px-3 py-1.5" onClick={onCancel}>
           Cancel
         </Button>
@@ -544,54 +543,84 @@ function PlayerForm({
 
 /** One player in the list: picture, name, games, rating; edited in place. */
 function PlayerRow({ player, no }: { player: LocalPlayer; no: number }) {
-  const [editing, setEditing] = useState(false);
-  if (editing)
+  const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
+  if (mode === "edit")
     return (
       <li className="border-b border-rule px-4 last:border-b-0">
         <PlayerForm
           initial={player}
           submit={(p) => localGame.updatePlayer(player.id, p)}
-          onDone={() => setEditing(false)}
-          onCancel={() => setEditing(false)}
+          onDone={() => setMode("view")}
+          onCancel={() => setMode("view")}
           submitLabel="Save"
           prefix=""
         />
       </li>
     );
+  const action =
+    "flex size-9 shrink-0 items-center justify-center rounded-[var(--radius)] border border-ink-2 text-ink transition-colors duration-150 hover:border-ink hover:bg-paper-2";
   return (
     <li
       aria-label={`No. ${no}, ${player.name}, ${player.rating}`}
-      className="group flex items-center gap-3 border-b border-rule px-4 py-2.5 last:border-b-0"
+      className="flex min-h-[4.25rem] items-center gap-3 border-b border-rule px-4 py-2.5 last:border-b-0"
     >
       <Avatar name={player.name} avatar={player.avatar} size={40} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-masthead text-[length:var(--text-lg)] leading-tight font-bold text-ink">
-          {player.name}
-        </span>
-        <span className="block truncate font-body text-[length:var(--text-sm)] text-ink-2">
-          {player.games === 0 ? "No rated games yet" : `${player.games} rated game${player.games === 1 ? "" : "s"}`}
-        </span>
-      </span>
-      <span className="numeric text-[length:var(--text-lg)] font-medium text-ink">{player.rating}</span>
-      <span className="flex gap-0.5 opacity-50 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
-        <button
-          type="button"
-          aria-label={`Edit ${player.name}`}
-          title="Edit"
-          onClick={() => setEditing(true)}
-          className="rounded-[var(--radius)] p-1.5 text-ink hover:bg-paper-2"
+      {mode === "remove" ? (
+        // Asked in the row itself, the safe choice first and focused; Escape keeps them.
+        <div
+          role="group"
+          aria-label={`Remove ${player.name}?`}
+          onKeyDown={(e) => e.key === "Escape" && setMode("view")}
+          className="min-w-0 flex-1"
         >
-          <PencilSimple aria-hidden size={15} weight="fill" />
-        </button>
-        <ConfirmButton
-          onConfirm={() => void localGame.removePlayer(player.id)}
-          label={`Remove ${player.name}`}
-          armedLabel={`Remove ${player.name}? Click again`}
-          className="label rounded-[var(--radius)] p-1.5 text-ink hover:bg-paper-2 data-[armed=true]:border data-[armed=true]:border-ink data-[armed=true]:px-2"
-        >
-          <Trash aria-hidden size={15} weight="fill" />
-        </ConfirmButton>
-      </span>
+          <span className="block font-masthead text-[length:var(--text-lg)] leading-tight font-bold break-words text-ink">
+            Remove {player.name}?
+          </span>
+          <span className="block font-body text-[length:var(--text-sm)] text-ink-2">
+            Their games stay in the record.
+          </span>
+          <span className="mt-2 flex justify-end gap-2">
+            <Button variant="ghost" className="px-3 py-1.5" autoFocus onClick={() => setMode("view")}>
+              Keep
+            </Button>
+            <Button variant="primary" className="px-4 py-1.5" onClick={() => void localGame.removePlayer(player.id)}>
+              Remove
+            </Button>
+          </span>
+        </div>
+      ) : (
+        <>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-masthead text-[length:var(--text-lg)] leading-tight font-bold text-ink">
+              {player.name}
+            </span>
+            <span className="block truncate font-body text-[length:var(--text-sm)] text-ink-2">
+              {player.games === 0 ? "No rated games yet" : `${player.games} rated game${player.games === 1 ? "" : "s"}`}
+            </span>
+          </span>
+          <span className="numeric shrink-0 text-[length:var(--text-lg)] font-medium text-ink">{player.rating}</span>
+          <span className="ml-1 flex shrink-0 gap-2">
+            <button
+              type="button"
+              aria-label={`Edit ${player.name}`}
+              title="Edit the name, rating or picture"
+              onClick={() => setMode("edit")}
+              className={action}
+            >
+              <PencilSimple aria-hidden size={16} weight="fill" />
+            </button>
+            <button
+              type="button"
+              aria-label={`Remove ${player.name}`}
+              title="Remove from this computer"
+              onClick={() => setMode("remove")}
+              className={action}
+            >
+              <Trash aria-hidden size={16} weight="fill" />
+            </button>
+          </span>
+        </>
+      )}
     </li>
   );
 }
@@ -693,7 +722,14 @@ export function SetupPage() {
 
       <div className="mx-auto grid max-w-[max(18rem,min(40rem,calc(100vh-20rem)))] gap-8 py-6 @4xl:max-w-none @4xl:grid-cols-[minmax(0,1fr)_22rem] @6xl:grid-cols-[minmax(0,1fr)_25rem]">
         <section aria-label="Start position" className="min-w-0">
-          <div className="mx-auto w-full max-w-[min(100%,calc(100vh-20rem))] min-w-[18rem]">
+          {/* Set up adds a tray of pieces above and below: the board shrinks so all of it fits the window. */}
+          <div
+            className={`mx-auto w-full min-w-[18rem] ${
+              setup.start.kind === "custom"
+                ? "max-w-[min(100%,calc((100vh-26rem)*0.8))]"
+                : "max-w-[min(100%,calc(100vh-20rem))]"
+            }`}
+          >
             <SeatStrip side="b" seat={seats.b} players={players} clock={clockFace} />
             {setup.start.kind === "custom" ? (
               <PositionEditor
