@@ -4,6 +4,7 @@ import { createHashRouter, RouterProvider } from "react-router";
 import { LibraryPage } from "./features/library/LibraryPage";
 import { AnalysisPage } from "./features/analysis/AnalysisPage";
 import { PlayPage } from "./features/play/PlayPage";
+import { ProfilePage } from "./features/profile/ProfilePage";
 import { PuzzlesPage } from "./features/puzzles/PuzzlesPage";
 import { BoardSettingsPage } from "./features/settings/BoardSettingsPage";
 import { AppShell, OnboardingShell } from "./app/AppShell";
@@ -38,6 +39,7 @@ const router = createHashRouter([
           { path: "/play", element: <PlayPage /> },
           { path: "/analyze", element: <AnalysisPage /> },
           { path: "/puzzles", element: <PuzzlesPage /> },
+          { path: "/profile", element: <ProfilePage /> },
           { path: "/library", element: <LibraryPage /> },
           { path: "/settings", element: <SettingsPage /> },
           { path: "/settings/board", element: <BoardSettingsPage /> },
