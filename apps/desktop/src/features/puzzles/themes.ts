@@ -42,3 +42,53 @@ export function promptOf(themes: readonly string[], side: "w" | "b"): string {
   if (themes.includes("equality")) return `${who} to move and hold.`;
   return `${who} to move and win.`;
 }
+
+/** Theme keys the Themes page offers, grouped as Lichess groups them. */
+export const THEME_GROUPS: ReadonlyArray<{ title: string; themes: readonly string[] }> = [
+  {
+    title: "Motifs",
+    themes: ["fork", "pin", "skewer", "discoveredAttack", "doubleCheck", "hangingPiece", "trappedPiece", "sacrifice"],
+  },
+  {
+    title: "Advanced",
+    themes: ["deflection", "attraction", "clearance", "interference", "quietMove", "xRayAttack", "zugzwang", "intermezzo"],
+  },
+  {
+    title: "Mates",
+    themes: ["mateIn1", "mateIn2", "mateIn3", "backRankMate", "smotheredMate", "anastasiaMate", "arabianMate", "hookMate"],
+  },
+  {
+    title: "Phases",
+    themes: ["opening", "middlegame", "endgame", "rookEndgame", "pawnEndgame", "queenEndgame", "knightEndgame", "bishopEndgame"],
+  },
+  { title: "Goals and length", themes: ["promotion", "defensiveMove", "equality", "crushing", "oneMove", "short", "long", "veryLong"] },
+];
+
+const EXTRA: Record<string, string> = {
+  xRayAttack: "X-ray",
+  zugzwang: "Zugzwang",
+  intermezzo: "In-between move",
+  anastasiaMate: "Anastasia's mate",
+  arabianMate: "Arabian mate",
+  hookMate: "Hook mate",
+  opening: "Opening",
+  middlegame: "Middlegame",
+  rookEndgame: "Rook endgame",
+  pawnEndgame: "Pawn endgame",
+  queenEndgame: "Queen endgame",
+  knightEndgame: "Knight endgame",
+  bishopEndgame: "Bishop endgame",
+  equality: "Hold the draw",
+  crushing: "Crushing",
+  advantage: "Advantage",
+  oneMove: "One move",
+  short: "Short",
+  long: "Long",
+  veryLong: "Very long",
+  mate: "Mate",
+};
+
+/** A theme key's name: "Fork", "Mate in two", "Rook endgame". */
+export function themeLabel(key: string): string {
+  return MOTIFS.find(([k]) => k === key)?.[1] ?? EXTRA[key] ?? key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+}

@@ -56,6 +56,10 @@ func TestSameInputSameOutput(t *testing.T) {
 	if len(ids) != 5 {
 		t.Fatalf("seed %v: want the 5 sample puzzles, without the broken and the rare one", ids)
 	}
+	// The services' tests load this seed (internal/testdata): it is the builder's, from the sample.
+	if sampleSeed, _ := buildFrom(t, string(raw)); !bytes.Equal(sampleSeed, testdata.Sample) {
+		t.Fatal("internal/testdata/sample.csv.zst is not what the builder makes of sample.csv: copy it again")
+	}
 	if !strings.Contains(string(starterA), `"number": `) {
 		t.Fatalf("starter pack: %s", starterA)
 	}
