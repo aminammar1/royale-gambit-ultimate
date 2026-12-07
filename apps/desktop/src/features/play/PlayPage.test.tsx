@@ -198,6 +198,9 @@ describe("the setup page", () => {
     await act(async () => {});
     fireEvent.click(screen.getByRole("radio", { name: "Set up" }));
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    // A click on a piece with the hand (the default) takes it off; it never puts a queen down.
+    fireEvent.click(screen.getByRole("button", { name: "e1" }));
+    expect(usePlay.getState().setup.start).toMatchObject({ board: "8/8/8/8/8/8/8/8" });
     fireEvent.click(screen.getByRole("button", { name: "White king" }));
     fireEvent.click(screen.getByRole("button", { name: "e1" }));
     expect(screen.getByRole("button", { name: /^Start/ }).hasAttribute("disabled")).toBe(true);
@@ -208,6 +211,14 @@ describe("the setup page", () => {
     fireEvent.click(screen.getByRole("button", { name: "e1" }));
     fireEvent.click(screen.getByRole("button", { name: "Black king" }));
     fireEvent.click(screen.getByRole("button", { name: "e8" }));
+    fireEvent.click(screen.getByRole("button", { name: "White queen" }));
+    fireEvent.click(screen.getByRole("button", { name: "d1" }));
+    // The hand takes a piece off with a click; it never puts one down.
+    fireEvent.click(screen.getAllByRole("button", { name: "Move pieces" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "d1" }));
+    expect(usePlay.getState().setup.start).toMatchObject({ board: "4k3/8/8/8/8/8/8/4K3" });
+    fireEvent.click(screen.getByRole("button", { name: "d4" }));
+    expect(usePlay.getState().setup.start).toMatchObject({ board: "4k3/8/8/8/8/8/8/4K3" });
     fireEvent.click(screen.getByRole("button", { name: "White queen" }));
     fireEvent.click(screen.getByRole("button", { name: "d1" }));
     fireEvent.click(screen.getByRole("button", { name: /^Start/ }));

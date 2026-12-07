@@ -693,7 +693,14 @@ export function SetupPage() {
 
       <div className="mx-auto grid max-w-[max(18rem,min(40rem,calc(100vh-20rem)))] gap-8 py-6 @4xl:max-w-none @4xl:grid-cols-[minmax(0,1fr)_22rem] @6xl:grid-cols-[minmax(0,1fr)_25rem]">
         <section aria-label="Start position" className="min-w-0">
-          <div className="mx-auto w-full max-w-[min(100%,calc(100vh-20rem))] min-w-[18rem]">
+          {/* Set up adds a tray of pieces above and below: the board shrinks so all of it fits the window. */}
+          <div
+            className={`mx-auto w-full min-w-[18rem] ${
+              setup.start.kind === "custom"
+                ? "max-w-[min(100%,calc((100vh-24rem)*0.8))]"
+                : "max-w-[min(100%,calc(100vh-20rem))]"
+            }`}
+          >
             <SeatStrip side="b" seat={seats.b} players={players} clock={clockFace} />
             {setup.start.kind === "custom" ? (
               <PositionEditor
