@@ -470,6 +470,8 @@ func (s *Store) Attempt(ctx context.Context, user uuid.UUID, p puzzle.Puzzle, tr
 
 		out = Outcome{Correct: correct, Rated: !try.Hint && !try.SolutionShown, RatingBefore: round(r.Rating), Rating: r}
 		if out.Rated {
+			// Ratings begun when a new player started at a deviation of 200 settle as a new one would now.
+			r.Deviation = math.Min(r.Deviation, puzzle.Start.Deviation)
 			score := 0.0
 			if correct {
 				score = 1
