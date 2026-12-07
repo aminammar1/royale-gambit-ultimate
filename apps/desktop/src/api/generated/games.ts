@@ -480,10 +480,10 @@ export interface components {
             name: string | null;
         };
         /**
-         * @description A site's rating pools: the speeds, and Chess960, rated apart whatever its clock (Chess.com: its daily Chess960)
+         * @description A site's rating pools: the speeds, Chess960, rated apart whatever its clock (Chess.com: its daily Chess960), and puzzles (Lichess only: Chess.com publishes no current puzzle rating)
          * @enum {string}
          */
-        RatingPool: "bullet" | "blitz" | "rapid" | "classical" | "correspondence" | "chess960";
+        RatingPool: "bullet" | "blitz" | "rapid" | "classical" | "correspondence" | "chess960" | "puzzle";
         AccountRatings: {
             /** @enum {string} */
             site: "lichess" | "chesscom";

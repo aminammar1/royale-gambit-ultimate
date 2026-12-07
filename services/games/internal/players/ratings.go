@@ -41,8 +41,9 @@ const (
 	maxPoints  = 1000
 )
 
-// The rating pools, in this order: the speeds, then Chess960, rated apart whatever its clock.
-var speeds = []string{"bullet", "blitz", "rapid", "classical", "correspondence", "chess960"}
+// The rating pools, in this order: the speeds, then Chess960, rated apart whatever its clock, then
+// puzzles (Lichess only: Chess.com gives its highest and lowest puzzle rating, not its current one).
+var speeds = []string{"bullet", "blitz", "rapid", "classical", "correspondence", "chess960", "puzzle"}
 
 // Ratings reads an account's ratings at each speed it has played on its site; Lichess also gives
 // their history. ErrNotFound for an unknown site or account.

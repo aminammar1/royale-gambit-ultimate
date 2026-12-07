@@ -49,7 +49,8 @@ export function accountRows(
     const official = site && site !== "failed" ? site : undefined;
     const mine = list.filter((g) => keyOfGame(g) === key);
     const fromGames = bySpeed(mine);
-    const speeds = SPEEDS.flatMap((speed): SpeedRow[] => {
+    // The site's puzzle rating too (Lichess), beside the speeds: no games of it are filed here.
+    const speeds = [...SPEEDS, "puzzle" as const].flatMap((speed): SpeedRow[] => {
       const o = official?.ratings.find((r) => r.speed === speed);
       const g = fromGames.find((s) => s.speed === speed);
       if (!o && !g) return [];
