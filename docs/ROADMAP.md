@@ -9,9 +9,9 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 
 | Version | Theme | Milestones | Status |
 | --- | --- | --- | --- |
-| **Platform** | Monorepo, contracts, gateway, auth | P1–P2 | ☐ |
-| **v1.0** | Train: board, local game, analysis, review, puzzles, profile | M0–M7 | ☐ |
-| **v1.1** | Library: import and search games | M8–M9 | ☐ |
+| **Platform** | Monorepo, contracts, gateway, auth | P1–P2 | ☑ |
+| **v1.0** | Train: board, local game, analysis, review, puzzles, profile | M0–M7 | ◐ (M5, M3 local engine, rest of M7 left) |
+| **v1.1** | Library: import and search games | M8–M9 | ☑ (built before v1.0) |
 | **v1.2** | Bots | M10 | ☐ |
 | **v1.3** | Connected: Lichess and Chess.com sign-in, opening explorer | M11–M12 | ☐ |
 | **v1.4** | Lessons: Learn and YouTube mode | M13–M14 | ☐ |
@@ -20,7 +20,21 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | **v2.1** | AI coach | M17 | ☐ |
 | **v3.0** | Mobile | M18 | ☐ |
 
-Milestone status: P1 ☑ · P2 ☐ · M0 ☐ · M1 ☐ · M2 ☐ · M3 ☐ · M4 ☑ · M5 ☐ · M6 ☑ · M7 ☐
+Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4 ☑ · M5 ☐ · M6 ☑ · M7 ◐ · M8 ☑ · M9 ☑ · M10 ☐ · M11 ◐ · M12 ◐ (◐ = partly built, out of order; see each milestone's notes)
+
+**Where we are (2026-12-07, after PRs #15–#18 merged, CI on Node 24 in #20):**
+- **Built:** P1, P2, M0, M1, M4, M6 (plus Storm, Rush, ladder, themes, the daily calendar), M8, M9.
+- **Mostly built:**
+  - M2: piece sets, sounds, arrows and highlights done; saved themes and following the system for Day/Night are not.
+  - M3: the Analysis page runs on the server engine; the local Stockfish sidecar is not built.
+  - M7: Home, Profile, sign-in and the card are done; the outbox, settings sync, About, installers and the v1.0 tag are not.
+  - M11: Lichess sign-in done; Chess.com is not.
+  - M12: Explorer done; the champions' games wait on a source.
+- **Left for v1.0, in the suggested order:**
+  1. M5 Review (service and page; REVIEW links open Analysis until then).
+  2. M3 local engine.
+  3. The rest of M7.
+- **After v1.0:** M10 bots, M11 Chess.com, M13–M18.
 
 ---
 
@@ -60,6 +74,13 @@ Milestone status: P1 ☑ · P2 ☐ · M0 ☐ · M1 ☐ · M2 ☐ · M3 ☐ · M4
 *Built 2026-12-02 (Amine: "a very smooth experience", built in one go, then fixed step by step):* the Play page (`features/play`) for two people at one board, from `local-game.png`. Smooth first: **every move glides**. Before, a piece moving later in board order (most of Black's moves, a White move taken back) had its element moved by React and jumped; pieces are now drawn in key order. The promotion choice stands **on the board at the square**, as on chess sites. The clocks read timestamps and re-render only themselves (no change to the board while they run, measured). Auto-flip turns the board once the move has landed. Clocks: untimed, 5+0, 10+0, 10+5, 15+10, custom. The flag falls on time, and the game is drawn when the other side cannot mate (chessops's per-side rule). Mate, stalemate, threefold, fifty moves and insufficient material end the game on their own, as on chess sites. Resign (the side to move), offer and answer a draw (moving on declines it), take back while the game is on, look back through the moves, copy the PGN, new game (it asks first during a game). A finished game is saved at once in SQLite (`local_games`, migration 0006, `game_save`). The game is held outside the page, so it survives a visit to another section. Left for later: the list of saved games and their sync to `games` (outbox), names other than the card's and "Guest", the time control and auto-flip kept in settings, and the Analysis page using the on-board promotion choice.
 
 *Built 2026-12-03 (Amine: the Play page "feels cringe"; a setup page first, as on chess sites; done in one go):* Play opens on a **setup page** (`SetupPage.tsx`, in the language of `bots-roster.png`): the players kept on this computer (`local_players`, migration 0007, `players_*` commands), each with the rating they set; the board shows the start with each player at their side (picked there, Swap, Random). Time control by kind (Bullet, Blitz, Rapid, Classical, Untimed, Custom). Start position: Standard, **Chess960** (by number, or drawn), **Odds** (pawn and move, knight, rook, queen, given by either side) or **Set up** (a board editor: trays of pieces and an eraser, side to move; chess.js says why a board cannot start). **Rated** games (two listed players, a fair start, both sides having moved) move both ratings by Elo with FIDE's K, saved in the game's own transaction; WhiteElo and BlackElo go in the PGN. The game page is plainer: the board large, each player's strip with their king, rating, material edge and clock; a match card opens the game and a result card closes it (crown, flag, clock, handshake or scales; the rating change; Rematch swaps sides, the odds with them), badges on the kings. Board fixes: a dragged piece leaves its square empty (no faded copy); no square follows the pointer (no framed square under a dragged piece, no tint after a click), and the last move's target lights up when the piece lands. Players have a picture (a piece, a face or an animal; initials until they pick), and both Play pages stack the panel under the board in a narrow window. Pieces glide on an ease-in-out curve over 200 ms instead of jumping; Play's icons are solid (Phosphor Fill); the time control opens as a dropdown over the page, one row per kind; a finished game opens on the Analysis page ("Analyze the game"). The time control is picked as on Chess.com: one button ("10 min (Rapid)") opening every choice by kind, then Start game; the board shows both clocks. Left for later: a rating per time-control kind, the setup choices kept across restarts, the list of saved games.
+*Fixes (2026-12-06 to 12-07, PR #18):*
+- **Set-up board:** works like chess sites' editors.
+  - A click takes a piece off, a drag moves it, and a drag off the board removes it.
+  - Tray pieces are clicked or dragged on.
+  - Any number of kings can be placed; Start still needs one per side. `placement()` reads the FEN itself, because chess.js drops extra kings.
+  - The board fits the window.
+- **Players:** Edit and Remove sit side by side on a player's row. Remove asks on the row itself, and Escape keeps the player.
 
 *Accepted 2026-12-03:* the last acceptance items: a stalemate played through on the Play page (Sam Loyd's ten moves, `localGame.test.ts`) beside the scholar's mate, and both games screenshotted to the end in Day and Night on the Newspaper board (result card, rating change, "Saved on this computer").
 
@@ -68,6 +89,7 @@ Milestone status: P1 ☑ · P2 ☐ · M0 ☐ · M1 ☐ · M2 ☐ · M3 ☐ · M4
 **Accept:** instant theme changes with no flash; persists across restarts; contrast checks pass in both editions; screenshot grid of 4 presets x 2 editions.
 
 *Pulled forward (2026-11-26):* the Board & pieces page with the five square themes of `board-customization.png` (Newspaper default, pieces outlined so they read on black squares), the display switches (coordinates, last move, legal-move hints, arrows) and a live preview, saved in the local SQLite `settings` table with the edition. Left for M2: piece sets, sounds, saved themes, following the system for Day/Night per board.
+*Arrows (2026-12-06 to 12-07, PR #18):* an Arrows colour row and an Arrow style choice (Printed, Lichess, Broad, Thin, Dashed) on Board & pieces, each style shown as a sample. The Lichess style is round and see-through, with no elbow for knights. The preview stays in view while the page scrolls.
 
 *Pulled forward (2026-11-27):* the board's own drawing layer in place of react-chessboard's (which now only lends the Classic pieces): glides with no jump at the end, press-to-pick and frame-by-frame drag with the square beneath outlined, as on chess sites; board sounds mastered warmer, one per kind (move, capture, check, castle, promote), that vary knock to knock and sound when the piece lands; Piece speed (Fast by default), right-button arrows and marked squares, highlight colours from the theme or the player's choice, wood grain on the wood themes. See `docs/DESIGN.md` Board themes and Motion.
 
@@ -93,14 +115,27 @@ Milestone status: P1 ☑ · P2 ☐ · M0 ☐ · M1 ☐ · M2 ☐ · M3 ☐ · M4
 - Go service from the template; `scripts/build-puzzles` imports a balanced Lichess subset (I download `lichess_db_puzzle.csv.zst` into `data/raw/`); endpoints next, attempt, daily; Glicko-lite rating; event `puzzle.attempted`.
 - A small bundled starter pack (generated by the same importer) so puzzles also work offline; the full set comes from the service. Puzzle player: opponent's first move auto-plays, solve, retry/solution/hint, alternative mates accepted, rating and history, daily puzzle "chess column" component.
 **Accept:** validator tests including alternative mates; rating fixtures; importer reproducible; daily puzzle deterministic per date; screenshots of solved, failed and hint states.
-*Done (2026-12-04).* Glicko-1 from 1500 / deviation 200; only a first attempt is rated, a hint or the solution makes it unrated. Signed in, puzzles are rated by the service; a guest (whose token changes every few minutes) and an offline player practise the starter pack, unrated. The set is built into the service (`services/puzzles/seed/`): 46,724 puzzles from the Lichess file of 2026-12-01 (`cmd/build-puzzles`), and a 180-puzzle starter pack in the app.
+*Done (2026-12-04).* Glicko-1 from 1500 / deviation 100 (was 200; floor 50, provisional above 75 since 2026-12-07); only a first attempt is rated, a hint or the solution makes it unrated. Signed in, puzzles are rated by the service; a guest (whose token changes every few minutes) and an offline player practise the starter pack, unrated. The set is built into the service (`services/puzzles/seed/`): 46,724 puzzles from the Lichess file of 2026-12-01 (`cmd/build-puzzles`), and a 180-puzzle starter pack in the app.
 *Added (2026-12-04, Amine asked for Lichess / Chess.com variety):* a Puzzles front page with rank names and a bar to the next rank; Puzzle Storm (three minutes, −10 s a mistake, +3 s for five in a row) and Puzzle Rush (three strikes), unrated, best scores kept (`POST /v1/puzzles/runs`, idempotent by run id); a ladder of twelve 200-point levels (ten first-try solves each, stars for accuracy); Themes in five sections with accuracy per theme. No design boards yet: built from the tokens, to be reviewed.
+*Added (2026-12-05 to 12-07, PR #18, Amine's reviews):*
+- **The daily calendar:** every day's puzzle, missed days playable. A daily puzzle stays on its day (no Skip or Next into rated puzzles), and "To the calendar" returns with the day filling in.
+- **Smaller rating steps:** see the Glicko numbers above.
+- **In-board promotion picker:** Puzzles and Analysis now pick the promotion on the board, as Play does.
+- **Show the solution:** goes back to the start and plays the line move by move.
+- **Hint:** colours the square of the piece to move.
+- **Storm and Rush:** nothing over the board; the rules and results sit in the right column.
+- **Names:** puzzles are named by theme and rating, with no numbers.
+- **No rating chart on the Puzzles page:** the puzzle rating history lives in the Profile.
 
 ## M7: Sign-in, Home, Profile, packaging → v1.0
 - First run: country with flag, username, player card badge (local profile); then optional email sign-in against `auth-profile`; guest stays available. Token in the OS keychain. Profile sync through the outbox.
 
 *Pulled forward (2026-11-25, Amine works out of order):* the Start screen, sign-in page (email and Lichess), Welcome and step 2, and the card's sync with `GET/PUT /v1/profile`: each account's card lives on the server and comes back on any machine; a guest card is uploaded when its player signs in; registering while signed in saves to the server first (409 username-taken shows on the field). Left for M7: the outbox (an unsynced card is retried at the next sign-in, not in the background), settings sync, and the Profile page.
 *Profile and Home (2026-12-04):* the Profile page (card with puzzle rating and peak, W·D·L and score, notes, a twelve-week rating chart, results with REVIEW opening Analysis until M5) and Home's chess column, recent games and the nav slot's rating. Only the player's own games count: local games where the card's name sat at a side, and imports under the Library's My games names (verified Chess.com linking waits for M11).
+*Profile reworked (2026-12-05 to 12-07, PR #18):* a sports page of the player's own games, kept up to date.
+- **Each account apart:** each Lichess or Chess.com account shows the site's own ratings at every speed. They come from `GET /v1/players/ratings` (`games`), with Lichess's rating history for the chart. The From filter, card, ratings table and chart keep accounts apart.
+- **Rating pools:** Chess960 is its own pool. `puzzle` is a pool too: the Lichess puzzle rating and its history, shown beside the app's own puzzle rating ("Puzzles here"). Chess.com is left out because it publishes only best and lowest tactics ratings.
+- **Score:** it still comes from the games filed here.
 - Home front page (masthead, quick actions, daily puzzle column, recent games, halftone on mastheads only). Profile page (card, rating chart, results table). The card rating is the puzzle rating from `puzzles`. About screen.
 - Installers for Windows, macOS, Linux via CI; signing steps in `docs/RELEASE.md`.
 **Accept:** clean install on all three OSes → first run → play → review → puzzle; app works as a guest with the backend down (local features), with clear offline states for the rest; v1.0 tag only when Amine says so.
