@@ -4,6 +4,7 @@ import { createAnalysisClient } from "./analysis";
 import { createApiClient } from "./client";
 import { createExplorerApi } from "./explorer";
 import { createGamesApi } from "./games";
+import { createPuzzlesApi } from "./puzzles";
 import type { components } from "./generated/auth-profile";
 
 export type Identity = components["schemas"]["Identity"];
@@ -77,3 +78,8 @@ export type { Explorer, ExplorerDb, ExplorerMove, PopularGame, TopGame } from ".
 
 /** The opening explorer; a guest reads the masters database too. */
 export const explorer = createExplorerApi(analysis.get);
+
+export type { Attempt, AttemptResult, HistoryPoint, Puzzle, PuzzleRecord } from "./puzzles";
+
+/** Rated puzzles: a signed-in player's own (a guest practises the starter pack, unrated). */
+export const puzzles = createPuzzlesApi(api);
