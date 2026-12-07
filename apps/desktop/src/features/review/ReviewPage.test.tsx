@@ -10,6 +10,7 @@ const { create, follow, cancel } = vi.hoisted(() => ({
   cancel: vi.fn<(id: string) => Promise<void>>(),
 }));
 vi.mock("../../api", () => ({ review: { create, follow, cancel }, games: { get: vi.fn() } }));
+vi.mock("../profile/myGames", () => ({ useMyGames: () => ({ list: [], loading: false }) }));
 
 import { MemoryRouter, Route, Routes } from "react-router";
 import { ReviewPage } from "./ReviewPage";
@@ -79,6 +80,19 @@ afterEach(() => {
 });
 
 describe("the Review page", () => {
+  it("opens on the start position with the paste box beside it, as Analysis does", () => {
+    render(
+      <MemoryRouter initialEntries={["/review"]}>
+        <Routes>
+          <Route path="/review" element={<ReviewPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("group", { name: /^Board, White to move/ })).toBeTruthy();
+    expect(screen.getByLabelText(/A PGN from anywhere/)).toBeTruthy();
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it("fills in, then shows both accuracies, the classes and the key moment", async () => {
     create.mockResolvedValue(queued);
     follow.mockReturnValue(

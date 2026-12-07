@@ -84,7 +84,12 @@ export function EvalGraph({
             style={{ left: `${(x(p.ply) / W) * 100}%`, top: `${(y(wp) / H) * 100}%` }}
           >
             <span className="block size-2 bg-accent" />
-            <span className="absolute bottom-3 left-1/2 -translate-x-1/2 font-mono text-[length:var(--text-xs)] font-bold text-accent">
+            {/* Near the top, the sign goes under the square, inside the frame. */}
+            <span
+              className={`absolute left-1/2 -translate-x-1/2 font-mono text-[length:var(--text-xs)] font-bold text-accent ${
+                wp > 80 ? "top-3" : "bottom-3"
+              }`}
+            >
               {sign}
             </span>
           </span>

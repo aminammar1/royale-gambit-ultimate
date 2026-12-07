@@ -6,7 +6,17 @@ import { describeError, toApiError, type ApiError } from "../../api/problem";
 import type { Review, ReviewPly, ReviewSide } from "../../api/review";
 import { useEdition } from "../../app/edition";
 import { editionDate } from "../../app/editionDate";
-import { fenAt, inCheck, kingSquare, load, moveNumberLabel, sideToMove, toPgn, type Game } from "../../chess/game";
+import {
+  fenAt,
+  inCheck,
+  kingSquare,
+  load,
+  moveNumberLabel,
+  newGame,
+  sideToMove,
+  toPgn,
+  type Game,
+} from "../../chess/game";
 import { formatScore } from "../../chess/score";
 import { playBoardSound, soundFor } from "../../audio/boardSounds";
 import { useSettings } from "../../db/settings";
@@ -31,10 +41,13 @@ const typing = (target: EventTarget | null) =>
 /** "19… Nxe4" for the move at `ply` (1 is the first). */
 const moveName = (game: Game, ply: number, san: string) => `${moveNumberLabel(fenAt(game, ply - 1))} ${san}`;
 
-/** A move's eval change as the board prints it: "+0.40 → +2.85". */
-const change = (p: ReviewPly) => `${formatScore(p.eval_before)} → ${formatScore(p.eval_after)}`;
+/** A move's eval change as the board prints it: "+0.40 → +2.85"; a mate given ends on "#". */
+const change = (p: ReviewPly) =>
+  `${formatScore(p.eval_before)} → ${p.san.endsWith("#") ? "#" : formatScore(p.eval_after)}`;
 
 type Loaded = { game: Game; pgn: string };
+
+const START = newGame();
 
 /** Full moves the game spans, by their numbers: a game from Black's move starts mid-move. */
 const movesIn = (game: Game) => {
@@ -121,14 +134,14 @@ export function ReviewPage() {
     return () => stop.abort();
   }, [loaded, attempt]);
 
-  const game = loaded?.game;
+  // Until a game is opened, the board stands at the start, as on Analysis.
+  const game = loaded?.game ?? START;
   const total = game?.plies.length ?? 0;
   const plies = current?.plies ?? [];
   const live = current !== undefined && LIVE.has(current.status);
 
   const go = useCallback(
     (ply: number) => {
-      if (!game) return;
       const to = Math.max(0, Math.min(ply, total));
       const stepped = to === cursor + 1 ? game.plies[cursor] : to === cursor - 1 ? game.plies[to] : undefined;
       if (stepped && useSettings.getState().sounds) void playBoardSound(soundFor(stepped.san), landingMs());
@@ -181,9 +194,9 @@ export function ReviewPage() {
         ? "done"
         : "off";
   const moment = cursor > 0 ? plies[cursor - 1] : undefined;
-  const fen = game ? fenAt(game, cursor) : undefined;
-  const last = game && cursor > 0 ? game.plies[cursor - 1] : undefined;
-  const check = fen && inCheck(fen) ? kingSquare(fen, sideToMove(fen)) : undefined;
+  const fen = fenAt(game, cursor);
+  const last = cursor > 0 ? game.plies[cursor - 1] : undefined;
+  const check = inCheck(fen) ? kingSquare(fen, sideToMove(fen)) : undefined;
   const barScore = cursor === 0 ? plies[0]?.eval_before : moment?.eval_after;
   const showBest = moment && !["best", "book", "forced", "brilliant", "great"].includes(moment.class);
   const names = current ?? {
@@ -200,7 +213,7 @@ export function ReviewPage() {
           `${edition} edition`,
           editionDate(new Date()),
           loaded ? `${names.white} – ${names.black}` : "No game yet",
-          last && game ? moveName(game, cursor, last.san) : game && total ? `${movesIn(game)} moves` : "",
+          last ? moveName(game, cursor, last.san) : total ? `${movesIn(game)} moves` : "",
         ]}
         actions={
           loaded ? (
@@ -237,26 +250,30 @@ export function ReviewPage() {
         }
       />
 
-      {!loaded || !game || !fen ? (
-        <Choose paste={paste} setPaste={setPaste} error={pasteError} onOpen={(pgn) => setPasteError(open(pgn))} />
-      ) : (
+      {
         <div className="grid gap-y-8 py-6 [grid-template-areas:'side_board_moment'] grid-cols-[19rem_minmax(0,1fr)_19rem] max-[1279px]:grid-cols-[minmax(0,1fr)_18rem] max-[1279px]:[grid-template-areas:'board_moment''board_side']">
           <section
             aria-label="Accuracy"
             className="pr-5 [grid-area:side] max-[1279px]:border-l max-[1279px]:border-rule max-[1279px]:pr-0 max-[1279px]:pl-6"
           >
-            <h2 className="border-b border-ink pb-2 font-masthead text-[length:var(--text-2xl)] font-bold text-ink">
-              Accuracy
-            </h2>
-            {current ? (
-              <Summary review={current} />
+            {!loaded ? (
+              <Choose paste={paste} setPaste={setPaste} error={pasteError} onOpen={(pgn) => setPasteError(open(pgn))} />
             ) : (
-              <p className="mt-4 font-body text-[length:var(--text-md)] text-ink-2 italic">Sending the game…</p>
+              <>
+                <h2 className="border-b border-ink pb-2 font-masthead text-[length:var(--text-2xl)] font-bold text-ink">
+                  Accuracy
+                </h2>
+                {current ? (
+                  <Summary review={current} />
+                ) : (
+                  <p className="mt-4 font-body text-[length:var(--text-md)] text-ink-2 italic">Sending the game…</p>
+                )}
+                <h2 className="mt-8 border-b border-ink pb-2 font-masthead text-[length:var(--text-2xl)] font-bold text-ink">
+                  Key moments
+                </h2>
+                <KeyMoments review={current} game={game} cursor={cursor} onGo={go} />
+              </>
             )}
-            <h2 className="mt-8 border-b border-ink pb-2 font-masthead text-[length:var(--text-2xl)] font-bold text-ink">
-              Key moments
-            </h2>
-            <KeyMoments review={current} game={game} cursor={cursor} onGo={go} />
           </section>
 
           <section
@@ -288,7 +305,7 @@ export function ReviewPage() {
               <div className="mb-1 flex justify-between">
                 <span className="label text-ink-2">Eval graph · White above the line</span>
                 <span className="numeric text-[length:var(--text-sm)] text-ink-2">
-                  {live ? `${plies.length} of ${total} moves` : `${total} moves`}
+                  {!loaded ? "No game yet" : live ? `${plies.length} of ${total} moves` : `${total} moves`}
                 </span>
               </div>
               <EvalGraph plies={plies} total={total} cursor={cursor} onGo={go} />
@@ -350,51 +367,60 @@ export function ReviewPage() {
             <h2 className="border-b border-ink pb-2 font-masthead text-[length:var(--text-2xl)] font-bold text-ink">
               This moment
             </h2>
-            <Moment
-              game={game}
-              cursor={cursor}
-              moment={moment}
-              depth={current?.depth}
-              waiting={cursor > plies.length}
-            />
-            {error ? (
-              <div className="mt-6 border-t border-rule pt-4" role="alert">
-                <p className="font-body text-[length:var(--text-md)] text-ink">
-                  {error.kind === "offline"
-                    ? "Needs connection. The review runs on the server; the moves graded so far stay."
-                    : `The review stopped: ${describeError(error)}`}
-                </p>
-                <Button className="mt-3" onClick={() => setAttempt((n) => n + 1)}>
-                  Try again
-                </Button>
-              </div>
-            ) : current && (current.status === "cancelled" || current.status === "failed") ? (
-              <div className="mt-6 border-t border-rule pt-4">
-                <p className="font-body text-[length:var(--text-md)] text-ink">
-                  {current.status === "cancelled"
-                    ? `Stopped after ${plies.length} of ${total} moves.`
-                    : `The review failed${current.error ? `: ${current.error}` : "."}`}
-                </p>
-                <Button className="mt-3" onClick={() => setAttempt((n) => n + 1)}>
-                  {current.status === "cancelled" ? "Resume" : "Try again"}
-                </Button>
-              </div>
-            ) : null}
-            <div className="mt-6 border-t border-rule pt-4">
-              <h3 className="label text-ink-2">Moves</h3>
-              <ScoreSheet game={game} cursor={cursor} onGo={go} marks={plies.map((p) => p.class)} />
-            </div>
-            <div className="mt-4 flex gap-2">
-              <Button variant="ghost" onClick={() => navigate("/analyze", { state: { pgn: loaded.pgn } })}>
-                Open in Analysis
-              </Button>
-              <Button variant="ghost" onClick={() => setLoaded(undefined)}>
-                Another game
-              </Button>
-            </div>
+            {!loaded ? (
+              <p className="mt-4 font-body text-[length:var(--text-md)] text-ink-2">
+                Paste a game, or pick one of yours. Each move fills in here as the engine grades it: its class, the best
+                move and the eval before and after.
+              </p>
+            ) : (
+              <>
+                <Moment
+                  game={game}
+                  cursor={cursor}
+                  moment={moment}
+                  depth={current?.depth}
+                  waiting={cursor > plies.length}
+                />
+                {error ? (
+                  <div className="mt-6 border-t border-rule pt-4" role="alert">
+                    <p className="font-body text-[length:var(--text-md)] text-ink">
+                      {error.kind === "offline"
+                        ? "Needs connection. The review runs on the server; the moves graded so far stay."
+                        : `The review stopped: ${describeError(error)}`}
+                    </p>
+                    <Button className="mt-3" onClick={() => setAttempt((n) => n + 1)}>
+                      Try again
+                    </Button>
+                  </div>
+                ) : current && (current.status === "cancelled" || current.status === "failed") ? (
+                  <div className="mt-6 border-t border-rule pt-4">
+                    <p className="font-body text-[length:var(--text-md)] text-ink">
+                      {current.status === "cancelled"
+                        ? `Stopped after ${plies.length} of ${total} moves.`
+                        : `The review failed${current.error ? `: ${current.error}` : "."}`}
+                    </p>
+                    <Button className="mt-3" onClick={() => setAttempt((n) => n + 1)}>
+                      {current.status === "cancelled" ? "Resume" : "Try again"}
+                    </Button>
+                  </div>
+                ) : null}
+                <div className="mt-6 border-t border-rule pt-4">
+                  <h3 className="label text-ink-2">Moves</h3>
+                  <ScoreSheet game={game} cursor={cursor} onGo={go} marks={plies.map((p) => p.class)} />
+                </div>
+                <div className="mt-4 flex gap-2">
+                  <Button variant="ghost" onClick={() => navigate("/analyze", { state: { pgn: loaded.pgn } })}>
+                    Open in Analysis
+                  </Button>
+                  <Button variant="ghost" onClick={() => setLoaded(undefined)}>
+                    Another game
+                  </Button>
+                </div>
+              </>
+            )}
           </aside>
         </div>
-      )}
+      }
     </>
   );
 }
@@ -596,7 +622,7 @@ function Choose({
   const navigate = useNavigate();
   const recent = mine.list.slice(0, 8);
   return (
-    <div className="grid grid-cols-2 gap-10 py-8 max-[1279px]:grid-cols-1">
+    <div className="space-y-8">
       <section aria-label="Paste a game">
         <Kicker>Paste a game</Kicker>
         <label htmlFor="review-pgn" className="mt-4 block font-body text-[length:var(--text-md)] text-ink-2">
