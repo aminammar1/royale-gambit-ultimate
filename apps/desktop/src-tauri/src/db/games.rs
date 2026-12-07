@@ -2,7 +2,7 @@
 //! checked here before it is written: known results and endings, a sane size, a PGN time control.
 
 use rusqlite::params;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::players::{MAX_RATING, MIN_RATING};
 use super::{Database, DbError, Result};
@@ -137,6 +137,52 @@ pub fn save(db: &Database, game: &NewGame) -> Result<i64> {
     Ok(id)
 }
 
+/// A stored game, with the names of its players as they are now (none for a guest or a removed
+/// player).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalGame {
+    pub id: i64,
+    pub pgn: String,
+    pub result: String,
+    pub reason: String,
+    pub time_control: String,
+    pub played_at: i64,
+    pub white: Option<String>,
+    pub black: Option<String>,
+}
+
+/// More than a profile ever shows; the newest are kept.
+const MAX_LISTED: i64 = 1000;
+
+/// The games where `name` (case ignored) sat at one side, newest first: the player's own games for
+/// the Profile and Home pages.
+pub fn list_of(db: &Database, name: &str) -> Result<Vec<LocalGame>> {
+    let conn = db.conn()?;
+    let mut stmt = conn.prepare(
+        "SELECT g.id, g.pgn, g.result, g.reason, g.time_control, g.played_at, w.name, b.name
+         FROM local_games g
+         LEFT JOIN local_players w ON w.id = g.white_id
+         LEFT JOIN local_players b ON b.id = g.black_id
+         WHERE w.name = ?1 COLLATE NOCASE OR b.name = ?1 COLLATE NOCASE
+         ORDER BY g.played_at DESC, g.id DESC
+         LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(params![name.trim(), MAX_LISTED], |r| {
+        Ok(LocalGame {
+            id: r.get(0)?,
+            pgn: r.get(1)?,
+            result: r.get(2)?,
+            reason: r.get(3)?,
+            time_control: r.get(4)?,
+            played_at: r.get(5)?,
+            white: r.get(6)?,
+            black: r.get(7)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,6 +295,50 @@ mod tests {
             (result.as_str(), reason.as_str(), tc.as_str(), synced),
             ("1-0", "checkmate", "600+0", 0)
         );
+    }
+
+    #[test]
+    fn a_players_games_are_listed_newest_first_and_no_one_elses() {
+        use crate::db::players::{self, PlayerInput};
+        let db = Database::in_memory();
+        let add = |name: &str| {
+            players::add(
+                &db,
+                &PlayerInput {
+                    name: name.into(),
+                    rating: 1500,
+                    avatar: None,
+                },
+                1,
+            )
+            .unwrap()
+            .id
+        };
+        let (amine, zoe, guest) = (add("Amine"), add("Zoé"), add("Guest"));
+        let game = |w: i64, b: i64, at: i64| NewGame {
+            white_id: Some(w),
+            black_id: Some(b),
+            played_at: at,
+            ..scholars_mate()
+        };
+        save(&db, &game(amine, zoe, 1_000)).unwrap();
+        save(&db, &game(zoe, guest, 2_000)).unwrap();
+        save(&db, &game(zoe, amine, 3_000)).unwrap();
+        save(&db, &scholars_mate()).unwrap(); // no players at all
+
+        let mine = list_of(&db, " amine ").unwrap();
+        let seen: Vec<_> = mine
+            .iter()
+            .map(|g| (g.played_at, g.white.as_deref(), g.black.as_deref()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (3_000, Some("Zoé"), Some("Amine")),
+                (1_000, Some("Amine"), Some("Zoé"))
+            ]
+        );
+        assert!(list_of(&db, "nobody").unwrap().is_empty());
     }
 
     #[test]
