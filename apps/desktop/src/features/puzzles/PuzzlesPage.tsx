@@ -74,6 +74,8 @@ export function PuzzlesPage() {
   const [selected, setSelected] = useState<string>();
   const [promotion, setPromotion] = useState<{ from: string; to: string }>();
   const [hinted, setHinted] = useState(false);
+  /** The square the hint coloured, for the position it was asked in. */
+  const [hintAt, setHintAt] = useState<{ square: string; ply: number }>();
   const [sent, setSent] = useState(false);
   const [retried, setRetried] = useState(false);
   const [outcome, setOutcome] = useState<AttemptResult>();
@@ -96,6 +98,7 @@ export function PuzzlesPage() {
       setRated(r);
       setOffline(o);
       setHinted(false);
+      setHintAt(undefined);
       setSent(false);
       setRetried(false);
       setOutcome(undefined);
@@ -197,13 +200,29 @@ export function PuzzlesPage() {
   const showSolution = () => {
     if (!puzzle) return;
     submit(playerMoves(game), false, { hint: hinted, solution_shown: true });
-    setGame(solution(puzzle));
+    setSelected(undefined);
+    setPromotion(undefined);
     setPhase("shown");
+    // Played out move by move from the opponent's first, each landing before the next starts.
+    const [start, ...rest] = solution(puzzle);
+    if (start) setGame(start);
+    const step = landingMs() + 650;
+    rest.forEach((g, i) =>
+      later(
+        () => {
+          setGame(g);
+          sound(g, landingMs());
+        },
+        step * (i + 1),
+      ),
+    );
   };
   const hint = () => {
     if (!puzzle) return;
     setHinted(true);
-    setSelected(hintSquare(puzzle, game));
+    setSelected(undefined);
+    const square = hintSquare(puzzle, game);
+    if (square) setHintAt({ square, ply: game.plies.length });
   };
 
   // The record: the service's when rated, this run's practice otherwise.
@@ -329,6 +348,7 @@ export function PuzzlesPage() {
                   lastMove={last ? { from: last.from, to: last.to } : undefined}
                   check={check}
                   selected={selected}
+                  hint={phase === "yours" && hintAt?.ply === game.plies.length ? hintAt.square : undefined}
                   targets={targets}
                   onPick={setSelected}
                   interactive={phase === "yours"}
