@@ -66,6 +66,8 @@ type Props = {
   lastMove?: { from: string; to: string };
   /** The king's square when the side to move is in check. */
   check?: string;
+  /** A square a hint points at (the piece to move), coloured whole. */
+  hint?: string;
   /** The square of the picked piece (click or drag). */
   selected?: string;
   /** Where the picked piece can go. */
@@ -156,6 +158,7 @@ export function ThemedBoard({
   lastMove,
   check,
   selected,
+  hint,
   targets = [],
   onPick,
   interactive = true,
@@ -354,13 +357,14 @@ export function ThemedBoard({
       add(lastMove.to, fill(lastMove.to, highlight, 50, 18));
     }
     if (selected) add(selected, fill(selected, highlight, 72, 30));
+    if (hint) add(hint, fill(hint, "green", 75, 40));
     // Squares marked with the right button, filled whole, as on chess sites.
     for (const d of view.drawings) if (d.from === d.to) add(d.from, fill(d.from, markColour, 80, 45));
     if (show.legalMoves) for (const t of targets) add(t.square, t.capture ? ring(t.square) : dot(t.square));
     if (check)
       add(check, "radial-gradient(circle, color-mix(in srgb, var(--accent) 45%, transparent) 0%, transparent 70%)");
     return layers;
-  }, [lastMove, check, selected, targets, show.lastMove, show.legalMoves, highlight, markColour, view.drawings]);
+  }, [lastMove, check, selected, hint, targets, show.lastMove, show.legalMoves, highlight, markColour, view.drawings]);
 
   const cells = useMemo(
     () =>
