@@ -6,13 +6,13 @@ import {
   HourglassMedium,
   Infinity as Endless,
   PencilSimple,
+  Trash,
   Play,
   RocketLaunch,
   Shuffle,
   SlidersHorizontal,
   SquaresFour,
   Timer,
-  Trash,
   Trophy,
   UserPlus,
   UsersThree,
@@ -32,7 +32,6 @@ import { Masthead } from "../../ui/Masthead";
 import { ThemedBoard } from "../board/ThemedBoard";
 import { piecesFor } from "../board/pieces";
 import { Avatar, AvatarPicker } from "./avatars";
-import { ConfirmButton } from "../library/ConfirmButton";
 import { categoryOf, controlLabel, formatClock, type Side, type TimeControl } from "./clock";
 import { eloChange, signed } from "./elo";
 import {
@@ -481,15 +480,12 @@ function PlayerForm({
   onCancel,
   submitLabel,
   prefix,
-  onRemove,
 }: {
   initial: PlayerInput;
   submit: (player: PlayerInput) => Promise<unknown>;
   onDone: () => void;
   onCancel: () => void;
   submitLabel: string;
-  /** An existing player: they can be removed here, away from the row's Edit. */
-  onRemove?: { name: string; remove: () => void };
   prefix: string;
 }) {
   const [name, setName] = useState(initial.name);
@@ -534,17 +530,6 @@ function PlayerForm({
         {error ?? `Rating ${MIN_RATING} to ${MAX_RATING}; rated games move it.`}
       </p>
       <div className="flex items-center justify-end gap-2">
-        {onRemove ? (
-          <ConfirmButton
-            onConfirm={onRemove.remove}
-            label={`Remove ${onRemove.name}`}
-            armedLabel={`Remove ${onRemove.name}? Click again`}
-            className="label mr-auto flex items-center gap-1.5 rounded-[var(--radius)] border border-transparent px-2 py-1.5 text-[length:var(--text-xs)] text-ink hover:border-ink-2 data-[armed=true]:border-ink"
-          >
-            <Trash aria-hidden size={14} weight="fill" />
-            <span aria-hidden>Remove</span>
-          </ConfirmButton>
-        ) : null}
         <Button variant="ghost" className="px-3 py-1.5" onClick={onCancel}>
           Cancel
         </Button>
@@ -558,45 +543,84 @@ function PlayerForm({
 
 /** One player in the list: picture, name, games, rating; edited in place. */
 function PlayerRow({ player, no }: { player: LocalPlayer; no: number }) {
-  const [editing, setEditing] = useState(false);
-  if (editing)
+  const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
+  if (mode === "edit")
     return (
       <li className="border-b border-rule px-4 last:border-b-0">
         <PlayerForm
           initial={player}
           submit={(p) => localGame.updatePlayer(player.id, p)}
-          onDone={() => setEditing(false)}
-          onCancel={() => setEditing(false)}
+          onDone={() => setMode("view")}
+          onCancel={() => setMode("view")}
           submitLabel="Save"
           prefix=""
-          onRemove={{ name: player.name, remove: () => void localGame.removePlayer(player.id) }}
         />
       </li>
     );
+  const action =
+    "flex size-9 shrink-0 items-center justify-center rounded-[var(--radius)] border border-ink-2 text-ink transition-colors duration-150 hover:border-ink hover:bg-paper-2";
   return (
     <li
       aria-label={`No. ${no}, ${player.name}, ${player.rating}`}
-      className="group flex items-center gap-3 border-b border-rule px-4 py-2.5 last:border-b-0"
+      className="flex min-h-[4.25rem] items-center gap-3 border-b border-rule px-4 py-2.5 last:border-b-0"
     >
       <Avatar name={player.name} avatar={player.avatar} size={40} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-masthead text-[length:var(--text-lg)] leading-tight font-bold text-ink">
-          {player.name}
-        </span>
-        <span className="block truncate font-body text-[length:var(--text-sm)] text-ink-2">
-          {player.games === 0 ? "No rated games yet" : `${player.games} rated game${player.games === 1 ? "" : "s"}`}
-        </span>
-      </span>
-      <span className="numeric text-[length:var(--text-lg)] font-medium text-ink">{player.rating}</span>
-      <button
-        type="button"
-        aria-label={`Edit ${player.name}`}
-        title="Edit the name, rating or picture, or remove"
-        onClick={() => setEditing(true)}
-        className="flex size-9 shrink-0 items-center justify-center rounded-[var(--radius)] border border-transparent text-ink hover:border-ink-2"
-      >
-        <PencilSimple aria-hidden size={16} weight="fill" />
-      </button>
+      {mode === "remove" ? (
+        // Asked in the row itself, the safe choice first and focused; Escape keeps them.
+        <div
+          role="group"
+          aria-label={`Remove ${player.name}?`}
+          onKeyDown={(e) => e.key === "Escape" && setMode("view")}
+          className="min-w-0 flex-1"
+        >
+          <span className="block font-masthead text-[length:var(--text-lg)] leading-tight font-bold break-words text-ink">
+            Remove {player.name}?
+          </span>
+          <span className="block font-body text-[length:var(--text-sm)] text-ink-2">
+            Their games stay in the record.
+          </span>
+          <span className="mt-2 flex justify-end gap-2">
+            <Button variant="ghost" className="px-3 py-1.5" autoFocus onClick={() => setMode("view")}>
+              Keep
+            </Button>
+            <Button variant="primary" className="px-4 py-1.5" onClick={() => void localGame.removePlayer(player.id)}>
+              Remove
+            </Button>
+          </span>
+        </div>
+      ) : (
+        <>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-masthead text-[length:var(--text-lg)] leading-tight font-bold text-ink">
+              {player.name}
+            </span>
+            <span className="block truncate font-body text-[length:var(--text-sm)] text-ink-2">
+              {player.games === 0 ? "No rated games yet" : `${player.games} rated game${player.games === 1 ? "" : "s"}`}
+            </span>
+          </span>
+          <span className="numeric shrink-0 text-[length:var(--text-lg)] font-medium text-ink">{player.rating}</span>
+          <span className="ml-1 flex shrink-0 gap-2">
+            <button
+              type="button"
+              aria-label={`Edit ${player.name}`}
+              title="Edit the name, rating or picture"
+              onClick={() => setMode("edit")}
+              className={action}
+            >
+              <PencilSimple aria-hidden size={16} weight="fill" />
+            </button>
+            <button
+              type="button"
+              aria-label={`Remove ${player.name}`}
+              title="Remove from this computer"
+              onClick={() => setMode("remove")}
+              className={action}
+            >
+              <Trash aria-hidden size={16} weight="fill" />
+            </button>
+          </span>
+        </>
+      )}
     </li>
   );
 }

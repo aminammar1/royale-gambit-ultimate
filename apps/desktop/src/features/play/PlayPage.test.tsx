@@ -193,6 +193,20 @@ describe("the setup page", () => {
     });
   });
 
+  it("removes a player from their row, after asking there", async () => {
+    renderPlay();
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Remove Amine" }));
+    const ask = screen.getByRole("group", { name: "Remove Amine?" });
+    // Keeping them is the safe choice, and Escape keeps them too.
+    fireEvent.keyDown(ask, { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "Remove Amine?" })).toBeNull();
+    expect(invoke).not.toHaveBeenCalledWith("player_remove", expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: "Remove Amine" }));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Remove" })));
+    expect(invoke).toHaveBeenCalledWith("player_remove", { id: 1 });
+  });
+
   it("sets up a board piece by piece; it cannot start without both kings", async () => {
     renderPlay();
     await act(async () => {});
