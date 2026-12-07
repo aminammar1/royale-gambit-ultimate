@@ -34,13 +34,6 @@ import { ExplorerPanel } from "./ExplorerPanel";
 import { ScoreSheet } from "./ScoreSheet";
 import { useServerAnalysis } from "./useServerAnalysis";
 
-const PROMOTIONS = [
-  ["q", "Queen"],
-  ["r", "Rook"],
-  ["b", "Bishop"],
-  ["n", "Knight"],
-] as const;
-
 /** The depth from which a search's lines move the eval bar; below the smallest depth on offer. */
 const BAR_DEPTH = 10;
 
@@ -455,32 +448,14 @@ export function AnalysisPage() {
                 targets={targets}
                 onPick={setSelected}
                 arrows={over ? [] : arrows}
+                promotion={promotion ? { square: promotion.to, color: sideToMove(fen) } : undefined}
+                onPromote={(piece) =>
+                  piece && promotion ? tryMove(promotion.from, promotion.to, piece) : setPromotion(undefined)
+                }
                 label={`Board, ${sideToMove(fen) === "w" ? "White" : "Black"} to move${check ? ", in check" : ""}`}
               />
             </div>
           </div>
-
-          {promotion ? (
-            <div
-              role="dialog"
-              aria-label="Promote the pawn"
-              className="mx-auto mt-4 flex max-w-[min(100%,calc(100vh-14rem))] items-center gap-2"
-            >
-              <span className="label mr-2 text-ink-2">Promote to</span>
-              {PROMOTIONS.map(([piece, name]) => (
-                <Button
-                  key={piece}
-                  onClick={() => tryMove(promotion.from, promotion.to, piece)}
-                  autoFocus={piece === "q"}
-                >
-                  {name}
-                </Button>
-              ))}
-              <Button variant="ghost" onClick={() => setPromotion(undefined)}>
-                Cancel
-              </Button>
-            </div>
-          ) : null}
 
           <div className="mx-auto mt-4 flex max-w-[min(100%,calc(100vh-14rem))] items-center justify-between border-t border-rule pt-4">
             <div className="flex gap-2">
