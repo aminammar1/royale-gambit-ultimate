@@ -117,36 +117,39 @@ export function AvatarPicker({
   value?: string | null;
   onPick: (avatar: string | null) => void;
 }) {
+  // Thirty pictures: six to a row, ten in a wide form, so every row is full whatever the width.
   const cell = (on: boolean) =>
-    `rounded-[var(--radius)] border-2 p-px transition-colors duration-150 ${
+    `flex aspect-square w-full max-w-12 items-center justify-center justify-self-center rounded-[var(--radius)] border-2 p-px transition-colors duration-150 ${
       on ? "border-ink" : "border-transparent hover:border-ink-2"
     }`;
   return (
-    <div role="radiogroup" aria-label="Picture" className="flex flex-wrap gap-1.5">
-      <button
-        type="button"
-        role="radio"
-        aria-checked={!value}
-        aria-label="Initials"
-        onClick={() => onPick(null)}
-        className={cell(!value)}
-      >
-        <Avatar name={name || "?"} size={34} />
-      </button>
-      {AVATARS.map((a) => (
+    <div className="@container">
+      <div role="radiogroup" aria-label="Picture" className="grid grid-cols-6 gap-1.5 @min-[34rem]:grid-cols-10">
         <button
-          key={a.id}
           type="button"
           role="radio"
-          aria-checked={value === a.id}
-          aria-label={a.name}
-          title={a.name}
-          onClick={() => onPick(a.id)}
-          className={cell(value === a.id)}
+          aria-checked={!value}
+          aria-label="Initials"
+          onClick={() => onPick(null)}
+          className={cell(!value)}
         >
-          <Avatar name={name} avatar={a.id} size={34} />
+          <Avatar name={name || "?"} size={34} />
         </button>
-      ))}
+        {AVATARS.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            role="radio"
+            aria-checked={value === a.id}
+            aria-label={a.name}
+            title={a.name}
+            onClick={() => onPick(a.id)}
+            className={cell(value === a.id)}
+          >
+            <Avatar name={name} avatar={a.id} size={34} />
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
