@@ -56,6 +56,22 @@ export const HIGHLIGHT_NAMES: Record<HighlightColour, string> = {
   red: "Red",
   ink: "Ink",
 };
+/** What a colour paints: the theme's own highlight, a set colour, or the board's ink. */
+export const colourValue = (c: HighlightColour) =>
+  c === "theme" ? "var(--board-highlight)" : c === "ink" ? "var(--board-ink)" : `var(--board-hl-${c})`;
+/**
+ * How the player's own arrows (right button) are drawn: printed ink with a paper casing (the
+ * newspaper's diagrams), as Lichess draws them, broad and flat, a thin line, or dashed.
+ */
+export const ARROW_STYLES = ["printed", "lichess", "broad", "thin", "dashed"] as const;
+export type ArrowStyle = (typeof ARROW_STYLES)[number];
+export const ARROW_STYLE_NAMES: Record<ArrowStyle, string> = {
+  printed: "Printed",
+  lichess: "Lichess",
+  broad: "Broad",
+  thin: "Thin",
+  dashed: "Dashed",
+};
 const highlightOf = (value: string | undefined, fallback: HighlightColour): HighlightColour =>
   HIGHLIGHT_COLOURS.find((c) => c === value) ?? fallback;
 
@@ -84,6 +100,8 @@ type SettingsState = {
   pieceSpeed: PieceSpeed;
   highlight: HighlightColour;
   markColour: HighlightColour;
+  arrowColour: HighlightColour;
+  arrowStyle: ArrowStyle;
   /** The player's own names in their games (Lichess and Chess.com usernames): the Library opens on them. */
   myNames: string[];
 };
@@ -98,6 +116,8 @@ export const DEFAULTS: Omit<SettingsState, "loaded"> = {
   pieceSpeed: "fast",
   highlight: "theme",
   markColour: "red",
+  arrowColour: "ink",
+  arrowStyle: "printed",
   myNames: [],
 };
 
@@ -150,6 +170,8 @@ export function fromRows(rows: Record<string, string>): Omit<SettingsState, "loa
     pieceSpeed: speed && PIECE_SPEEDS.includes(speed) ? speed : DEFAULTS.pieceSpeed,
     highlight: highlightOf(rows.board_highlight, DEFAULTS.highlight),
     markColour: highlightOf(rows.board_mark_colour, DEFAULTS.markColour),
+    arrowColour: highlightOf(rows.board_arrow_colour, DEFAULTS.arrowColour),
+    arrowStyle: ARROW_STYLES.find((a) => a === rows.board_arrow_style) ?? DEFAULTS.arrowStyle,
     myNames: namesOf(rows.library_my_names),
   };
 }
@@ -205,6 +227,14 @@ export const settingsDb = {
     useSettings.setState({ markColour: colour });
     void save("board_mark_colour", colour);
   },
+  setArrowColour: (colour: HighlightColour) => {
+    useSettings.setState({ arrowColour: colour });
+    void save("board_arrow_colour", colour);
+  },
+  setArrowStyle: (style: ArrowStyle) => {
+    useSettings.setState({ arrowStyle: style });
+    void save("board_arrow_style", style);
+  },
   setEdition: (edition: EditionSetting) => {
     useSettings.setState({ edition });
     void save("edition", edition);
@@ -222,6 +252,8 @@ export const settingsDb = {
     settingsDb.setPieceSpeed(DEFAULTS.pieceSpeed);
     settingsDb.setHighlight(DEFAULTS.highlight);
     settingsDb.setMarkColour(DEFAULTS.markColour);
+    settingsDb.setArrowColour(DEFAULTS.arrowColour);
+    settingsDb.setArrowStyle(DEFAULTS.arrowStyle);
     for (const name of Object.keys(DISPLAY_KEYS) as (keyof BoardDisplay)[])
       settingsDb.setDisplay(name, DEFAULTS.display[name]);
   },

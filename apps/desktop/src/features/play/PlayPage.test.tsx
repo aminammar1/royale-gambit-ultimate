@@ -193,21 +193,49 @@ describe("the setup page", () => {
     });
   });
 
+  it("removes a player from their row, after asking there", async () => {
+    renderPlay();
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Remove Amine" }));
+    const ask = screen.getByRole("group", { name: "Remove Amine?" });
+    // Keeping them is the safe choice, and Escape keeps them too.
+    fireEvent.keyDown(ask, { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "Remove Amine?" })).toBeNull();
+    expect(invoke).not.toHaveBeenCalledWith("player_remove", expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: "Remove Amine" }));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Remove" })));
+    expect(invoke).toHaveBeenCalledWith("player_remove", { id: 1 });
+  });
+
   it("sets up a board piece by piece; it cannot start without both kings", async () => {
     renderPlay();
     await act(async () => {});
     fireEvent.click(screen.getByRole("radio", { name: "Set up" }));
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    // A click on a piece with the hand (the default) takes it off; it never puts a queen down.
+    fireEvent.click(screen.getByRole("button", { name: "e1" }));
+    expect(usePlay.getState().setup.start).toMatchObject({ board: "8/8/8/8/8/8/8/8" });
     fireEvent.click(screen.getByRole("button", { name: "White king" }));
     fireEvent.click(screen.getByRole("button", { name: "e1" }));
     expect(screen.getByRole("button", { name: /^Start/ }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByText("Each side needs its king.")).toBeTruthy();
-    // A second white king moves the first: a side has one.
+    // The board takes as many kings as wished; a game cannot start with two.
     fireEvent.click(screen.getByRole("button", { name: "h1" }));
-    expect(usePlay.getState().setup.start).toMatchObject({ board: "8/8/8/8/8/8/8/7K" });
-    fireEvent.click(screen.getByRole("button", { name: "e1" }));
+    expect(usePlay.getState().setup.start).toMatchObject({ board: "8/8/8/8/8/8/8/4K2K" });
     fireEvent.click(screen.getByRole("button", { name: "Black king" }));
     fireEvent.click(screen.getByRole("button", { name: "e8" }));
+    expect(screen.getByText("Each side has one king.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Start/ }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "White king" }));
+    fireEvent.click(screen.getByRole("button", { name: "h1" }));
+    fireEvent.click(screen.getByRole("button", { name: "White queen" }));
+    fireEvent.click(screen.getByRole("button", { name: "d1" }));
+    // The hand takes a piece off with a click; it never puts one down.
+    fireEvent.click(screen.getAllByRole("button", { name: "Move pieces" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "d1" }));
+    expect(usePlay.getState().setup.start).toMatchObject({ board: "4k3/8/8/8/8/8/8/4K3" });
+    fireEvent.click(screen.getByRole("button", { name: "d4" }));
+    expect(usePlay.getState().setup.start).toMatchObject({ board: "4k3/8/8/8/8/8/8/4K3" });
     fireEvent.click(screen.getByRole("button", { name: "White queen" }));
     fireEvent.click(screen.getByRole("button", { name: "d1" }));
     fireEvent.click(screen.getByRole("button", { name: /^Start/ }));

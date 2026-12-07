@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fenAt } from "./game";
+import { fenAt, newGame } from "./game";
 import { dailyIndex, hintSquare, judge, playerMoves, solution, startPuzzle, type PuzzleLine } from "./puzzle";
 import sampleCsv from "../../../../contracts/fixtures/puzzles/sample.csv?raw";
 
@@ -57,9 +57,11 @@ describe("judging a puzzle like the puzzles service", () => {
     expect(judge(line, start, "d1h5").game).toBe(start);
   });
 
-  it("shows the whole line as the solution", () => {
+  it("shows the solution move by move, the whole line at the end", () => {
     const line = sample.smp05;
-    const end = solution(line);
+    const steps = solution(line);
+    expect(steps.map((g) => g.plies.length)).toEqual(line.moves.map((_, i) => i + 1));
+    const end = steps.at(-1) ?? newGame(line.fen);
     expect(end.plies.map((p) => p.uci)).toEqual(line.moves);
     expect(fenAt(end, end.plies.length)).toContain("3R2k1");
   });

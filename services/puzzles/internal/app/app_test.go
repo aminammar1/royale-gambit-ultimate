@@ -184,6 +184,9 @@ func TestInvalidInput(t *testing.T) {
 		{"GET", "/v1/puzzles/next?min=1200&max=1000", ""},
 		{"GET", "/v1/puzzles/next?max=5000", ""},
 		{"GET", "/v1/puzzles/next?max=0", ""},
+		{"GET", "/v1/puzzles/me/daily", ""},
+		{"GET", "/v1/puzzles/me/daily?month=2026-13", ""},
+		{"GET", "/v1/puzzles/me/daily?month=2026-1", ""},
 		{"POST", "/v1/puzzles/runs", `{"mode":"storm","score":1,"mistakes":0,"best_combo":1,"duration_ms":1}`},
 		{"GET", "/v1/puzzles/run?count=0", ""},
 		{"POST", "/v1/puzzles/runs", `{"id":"0193f5c4-0000-7000-8000-00000000000a","mode":"blitz","score":1,"mistakes":0,"best_combo":1,"duration_ms":1}`},
@@ -247,12 +250,74 @@ func TestDailyIsTheSameForEveryone(t *testing.T) {
 	}
 }
 
+// The calendar: every day of the month, each with that date's daily puzzle and the player's result.
+func TestDailyCalendar(t *testing.T) {
+	u := uuid.Must(uuid.NewV7())
+	type day struct {
+		Date   string
+		Puzzle struct {
+			ID    string
+			Moves []string
+		}
+		State string
+	}
+	var month struct {
+		Month string
+		Days  []day
+	}
+	read := func() {
+		if code := call(t, u, "GET", "/v1/puzzles/me/daily?month=2026-02", "", &month); code != 200 || month.Month != "2026-02" || len(month.Days) != 28 {
+			t.Fatalf("february: %d %s, %d days", code, month.Month, len(month.Days))
+		}
+	}
+	read()
+	var solve, miss *day
+	for i, d := range month.Days {
+		var one struct{ Puzzle struct{ ID string } }
+		call(t, u, "GET", "/v1/puzzles/daily?date="+d.Date, "", &one)
+		if d.Date != fmt.Sprintf("2026-02-%02d", i+1) || d.Puzzle.ID != one.Puzzle.ID || d.State != "untried" {
+			t.Fatalf("day %d: %+v, the daily is %s", i+1, d, one.Puzzle.ID)
+		}
+		switch {
+		case solve == nil:
+			solve = &month.Days[i]
+		case miss == nil && d.Puzzle.ID != solve.Puzzle.ID:
+			miss = &month.Days[i]
+		}
+	}
+	if miss == nil {
+		t.Fatal("february has one puzzle only")
+	}
+	var line []string
+	for k := 1; k < len(solve.Puzzle.Moves); k += 2 {
+		line = append(line, solve.Puzzle.Moves[k])
+	}
+	body, _ := json.Marshal(map[string]any{"moves": line})
+	attempt(t, u, solve.Puzzle.ID, string(body))
+	attempt(t, u, miss.Puzzle.ID, `{"moves":[],"solution_shown":true}`)
+	solved, missed := solve.Puzzle.ID, miss.Puzzle.ID
+	read()
+	for _, d := range month.Days {
+		want := map[string]string{solved: "solved", missed: "missed"}[d.Puzzle.ID]
+		if want == "" {
+			want = "untried"
+		}
+		if d.State != want {
+			t.Fatalf("%s (%s): %s, want %s", d.Date, d.Puzzle.ID, d.State, want)
+		}
+	}
+}
+
 func TestAttemptsRateOnceAndStreak(t *testing.T) {
 	u := uuid.Must(uuid.NewV7())
 	first := attempt(t, u, "smp02", `{"moves":["e1e8"]}`) // an alternative mate
 	if !first.Correct || !first.Rated || first.RatingBefore != 1500 || first.Rating.Rating <= 1500 ||
 		!first.Rating.Provisional || first.Streak != 1 || len(first.Solution) != 2 {
 		t.Fatalf("first: %+v", first)
+	}
+	// A first solve moves a new player a measured step, not the 85 points a deviation of 200 gave.
+	if gain := first.Rating.Rating - 1500; gain > 40 {
+		t.Fatalf("a first solve gained %d", gain)
 	}
 	if again := attempt(t, u, "smp02", `{"moves":["e1e8"]}`); !reflect.DeepEqual(again, first) {
 		t.Fatalf("the same request again: %+v, want %+v", again, first)

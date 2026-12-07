@@ -260,7 +260,11 @@ export function outcome(fen: string, variant: Variant = "standard"): "checkmate"
 
 /** `fen` with no castling rights: chess.js cannot read a Chess960 right named by file (Cgc), and
  *  check, the king's square and where pieces stand do not depend on castling. */
-const boardOnly = (fen: string): string => fen.split(" ").map((f, i) => (i === 2 ? "-" : f)).join(" ");
+const boardOnly = (fen: string): string =>
+  fen
+    .split(" ")
+    .map((f, i) => (i === 2 ? "-" : f))
+    .join(" ");
 
 /** Whether the side to move in `fen` is in check. */
 export const inCheck = (fen: string): boolean => new Chess(boardOnly(fen)).inCheck();
@@ -279,10 +283,26 @@ export function kingSquare(fen: string, side: "w" | "b"): string | undefined {
 /** Every piece on the board and its square, as `wK`, `bP`…, read by chess.js. Any board, even
  *  one no game can have (the board editor's, with no king yet): it lists pieces, it plays nothing. */
 export function placement(fen: string): { square: string; piece: string }[] {
-  return new Chess(boardOnly(fen), { skipValidation: true })
-    .board()
-    .flat()
-    .flatMap((sq) => (sq ? [{ square: sq.square, piece: `${sq.color}${sq.type.toUpperCase()}` }] : []));
+  // Read from the FEN's first field, not through chess.js: it keeps one king a side, and the
+  // board editor may hold more.
+  const out: { square: string; piece: string }[] = [];
+  fen
+    .split(" ")[0]
+    .split("/")
+    .forEach((row, i) => {
+      let file = 0;
+      for (const ch of row) {
+        if (/\d/.test(ch)) file += Number(ch);
+        else {
+          if (file < 8 && i < 8 && /[pnbrqk]/i.test(ch)) {
+            const color = ch === ch.toUpperCase() ? "w" : "b";
+            out.push({ square: `${"abcdefgh"[file]}${8 - i}`, piece: `${color}${ch.toUpperCase()}` });
+          }
+          file += 1;
+        }
+      }
+    });
+  return out;
 }
 
 export type DrawReason = "threefold" | "fifty-moves" | "insufficient";

@@ -40,11 +40,12 @@ export const playerMoves = (game: Game): string[] => game.plies.filter((_, i) =>
 export const hintSquare = (line: PuzzleLine, game: Game): string | undefined =>
   line.moves[game.plies.length]?.slice(0, 2);
 
-/** The whole line played from the start, for "show the solution". */
-export function solution(line: PuzzleLine): Game {
+/** "Show the solution": the game after each move of the line, from the opponent's first, to play one by one. */
+export function solution(line: PuzzleLine): Game[] {
+  const steps: Game[] = [];
   let game = newGame(line.fen);
-  for (const uci of line.moves) game = playUci(game, uci) ?? game;
-  return game;
+  for (const uci of line.moves) steps.push((game = playUci(game, uci) ?? game));
+  return steps;
 }
 
 /** FNV-1a (64-bit) of the date, modulo n: the service's own pick of the daily puzzle. */

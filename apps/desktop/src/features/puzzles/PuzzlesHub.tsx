@@ -32,7 +32,9 @@ export function PuzzlesHub() {
   const levels = levelStates(progress?.bands ?? [], rating ?? 0);
   // The level of the player's rating, or the first one past it still to finish.
   const current =
-    levels.find((l) => l.open && !l.done && (rating ?? 0) < l.to) ?? levels.find((l) => l.open && !l.done) ?? levels.at(-1);
+    levels.find((l) => l.open && !l.done && (rating ?? 0) < l.to) ??
+    levels.find((l) => l.open && !l.done) ??
+    levels.at(-1);
   const themesTried = progress?.themes.filter((t) => t.tried > 0).length ?? 0;
 
   const tiles: ReadonlyArray<{
@@ -74,6 +76,13 @@ export function PuzzlesHub() {
       note: signedIn && current ? `Level ${current.n} · ${current.solved} of 10` : undefined,
       to: "/puzzles/levels",
       action: "Climb",
+    },
+    {
+      kicker: "Daily · the calendar",
+      title: "Every day’s puzzle",
+      text: "One puzzle a day, the same for everyone. Missed a day? Open the calendar and play it.",
+      to: "/puzzles/daily",
+      action: "Open the calendar",
     },
     {
       kicker: "Themes",
