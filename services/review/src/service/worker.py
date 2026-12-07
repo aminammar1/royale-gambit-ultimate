@@ -5,11 +5,14 @@ a crash) resumes where it stopped."""
 
 import asyncio
 import logging
+import random
 import uuid
 from dataclasses import asdict
 from typing import Any
 
 import httpx2
+from opentelemetry.propagate import inject
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from service import broker, grading, store
@@ -51,8 +54,16 @@ def summary_json(s: grading.Summary) -> dict[str, Any]:
 def grade(row: dict[str, Any], positions: list[Any]) -> tuple[list[Any], dict[str, Any]]:
     cal = grading.calibration()
     known = [[grading.Line(ln["score"], ln["pv"]) for ln in p] for p in positions]
-    plies = grading.grade(row["start_fen"], row["moves"], known, cal.accuracy)
-    summary = grading.summarize(row["start_fen"], plies, known, cal.accuracy, cal.rating)
+    drawn = row["result"] == "1/2-1/2"
+    plies = grading.grade(row["start_fen"], row["moves"], known, cal.accuracy, drawn)
+    summary = grading.summarize(
+        row["start_fen"],
+        plies,
+        known,
+        cal.accuracy,
+        cal.rating,
+        len(row["moves"]) if drawn else None,
+    )
     return [ply_json(p) for p in plies], summary_json(summary)
 
 
@@ -64,15 +75,21 @@ async def analyse(client: httpx2.AsyncClient, fen: str, moves: list[list[str]]) 
         "multipv": cal.multipv,
         "positions": [{"fen": fen, "moves": m} for m in moves],
     }
+    headers: dict[str, str] = {}
+    inject(headers)  # traceparent: analysis joins the review's trace
     for attempt in range(BUSY_TRIES):
-        r = await client.post("/v1/analysis/batch", json=body)
+        r = await client.post("/v1/analysis/batch", json=body, headers=headers)
         if r.status_code == 503 and attempt < BUSY_TRIES - 1:  # the engines are busy
-            await asyncio.sleep(float(r.headers.get("retry-after", "2")))
+            wait = float(r.headers.get("retry-after", "2"))
+            # Jitter, so workers do not retry in step; not a secret, so a plain PRNG.
+            await asyncio.sleep(wait * random.uniform(1, 1.5))  # noqa: S311
             continue
         if 400 <= r.status_code < 500:
             raise AnalysisError(f"analysis answered {r.status_code}: {r.text[:200]}")
         r.raise_for_status()
-        results = sorted(r.json()["results"], key=lambda a: a["index"])
+        results = r.json()["results"]  # a JSON answer is in request order (analysis.yaml)
+        if len(results) != len(moves):
+            raise AnalysisError(f"analysis answered {len(results)} of {len(moves)} positions")
         return [
             [
                 {"score": ln["score"], "pv": ln["pv"]}
@@ -84,6 +101,27 @@ async def analyse(client: httpx2.AsyncClient, fen: str, moves: list[list[str]]) 
 
 
 async def review(
+    engine: AsyncEngine, client: httpx2.AsyncClient, review_id: uuid.UUID, chunk: int
+) -> None:
+    """Runs a review, unless another worker is running it: a duplicate event that comes while
+    the job runs does nothing. The lock is the connection's, so a worker that dies frees it and
+    the redelivered event resumes the job."""
+    async with engine.connect() as conn:
+        key = {"id": str(review_id)}
+        held = (
+            await conn.execute(text("SELECT pg_try_advisory_lock(hashtextextended(:id, 0))"), key)
+        ).scalar()
+        await conn.commit()  # a session lock outlives the transaction; do not sit idle in one
+        if not held:
+            return
+        try:
+            await _run(engine, client, review_id, chunk)
+        finally:
+            await conn.execute(text("SELECT pg_advisory_unlock(hashtextextended(:id, 0))"), key)
+            await conn.commit()
+
+
+async def _run(
     engine: AsyncEngine, client: httpx2.AsyncClient, review_id: uuid.UUID, chunk: int
 ) -> None:
     row = await store.start(engine, review_id)

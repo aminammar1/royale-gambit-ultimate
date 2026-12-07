@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
+from starlette.routing import Match
 
 from service.telemetry import current_trace_id
 
@@ -20,6 +21,9 @@ class Problem(Exception):
     def __init__(self, status: int, kind: str, detail: str) -> None:
         super().__init__(detail)
         self.status, self.kind, self.detail = status, kind, detail
+
+
+METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 
 
 def problem(
@@ -52,7 +56,18 @@ def install(app: FastAPI) -> None:
         if exc.status_code == 404 and detail == "Not Found":
             detail = "no such route"
         # Keep the headers the framework set, such as Allow on 405 (RFC 9110).
-        return problem(request, exc.status_code, detail, headers=exc.headers)
+        headers = dict(exc.headers or {})
+        if exc.status_code == 405:  # Starlette names the first route's methods only; list them all
+            allowed = [
+                m
+                for m in METHODS
+                if any(
+                    r.matches({**request.scope, "method": m})[0] == Match.FULL
+                    for r in request.app.router.routes
+                )
+            ]
+            headers["Allow"] = ", ".join(allowed)
+        return problem(request, exc.status_code, detail, headers=headers)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:

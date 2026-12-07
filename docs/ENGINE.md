@@ -32,7 +32,7 @@ Each position of the game is searched at **depth 18, MultiPV 2** through `analys
 
 For a move, on the **mover's** win% scale (0 to 100):
 - `wp_before`: the top line of the position before the move. `wp_second`: its second line (none when there is one legal move).
-- `wp_after`: the top line of the position after the move. A mate score counts as ±1000 cp (as lila); a checkmated position as −1000 cp for the side to move, a stalemate or other draw by rule as 0.
+- `wp_after`: the top line of the position after the move. A mate score counts as ±1000 cp (as lila); a checkmated position as −1000 cp for the side to move, a stalemate or other draw by rule as 0, whatever the engine says (it does not see a repetition at the root). Threefold repetition and the fifty-move rule end a game only when claimed, so they count at the last position of a game drawn (`1/2-1/2`), never earlier.
 - `loss = max(0, wp_before − wp_after)`.
 
 ### Classes, decided in this order

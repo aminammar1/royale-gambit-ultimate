@@ -12,6 +12,8 @@ from typing import Any
 
 import aio_pika
 from aio_pika.abc import AbstractIncomingMessage, AbstractRobustConnection
+from opentelemetry import trace
+from opentelemetry.context import Context
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from service import store
@@ -23,6 +25,25 @@ RETRY_HEADER = "x-retries"
 BACKOFF_S = 0.5
 
 log = logging.getLogger("service")
+tracer = trace.get_tracer("service.broker")
+
+
+def parent(trace_id: object) -> Context | None:
+    """The context of the trace an event was written in, from the envelope's `trace_id`."""
+    try:
+        tid = int(str(trace_id), 16)
+    except ValueError:
+        return None
+    if not 0 < tid < 1 << 128:
+        return None
+    span = trace.SpanContext(
+        tid,
+        uuid.uuid4().int & ((1 << 64) - 1) or 1,
+        is_remote=True,
+        trace_flags=trace.TraceFlags(trace.TraceFlags.SAMPLED),
+    )
+    return trace.set_span_in_context(trace.NonRecordingSpan(span))
+
 
 # A handler gets the event's data and how many times it was tried before.
 type Handler = Callable[[dict[str, Any], int], Awaitable[None]]
@@ -94,11 +115,22 @@ class Broker:
             tries = header if isinstance(header, int) else 0
             try:
                 envelope = json.loads(message.body)
-                await handle(envelope["data"], tries)
-            except Exception:
-                log.exception("event failed", extra={"fields": {"queue": queue, "tries": tries}})
-                await self._retry(channel, queue, message, tries)
+            except ValueError:
+                log.exception("event unreadable", extra={"fields": {"queue": queue}})
+                await message.nack(requeue=False)
                 return
+            # The job's logs, its calls to analysis and the events it writes keep the event's trace.
+            with tracer.start_as_current_span(
+                f"consume {queue}", context=parent(envelope.get("trace_id"))
+            ):
+                try:
+                    await handle(envelope["data"], tries)
+                except Exception:
+                    log.exception(
+                        "event failed", extra={"fields": {"queue": queue, "tries": tries}}
+                    )
+                    await self._retry(channel, queue, message, tries)
+                    return
             await message.ack()
 
         await q.consume(on_message)

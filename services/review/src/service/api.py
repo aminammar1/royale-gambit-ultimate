@@ -3,6 +3,7 @@
 import asyncio
 import io
 import json
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
@@ -16,7 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from service import grading, store
 from service.auth import Owner
-from service.problems import Problem
+from service.problems import Problem, problem
+
+log = logging.getLogger("service")
 
 MAX_PLIES = 600
 RESULTS = {"1-0", "0-1", "1/2-1/2"}
@@ -138,6 +141,18 @@ def _event(name: str, data: Any) -> bytes:
 
 
 async def _follow(request: Request, row: dict[str, Any]) -> AsyncIterator[bytes]:
+    """The review's events; a failure of the stream itself ends it with `event: error`."""
+    try:
+        async for chunk in _poll(request, row):
+            yield chunk
+    except Exception:
+        log.exception("review stream failed", extra={"fields": {"review_id": str(row["id"])}})
+        yield _event(
+            "error", json.loads(bytes(problem(request, 500, "the review stream failed").body))
+        )
+
+
+async def _poll(request: Request, row: dict[str, Any]) -> AsyncIterator[bytes]:
     """Every ply known, then each new one and the progress, then `done` (polled, as games does)."""
     engine, poll = _engine(request), request.app.state.settings.poll_ms / 1000
     sent, idle = 0, 0.0

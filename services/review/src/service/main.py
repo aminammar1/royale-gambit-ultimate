@@ -50,7 +50,8 @@ def create_app(settings: Settings) -> FastAPI:
         await mq.declare(worker.QUEUE, "review.requested")
         # analysis is called on the internal network (ARCHITECTURE.md); a batch of `chunk`
         # positions at depth 18 takes seconds, never minutes.
-        client = httpx2.AsyncClient(base_url=settings.analysis_url, timeout=120)
+        # 30 s, as for every call to analysis (SERVICES.md): a chunk of 10 positions takes a few.
+        client = httpx2.AsyncClient(base_url=settings.analysis_url, timeout=30)
         tasks = [asyncio.create_task(broker.relay(engine, mq))]
         if settings.run_worker:
             handle = worker.handler(engine, client, settings.chunk)

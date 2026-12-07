@@ -36,6 +36,13 @@ const change = (p: ReviewPly) => `${formatScore(p.eval_before)} → ${formatScor
 
 type Loaded = { game: Game; pgn: string };
 
+/** Full moves the game spans, by their numbers: a game from Black's move starts mid-move. */
+const movesIn = (game: Game) => {
+  const number = (fen: string) => Number(fen.split(" ")[5]);
+  const end = fenAt(game, game.plies.length);
+  return number(end) - number(game.startFen) + (sideToMove(end) === "b" ? 1 : 0);
+};
+
 /**
  * The Review page (board game-review.png): accuracy and key moments on the left, the board with
  * its eval bar and graph in the middle, the move on show on the right. The review is the
@@ -193,7 +200,7 @@ export function ReviewPage() {
           `${edition} edition`,
           editionDate(new Date()),
           loaded ? `${names.white} – ${names.black}` : "No game yet",
-          last && game ? moveName(game, cursor, last.san) : total ? `${Math.ceil(total / 2)} moves` : "",
+          last && game ? moveName(game, cursor, last.san) : game && total ? `${movesIn(game)} moves` : "",
         ]}
         actions={
           loaded ? (

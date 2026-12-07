@@ -131,13 +131,21 @@ def score_cp(score: Score) -> int:
     return CEILING if score["mate"] > 0 else -CEILING
 
 
-def position_score(lines: list[Line], board: chess.Board) -> Score:
-    """The position's White-view score: the first line, or the end of the game."""
-    if lines:
-        return lines[0].score
+def position_score(lines: list[Line], board: chess.Board, claimed: bool = False) -> Score:
+    """The position's White-view score: the end of the game when it is over, else the first
+    line. A draw by rule is 0 whatever the engine says (it does not see repetitions at the
+    root); a threefold or fifty-move draw counts only where it was claimed: `claimed`."""
     if board.is_checkmate():
         return {"cp": -CEILING if board.turn == chess.WHITE else CEILING}
-    return {"cp": 0}
+    if (
+        board.is_stalemate()
+        or board.is_insufficient_material()
+        or board.is_fivefold_repetition()
+        or board.is_seventyfive_moves()
+        or (claimed and board.can_claim_draw())
+    ):
+        return {"cp": 0}
+    return lines[0].score if lines else {"cp": 0}
 
 
 def move_accuracy(before: float, after: float, p: Params) -> float:
@@ -236,9 +244,14 @@ def _mate_class(before: Score, after: Score, mated: bool, mover_white: bool) -> 
 
 
 def grade(
-    start_fen: str, moves: list[str], positions: list[list[Line]], params: Params
+    start_fen: str,
+    moves: list[str],
+    positions: list[list[Line]],
+    params: Params,
+    drawn: bool = False,
 ) -> list[Ply]:
-    """Every move whose positions before and after are both known, in order."""
+    """Every move whose positions before and after are both known, in order. `drawn`: the game
+    ended in a draw, so a draw by claim at its last position counts."""
     board = chess.Board(start_fen)
     table = book()
     plies: list[Ply] = []
@@ -253,10 +266,10 @@ def grade(
         legal = board.legal_moves.count()
         capture = board.is_capture(move)
         recapture = prev is not None and prev_capture and move.to_square == prev.to_square
-        after = board.copy(stack=False)
+        after = board.copy()  # with its moves: repetitions need them
         after.push(move)
         before_score = position_score(before_lines, board)
-        after_score = position_score(positions[i + 1], after)
+        after_score = position_score(positions[i + 1], after, drawn and i + 1 == len(moves))
 
         def mover(score: Score, white: bool = mover_white) -> float:
             wp = win_pct(score_cp(score))
@@ -323,11 +336,13 @@ def summarize(
     positions: list[list[Line]],
     params: Params,
     rating: dict[str, float] | None,
+    drawn_at: int | None = None,
 ) -> Summary:
+    """`drawn_at`: the game's last position, when the game ended in a draw (see `grade`)."""
     board = chess.Board(start_fen)
     wps = []
     for i in range(len(plies) + 1):
-        wps.append(win_pct(score_cp(position_score(positions[i], board))))
+        wps.append(win_pct(score_cp(position_score(positions[i], board, i == drawn_at))))
         if i < len(plies):
             board.push(chess.Move.from_uci(plies[i].uci))
     white_acc, black_acc = side_accuracies(wps, chess.Board(start_fen).turn, params)

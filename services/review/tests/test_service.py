@@ -14,7 +14,7 @@ from conftest import Analysis, case, pgn, token
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from service import worker
+from service import api, worker
 from service.config import Settings
 from service.db import make_engine
 from service.main import create_app
@@ -73,6 +73,10 @@ def test_health(stack: tuple[TestClient, Analysis, Settings]) -> None:
     client = stack[0]
     assert client.get("/health/live").json() == {"status": "ok"}
     assert client.get("/health/ready").status_code == 200
+    # A method the path does not take: every method it does take, not the first route's only.
+    r = client.request("PUT", "/v1/reviews")
+    assert r.status_code == 405
+    assert r.headers["allow"] == "GET, POST"
     assert "http_requests_total" in client.get("/metrics").text
 
 
@@ -179,6 +183,14 @@ def test_a_job_resumes_and_a_duplicate_does_nothing(
                     ),
                     {"id": rid, "p": json.dumps([p["lines"] for p in c["positions"][:3]])},
                 )
+            async with engine.connect() as other:  # another worker running this review
+                lock = "SELECT pg_advisory_lock(hashtextextended(:id, 0))"
+                await other.execute(text(lock), {"id": str(rid)})
+                before = len(stub.calls)
+                await worker.review(engine, http, rid, settings.chunk)  # the event, meanwhile
+                assert stub.calls[before:] == []
+                unlock = "SELECT pg_advisory_unlock(hashtextextended(:id, 0))"
+                await other.execute(text(unlock), {"id": str(rid)})
             before = len(stub.calls)
             await worker.review(engine, http, rid, settings.chunk)
             assert sum(stub.calls[before:]) == 2  # only the positions not searched yet
@@ -191,6 +203,26 @@ def test_a_job_resumes_and_a_duplicate_does_nothing(
     asyncio.run(run())
     body = client.get(f"/v1/reviews/{review['id']}", headers=auth(owner)).json()
     assert [p["class"] for p in body["plies"]] == c["expect"]["classes"]
+
+
+def test_a_broken_stream_ends_with_an_error_event(
+    stack: tuple[TestClient, Analysis, Settings], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = stack
+    owner = uuid.uuid4()
+    review = client.post(
+        "/v1/reviews", json={"pgn": pgn(case("scholars-mate"))}, headers=auth(owner)
+    )
+
+    async def broken(*_: Any) -> Any:
+        yield b": waiting\n\n"
+        raise RuntimeError("database gone")
+
+    monkeypatch.setattr(api, "_poll", broken)
+    events = follow(client, review.json()["id"], owner)
+    assert [name for name, _ in events] == ["error"]
+    assert events[0][1]["status"] == 500
+    assert events[0][1]["detail"] == "the review stream failed"
 
 
 def test_completed_event_published_once(stack: tuple[TestClient, Analysis, Settings]) -> None:

@@ -60,18 +60,17 @@ class Analysis:
             return 503, {"type": "about:blank", "title": "Service Unavailable", "status": 503}
         self.calls.append(len(body["positions"]))
         results = []
-        for index, pos in enumerate(body["positions"]):
+        for pos in body["positions"]:
             lines = self.lines[(pos["fen"], tuple(pos.get("moves", [])))]
             results.append(
                 {
-                    "index": index,
                     "lines": [
                         {"multipv": k + 1, "depth": body["depth"], **ln}
                         for k, ln in enumerate(lines)
                     ],
                 }
             )
-        return 200, {"results": list(reversed(results))}  # any order: the index says which
+        return 200, {"results": results}  # JSON: in request order, no index (analysis.yaml)
 
 
 def serve(handle: Any) -> Iterator[str]:
