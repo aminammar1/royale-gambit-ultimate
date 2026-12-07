@@ -10,7 +10,7 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | Version | Theme | Milestones | Status |
 | --- | --- | --- | --- |
 | **Platform** | Monorepo, contracts, gateway, auth | P1–P2 | ☑ |
-| **v1.0** | Train: board, local game, analysis, review, puzzles, profile | M0–M7 | ◐ (M5, M3 local engine, rest of M7 left) |
+| **v1.0** | Train: board, local game, analysis, review, puzzles, profile | M0–M7 | ◐ (M3 local engine, rest of M7 left) |
 | **v1.1** | Library: import and search games | M8–M9 | ☑ (built before v1.0) |
 | **v1.2** | Bots | M10 | ☐ |
 | **v1.3** | Connected: Lichess and Chess.com sign-in, opening explorer | M11–M12 | ☐ |
@@ -20,10 +20,10 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | **v2.1** | AI coach | M17 | ☐ |
 | **v3.0** | Mobile | M18 | ☐ |
 
-Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4 ☑ · M5 ☐ · M6 ☑ · M7 ◐ · M8 ☑ · M9 ☑ · M10 ☐ · M11 ◐ · M12 ◐ (◐ = partly built, out of order; see each milestone's notes)
+Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4 ☑ · M5 ☑ · M6 ☑ · M7 ◐ · M8 ☑ · M9 ☑ · M10 ☐ · M11 ◐ · M12 ◐ (◐ = partly built, out of order; see each milestone's notes)
 
 **Where we are (2026-12-07, after PRs #15–#18 merged, CI on Node 24 in #20):**
-- **Built:** P1, P2, M0, M1, M4, M6 (plus Storm, Rush, ladder, themes, the daily calendar), M8, M9.
+- **Built:** P1, P2, M0, M1, M4, M5, M6 (plus Storm, Rush, ladder, themes, the daily calendar), M8, M9.
 - **Mostly built:**
   - M2: piece sets, sounds, arrows and highlights done; saved themes and following the system for Day/Night are not.
   - M3: the Analysis page runs on the server engine; the local Stockfish sidecar is not built.
@@ -31,9 +31,9 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
   - M11: Lichess sign-in done; Chess.com is not.
   - M12: Explorer done; the champions' games wait on a source.
 - **Left for v1.0, in the suggested order:**
-  1. M5 Review (service and page; REVIEW links open Analysis until then).
-  2. M3 local engine.
-  3. The rest of M7.
+  1. M3 local engine.
+  2. The rest of M7.
+  3. M5 follow-up: run the Chess.com calibration (`services/review/scripts/calibrate.py`) once Amine names the usernames; until then accuracy is Lichess's and the game rating is hidden.
 - **After v1.0:** M10 bots, M11 Chess.com, M13–M18.
 
 ---
@@ -110,6 +110,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - FastAPI service from the template: `POST /v1/reviews` (PGN only; a game id is accepted from M8) returns 202; worker consumes `review.requested`, calls `analysis` per batch, computes win%, classification, accuracy, key moments (numbers, glyphs and the best move; no written commentary, that belongs to the coach in M17); SSE progress; cancel; `review.completed`.
 - Review page: board, eval graph (ink line, no fills), annotated score sheet with glyphs and red marks, key-moments list with "show best" arrows, progress and cancel.
 **Accept:** golden-file tests in `contracts/fixtures/review/` match hand-computed numbers; the blunder fixture flags the right ply; cancel leaves no running work; a job survives a worker restart; client shows a clear state when offline.
+*Done (2026-12-07).* Amine's choices: Chess.com's classes and bands (Brilliant to Blunder, Miss, Forced, Book), the moves filling in while the engine works, the class icons redrawn as ink stamps, and a score "like Chess.com" (an accuracy fitted to Chess.com's own numbers, plus a game-rating estimate). The service reviews at depth 18, two lines, through `analysis`, and streams each graded move; Lichess's accuracy (matched on 6 games) stands until the calibration runs. A 41-move game reviewed in about 30 s; cancel, ask again, and a restart mid-run all resume. The page opens on the start position, like Analysis; Review buttons on Play (after a game), Analysis, Profile and Home; Profile and Home show both accuracies of reviewed games when signed in. Left for later: the calibration run (needs Chess.com usernames), "train on puzzles from these mistakes", `games` consuming `review.completed` and "review all unreviewed" (M8/M9 follow-ups), offline review with the local engine (M3), Chess960 review. A guest's reviews last as long as the guest token (about 15 minutes); asking again re-reviews from the cache.
 
 ## M6: `puzzles` service and Puzzles page
 - Go service from the template; `scripts/build-puzzles` imports a balanced Lichess subset (I download `lichess_db_puzzle.csv.zst` into `data/raw/`); endpoints next, attempt, daily; Glicko-lite rating; event `puzzle.attempted`.
@@ -131,7 +132,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - First run: country with flag, username, player card badge (local profile); then optional email sign-in against `auth-profile`; guest stays available. Token in the OS keychain. Profile sync through the outbox.
 
 *Pulled forward (2026-11-25, Amine works out of order):* the Start screen, sign-in page (email and Lichess), Welcome and step 2, and the card's sync with `GET/PUT /v1/profile`: each account's card lives on the server and comes back on any machine; a guest card is uploaded when its player signs in; registering while signed in saves to the server first (409 username-taken shows on the field). Left for M7: the outbox (an unsynced card is retried at the next sign-in, not in the background), settings sync, and the Profile page.
-*Profile and Home (2026-12-04):* the Profile page (card with puzzle rating and peak, W·D·L and score, notes, a twelve-week rating chart, results with REVIEW opening Analysis until M5) and Home's chess column, recent games and the nav slot's rating. Only the player's own games count: local games where the card's name sat at a side, and imports under the Library's My games names (verified Chess.com linking waits for M11).
+*Profile and Home (2026-12-04):* the Profile page (card with puzzle rating and peak, W·D·L and score, notes, a twelve-week rating chart, results with REVIEW opening the Review page since M5) and Home's chess column, recent games and the nav slot's rating. Only the player's own games count: local games where the card's name sat at a side, and imports under the Library's My games names (verified Chess.com linking waits for M11).
 *Profile reworked (2026-12-05 to 12-07, PR #18):* a sports page of the player's own games, kept up to date.
 - **Each account apart:** each Lichess or Chess.com account shows the site's own ratings at every speed. They come from `GET /v1/players/ratings` (`games`), with Lichess's rating history for the chart. The From filter, card, ratings table and chart keep accounts apart.
 - **Rating pools:** Chess960 is its own pool. `puzzle` is a pool too: the Lichess puzzle rating and its history, shown beside the app's own puzzle rating ("Puzzles here"). Chess.com is left out because it publishes only best and lowest tactics ratings.
