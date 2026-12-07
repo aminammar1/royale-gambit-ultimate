@@ -19,6 +19,7 @@ import {
   type PieceSpeed,
 } from "../../db/settings";
 import { Masthead } from "../../ui/Masthead";
+import { Arrow } from "../board/DrawingLayer";
 import { ThemedBoard } from "../board/ThemedBoard";
 import { playBoardSound } from "../../audio/boardSounds";
 import { pieceImage } from "../board/pieces";
@@ -165,7 +166,7 @@ export function BoardSettingsPage() {
                 }`}
               >
                 <Swatch theme={t} />
-                <span className="min-w-0 flex-1 font-body text-[length:var(--text-sm)] font-semibold whitespace-nowrap text-ink">
+                <span className="min-w-0 flex-1 font-body text-[length:var(--text-sm)] leading-tight font-semibold break-words text-ink">
                   {BOARD_THEME_NAMES[t]}
                 </span>
               </button>
@@ -192,7 +193,7 @@ export function BoardSettingsPage() {
                 }`}
               >
                 <PieceSample set={set} />
-                <span className="min-w-0 flex-1 font-body text-[length:var(--text-sm)] font-semibold whitespace-nowrap text-ink">
+                <span className="min-w-0 flex-1 font-body text-[length:var(--text-sm)] leading-tight font-semibold break-words text-ink">
                   {PIECE_SET_NAMES[set].name}
                 </span>
               </button>
@@ -204,7 +205,8 @@ export function BoardSettingsPage() {
         </section>
 
         <section aria-label="Preview" className="border-x border-rule px-6 max-[1279px]:border-r-0">
-          <div className="mx-auto max-w-[min(100%,calc(100vh-15rem))]">
+          {/* Kept in view while the settings beside it scroll, so each change shows on it. */}
+          <div className="sticky top-6 mx-auto max-w-[min(100%,calc(100vh-15rem))]">
             {game ? (
               <ThemedBoard
                 id="preview-board"
@@ -310,21 +312,34 @@ export function BoardSettingsPage() {
                 </span>
                 <span className="font-body text-[length:var(--text-sm)] text-ink-2">How your arrows are drawn</span>
               </dt>
-              <dd role="radiogroup" aria-labelledby="arrow-style" className="flex flex-wrap">
-                {ARROW_STYLES.map((style, i) => (
-                  <button
-                    key={style}
-                    type="button"
-                    role="radio"
-                    aria-checked={arrowStyle === style}
-                    onClick={() => settingsDb.setArrowStyle(style)}
-                    className={`label border border-ink-2 px-2.5 py-1 ${i > 0 ? "-ml-px" : ""} ${
-                      arrowStyle === style ? "relative border-ink bg-ink text-paper" : "text-ink hover:border-ink"
-                    }`}
-                  >
-                    {ARROW_STYLE_NAMES[style]}
-                  </button>
-                ))}
+              <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span role="radiogroup" aria-labelledby="arrow-style" className="flex gap-1">
+                  {ARROW_STYLES.map((style) => (
+                    <button
+                      key={style}
+                      type="button"
+                      role="radio"
+                      aria-checked={arrowStyle === style}
+                      aria-label={ARROW_STYLE_NAMES[style]}
+                      title={ARROW_STYLE_NAMES[style]}
+                      onClick={() => settingsDb.setArrowStyle(style)}
+                      className={`h-8 w-10 rounded-[var(--radius)] border p-0.5 ${
+                        arrowStyle === style ? "border-ink" : "border-transparent hover:border-ink-2"
+                      }`}
+                    >
+                      {/* The style drawn small: an arrow across two squares, in the arrows' colour. */}
+                      <svg aria-hidden viewBox="0 7 3 1" className="board-light size-full">
+                        <Arrow
+                          d={{ from: "a1", to: "c1" }}
+                          flipped={false}
+                          colour={colourValue(arrowColour)}
+                          style={style}
+                        />
+                      </svg>
+                    </button>
+                  ))}
+                </span>
+                <span className="font-body text-[length:var(--text-sm)] text-ink">{ARROW_STYLE_NAMES[arrowStyle]}</span>
               </dd>
             </div>
             <div className="flex items-center justify-between gap-4 border-b border-rule py-3">

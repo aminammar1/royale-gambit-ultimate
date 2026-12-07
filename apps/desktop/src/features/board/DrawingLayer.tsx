@@ -16,7 +16,17 @@ const STYLE: Record<ArrowStyle, Style> = {
 };
 const CASING = "var(--board-light)";
 
-function Arrow({ d, flipped, colour, style }: { d: Drawing; flipped: boolean; colour: string; style: ArrowStyle }) {
+export function Arrow({
+  d,
+  flipped,
+  colour,
+  style,
+}: {
+  d: Drawing;
+  flipped: boolean;
+  colour: string;
+  style: ArrowStyle;
+}) {
   const { width, head, casing, dash, lichess } = STYLE[style];
   const elbow = lichess ? undefined : elbowOf(d.from, d.to);
   const from = centre(d.from, flipped);
