@@ -7,3 +7,4 @@ Shared test data for every chess implementation (chess.js, python-chess, the Go 
 - `pgn/rules-tour.pgn`: en passant (`exd6`), `O-O`, underpromotion (`cxd8=N`), `O-O-O`. Final FEN `r1br2k1/5pp1/p1nb1n1p/4p3/2p5/2NPBN2/PPPQ1PPP/2KR3R b - - 1 12`.
 - `uci/info-lines.json`: UCI `info` and `bestmove` parsing, with scores turned to White's view. Used by the `analysis` service (M4) and the desktop engine manager (M3).
 - `review/`: golden review numbers, added in M5.
+- `puzzles/sample.csv`: five hand-made puzzles in the Lichess CSV format (back-rank mates, one with a second mate and one with a mating underpromotion, a fork, a mate in two), checked with python-chess. `puzzles/rating.json`: Glicko-1 updates computed in Python, with Glickman's published example.

@@ -57,7 +57,6 @@ export const SECTIONS: readonly Section[] = [
     label: "Puzzles",
     kicker: "Puzzles",
     title: "Puzzles",
-    opensIn: { milestone: "M6", what: "Tactics with hints, your record, and the daily chess column." },
   },
   { icon: Library, path: "/library", label: "Library", kicker: "Library", title: "The archive" },
   { icon: SlidersHorizontal, path: "/settings", label: "Settings", kicker: "Settings", title: "Settings" },
