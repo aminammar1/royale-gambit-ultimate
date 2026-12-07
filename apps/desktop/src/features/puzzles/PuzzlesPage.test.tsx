@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
+// The five hand-checked sample puzzles, not the pack the app ships.
+vi.mock("./starter.json", async () => await import("./testdata/starter-sample.json"));
 
 import { MemoryRouter } from "react-router";
 import { useSettings } from "../../db/settings";

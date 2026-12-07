@@ -70,12 +70,12 @@ func run(m *testing.M) int {
 		return 1
 	}
 	defer db.Close()
-	ps, err := seed.Puzzles()
+	ps, err := seed.Read(testdata.Sample)
 	if err != nil {
 		fmt.Println(err)
 		return 1
 	}
-	if _, err := db.Load(ctx, seed.Raw, ps); err != nil {
+	if _, err := db.Load(ctx, testdata.Sample, ps); err != nil {
 		fmt.Println(err)
 		return 1
 	}
@@ -181,6 +181,14 @@ func TestInvalidInput(t *testing.T) {
 		{"POST", "/v1/puzzles/smp01/attempts", `{"moves":[],"solution_shown":null}`},
 		{"POST", "/v1/puzzles/smp01/attempts", `{"moves":["d1d8","g1f1"]}`},
 		{"POST", "/v1/puzzles/x/attempts", `{"moves":[]}`},
+		{"GET", "/v1/puzzles/next?min=1200&max=1000", ""},
+		{"GET", "/v1/puzzles/next?max=5000", ""},
+		{"GET", "/v1/puzzles/next?max=0", ""},
+		{"POST", "/v1/puzzles/runs", `{"mode":"storm","score":1,"mistakes":0,"best_combo":1,"duration_ms":1}`},
+		{"GET", "/v1/puzzles/run?count=0", ""},
+		{"POST", "/v1/puzzles/runs", `{"id":"0193f5c4-0000-7000-8000-00000000000a","mode":"blitz","score":1,"mistakes":0,"best_combo":1,"duration_ms":1}`},
+		{"POST", "/v1/puzzles/runs", `{"id":"0193f5c4-0000-7000-8000-00000000000a","mode":"storm","score":null,"mistakes":0,"best_combo":1,"duration_ms":1}`},
+		{"POST", "/v1/puzzles/runs", `{"id":"0193f5c4-0000-7000-8000-00000000000a","mode":"rush","score":101,"mistakes":0,"best_combo":1,"duration_ms":1}`},
 	} {
 		var p map[string]any
 		if code := call(t, u, c.method, c.path, c.body, &p); code != 400 || !strings.HasSuffix(p["type"].(string), "invalid-request") {
@@ -355,7 +363,10 @@ func TestEventsMatchTheirSchema(t *testing.T) {
 
 func TestSeedNumbersMatchTheStarterPackAndLoadOnce(t *testing.T) {
 	ctx := context.Background()
-	ps, err := seed.Puzzles()
+	if shipped, err := seed.Puzzles(); err != nil || len(shipped) == 0 {
+		t.Fatalf("the shipped seed: %d puzzles (%v)", len(shipped), err)
+	}
+	ps, err := seed.Read(testdata.Sample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +376,7 @@ func TestSeedNumbersMatchTheStarterPackAndLoadOnce(t *testing.T) {
 			t.Fatalf("%s: number %d (%v), want its place in the seed, %d", p.ID, got.Number, err, i+1)
 		}
 	}
-	if added, err := db.Load(ctx, seed.Raw, ps); err != nil || added != 0 {
+	if added, err := db.Load(ctx, testdata.Sample, ps); err != nil || added != 0 {
 		t.Fatalf("the same seed again added %d (%v)", added, err)
 	}
 }
@@ -381,5 +392,127 @@ func TestNotReadyWithoutTheBroker(t *testing.T) {
 	_ = res.Body.Close()
 	if res.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("ready with the broker down: %d", res.StatusCode)
+	}
+}
+
+func TestModes(t *testing.T) {
+	u := uuid.Must(uuid.NewV7())
+
+	// A level: only its band, whatever the player's rating.
+	var p struct {
+		ID     string `json:"id"`
+		Rating int    `json:"rating"`
+	}
+	if code := call(t, u, "GET", "/v1/puzzles/next?min=1200&max=1400", "", &p); code != 200 || p.ID != "smp04" {
+		t.Fatalf("level 1200-1399: %d %+v", code, p)
+	}
+	if code := call(t, u, "GET", "/v1/puzzles/next?min=2000&max=2200", "", nil); code != 404 {
+		t.Fatalf("empty level: %d", code)
+	}
+
+	// A run: the whole sample, easiest first, tried before or not.
+	var ladder []struct {
+		ID     string `json:"id"`
+		Rating int    `json:"rating"`
+	}
+	if code := call(t, u, "GET", "/v1/puzzles/run?count=10", "", &ladder); code != 200 || len(ladder) != 5 {
+		t.Fatalf("run: %d %+v", code, ladder)
+	}
+	for i := 1; i < len(ladder); i++ {
+		if ladder[i].Rating < ladder[i-1].Rating {
+			t.Fatalf("not rising: %+v", ladder)
+		}
+	}
+
+	// Runs: the best is kept, and said when beaten.
+	type record struct {
+		Mode string `json:"mode"`
+		Best struct {
+			Score int `json:"score"`
+			Runs  int `json:"runs"`
+		} `json:"best"`
+		NewBest bool `json:"new_best"`
+	}
+	file := func(score int) record {
+		var r record
+		body := fmt.Sprintf(`{"id":"%s","mode":"storm","score":%d,"mistakes":2,"best_combo":3,"duration_ms":180000}`, uuid.Must(uuid.NewV7()), score)
+		if code := call(t, u, "POST", "/v1/puzzles/runs", body, &r); code != 200 {
+			t.Fatalf("file run: %d", code)
+		}
+		return r
+	}
+	if r := file(12); !r.NewBest || r.Best.Score != 12 || r.Best.Runs != 1 {
+		t.Fatalf("first run: %+v", r)
+	}
+	if r := file(9); r.NewBest || r.Best.Score != 12 || r.Best.Runs != 2 {
+		t.Fatalf("lower run: %+v", r)
+	}
+	if r := file(15); !r.NewBest || r.Best.Score != 15 || r.Best.Runs != 3 {
+		t.Fatalf("better run: %+v", r)
+	}
+
+	// Filed twice (a retry): stored once, answered the same; the id is not anyone else's.
+	again := `{"id":"0193f5c4-0000-7000-8000-0000000000aa","mode":"rush","score":7,"mistakes":3,"best_combo":4,"duration_ms":90000}`
+	var first, second record
+	call(t, u, "POST", "/v1/puzzles/runs", again, &first)
+	call(t, u, "POST", "/v1/puzzles/runs", again, &second)
+	if !first.NewBest || first.Best.Runs != 1 || second != first {
+		t.Fatalf("retried run: %+v then %+v", first, second)
+	}
+	if code := call(t, uuid.Must(uuid.NewV7()), "POST", "/v1/puzzles/runs", again, nil); code != 409 {
+		t.Fatalf("someone else's run id: %d", code)
+	}
+
+	// min alone: near the player's rating, never below min.
+	for range 3 {
+		var q struct{ Rating int }
+		if code := call(t, uuid.Must(uuid.NewV7()), "GET", "/v1/puzzles/next?min=1300", "", &q); code != 200 || q.Rating < 1300 {
+			t.Fatalf("min alone: %d %+v", code, q)
+		}
+	}
+
+	// Progress: first attempts by theme and band; runs leave attempts alone.
+	attempt(t, u, "smp02", `{"moves":["e1e8"]}`)
+	attempt(t, u, "smp04", `{"moves":["d5e6"]}`)
+	var prog struct {
+		Themes []struct {
+			Theme         string `json:"theme"`
+			Tried, Solved int
+		} `json:"themes"`
+		Bands []struct {
+			From          int `json:"from"`
+			Tried, Solved int
+		} `json:"bands"`
+		Storm *struct {
+			Score int `json:"score"`
+		} `json:"storm"`
+		Rush *struct {
+			Runs int `json:"runs"`
+		} `json:"rush"`
+	}
+	if code := call(t, u, "GET", "/v1/puzzles/me/progress", "", &prog); code != 200 {
+		t.Fatalf("progress: %d", code)
+	}
+	themes := map[string][2]int{}
+	for _, th := range prog.Themes {
+		themes[th.Theme] = [2]int{th.Tried, th.Solved}
+	}
+	if themes["endgame"] != [2]int{2, 1} || themes["fork"] != [2]int{1, 0} || themes["backRankMate"] != [2]int{1, 1} {
+		t.Fatalf("themes: %+v", prog.Themes)
+	}
+	if len(prog.Bands) != 2 || prog.Bands[0].From != 1000 || prog.Bands[1].From != 1200 || prog.Bands[0].Solved != 1 {
+		t.Fatalf("bands: %+v", prog.Bands)
+	}
+	if prog.Storm == nil || prog.Storm.Score != 15 || prog.Rush == nil {
+		t.Fatalf("runs: %+v %+v", prog.Storm, prog.Rush)
+	}
+
+	// Themes of the set.
+	var set []struct {
+		Theme   string `json:"theme"`
+		Puzzles int    `json:"puzzles"`
+	}
+	if code := call(t, u, "GET", "/v1/puzzles/themes", "", &set); code != 200 || set[0].Theme != "endgame" || set[0].Puzzles != 5 {
+		t.Fatalf("themes: %d %+v", code, set)
 	}
 }

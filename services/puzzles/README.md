@@ -23,10 +23,13 @@ docker run --rm -u $(id -u):$(id -g) -v $PWD:/repo -w /repo/services/puzzles -v 
   -seed seed/puzzles.csv.zst -starter /repo/apps/desktop/src/features/puzzles/starter.json
 ```
 
-(`make check-svc S=puzzles` builds the `rg-toolchain/puzzles` image first.) About 60,000 puzzles, played
+(`make check-svc S=puzzles` builds the `rg-toolchain/puzzles` image first.) About 47,000 puzzles, played
 300+ times, popularity 80+, an even share per 200-point band and motif; every line checked legal. The
-starter pack is the app's offline set (20 per band, 600 to 2400). Until then the seed is the five
-hand-checked puzzles of `contracts/fixtures/puzzles/sample.csv`.
+starter pack is the app's offline set (20 per band, 600 to 2400: 180 puzzles). The set built on
+2026-12-04 from the Lichess file of 2026-12-01 is committed (46,724 puzzles, 2.9 MB). The tests
+never use it: they load `internal/testdata/sample.csv.zst`, the builder's seed from the five
+hand-checked puzzles of `contracts/fixtures/puzzles/sample.csv` (a build test keeps the two equal).
+A new seed loaded into a database that already has puzzles is numbered after them.
 
 ## Run (Docker only)
 `make up` starts it on `localhost:8086`, behind the gateway at `/v1/puzzles`. Every route needs a token
