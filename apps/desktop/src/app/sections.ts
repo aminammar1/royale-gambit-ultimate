@@ -48,7 +48,6 @@ export const SECTIONS: readonly Section[] = [
     label: "Review",
     kicker: "Review",
     title: "Game review",
-    opensIn: { milestone: "M5", what: "Accuracy for each side, the eval graph and the moments that mattered." },
   },
   {
     icon: ChessKnight,

@@ -1,6 +1,6 @@
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { explorer, games, type EngineLine, type ExplorerDb, type TopGame } from "../../api";
 import { describeError, toApiError } from "../../api/problem";
 import { loadOpenings, openingAt, positionKey, type OpeningTable } from "../../chess/openings";
@@ -52,6 +52,7 @@ const typing = (target: EventTarget | null) =>
  */
 export function AnalysisPage() {
   const edition = useEdition();
+  const navigate = useNavigate();
   const [game, setGame] = useState<Game>(() => newGame());
   const [cursor, setCursor] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -358,6 +359,14 @@ export function AnalysisPage() {
             </div>
             <Button variant="ghost" onClick={() => setFlipped((v) => !v)} aria-keyshortcuts="F">
               Flip
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={game.plies.length === 0 || is960}
+              title={is960 ? "Chess960 games are not reviewed yet" : "Each move graded, each side's accuracy"}
+              onClick={() => navigate("/review", { state: { pgn: toPgn(game) } })}
+            >
+              Review
             </Button>
           </>
         }

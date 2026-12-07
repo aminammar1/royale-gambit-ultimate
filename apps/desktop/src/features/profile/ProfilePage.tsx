@@ -1,3 +1,4 @@
+import { useAccuracies } from "../review/useAccuracies";
 import { X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
@@ -52,11 +53,11 @@ export const dayMonth = (ms: number) =>
 /** The result as a score sheet prints it. */
 export const printedResult = (r: MyGame["result"]) => (r === "1/2-1/2" ? "½–½" : r.replace("-", "–"));
 
-/** Opens a game in Analysis: a local game is handed over whole, an import by its Library id. */
-export function useOpenGame() {
+/** Opens a game in Analysis (or Review): a local game is handed over whole, an import by its Library id. */
+export function useOpenGame(page: "/analyze" | "/review" = "/analyze") {
   const navigate = useNavigate();
   return (g: MyGame) =>
-    "pgn" in g.open ? navigate("/analyze", { state: { pgn: g.open.pgn } }) : navigate(`/analyze?game=${g.open.id}`);
+    "pgn" in g.open ? navigate(page, { state: { pgn: g.open.pgn } }) : navigate(`${page}?game=${g.open.id}`);
 }
 
 const SOURCE_NAMES: Record<Source, string> = {
@@ -249,7 +250,8 @@ export function ProfilePage() {
   const signedIn = useSession((s) => s.status === "signedIn");
   const record = usePuzzleRecord((s) => s.record);
   const mine = useMyGames();
-  const open = useOpenGame();
+  const open = useOpenGame("/review");
+  const accuracies = useAccuracies(mine.list);
   const [history, setHistory] = useState<HistoryPoint[]>();
   const [filter, setFilter] = useState<Filter>(ALL);
   const [chart, setChart] = useState<{ key: string; speed?: RatingPool } | "puzzles">();
@@ -814,7 +816,14 @@ export function ProfilePage() {
                         onClick={() => void open(g)}
                         aria-label={`Review the game against ${g.opponent}, ${dayMonth(g.playedAt)}`}
                       >
-                        Review
+                        {accuracies.get(g.key) ? (
+                          <span className="numeric no-underline" title="Accuracy, White · Black">
+                            {accuracies.get(g.key)?.white?.toFixed(1) ?? "—"} ·{" "}
+                            {accuracies.get(g.key)?.black?.toFixed(1) ?? "—"}
+                          </span>
+                        ) : (
+                          "Review"
+                        )}
                       </button>
                     </td>
                   </tr>

@@ -9,6 +9,7 @@ import { Portrait } from "../../ui/Portrait";
 import { Kicker } from "../../ui/Kicker";
 import { DailyPuzzle, useDailyPuzzle } from "../puzzles/DailyPuzzle";
 import { dayMonth, printedResult, useOpenGame } from "../profile/ProfilePage";
+import { useAccuracies } from "../review/useAccuracies";
 import { useMyGames } from "../profile/myGames";
 import { useAccountSyncOnOpen } from "../profile/sync";
 import { Masthead } from "../../ui/Masthead";
@@ -59,6 +60,7 @@ export function HomePage() {
   const mine = useMyGames();
   useAccountSyncOnOpen(mine.list, mine.loading);
   const open = useOpenGame();
+  const accuracies = useAccuracies(mine.list.slice(0, 5));
   return (
     <>
       <Masthead
@@ -160,6 +162,12 @@ export function HomePage() {
                     <td className="numeric py-3 text-right align-top whitespace-nowrap">
                       <span className="sr-only">{g.outcome}, </span>
                       {printedResult(g.result)}
+                      {accuracies.get(g.key) ? (
+                        <span className="block text-[length:var(--text-sm)] text-ink-2" title="Accuracy, White · Black">
+                          {accuracies.get(g.key)?.white?.toFixed(1) ?? "—"} ·{" "}
+                          {accuracies.get(g.key)?.black?.toFixed(1) ?? "—"}
+                        </span>
+                      ) : null}
                     </td>
                   </tr>
                 ))}

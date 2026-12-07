@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
+import type { ReviewClass } from "../../api/review";
 import type { Game } from "../../chess/game";
+import { ClassStamp } from "../review/ClassStamp";
 
 type Row = { number: number; white?: { ply: number; san: string }; black?: { ply: number; san: string } };
 
@@ -29,12 +31,15 @@ export function ScoreSheet({
   cursor,
   onGo,
   empty = "No moves yet. Play one on the board, or set up a position below.",
+  marks,
 }: {
   game: Game;
   cursor: number;
   onGo: (ply: number) => void;
   /** What the sheet says before the first move. */
   empty?: string;
+  /** A review's class of each move (index 0 is the first), shown as a stamp after it. */
+  marks?: readonly (ReviewClass | undefined)[];
 }) {
   const current = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -55,7 +60,10 @@ export function ScoreSheet({
           move.ply === cursor ? "border-ink bg-paper-2 text-ink" : "border-transparent text-ink hover:bg-paper-2/60"
         }`}
       >
-        {move.san}
+        <span className="inline-flex items-center gap-1.5">
+          {move.san}
+          {marks?.[move.ply - 1] ? <ClassStamp cls={marks[move.ply - 1] as ReviewClass} size={14} /> : null}
+        </span>
       </button>
     ) : (
       <span className="numeric px-2 py-1 text-ink-2">…</span>

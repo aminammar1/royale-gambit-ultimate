@@ -26,6 +26,14 @@ export type AnalysisClientDeps = {
 
 type GuestToken = { token: string; expiresAt: number };
 
+export type RequestOptions = {
+  method?: "GET" | "POST" | "DELETE";
+  /** A JSON body, already a string. */
+  json?: string;
+  accept?: string;
+  signal?: AbortSignal;
+};
+
 /**
  * The engine on the server (contracts/openapi/analysis.yaml), streamed. A player without an
  * account still gets one: a guest access token from auth-profile, held in memory for its 15
@@ -101,14 +109,18 @@ export function createAnalysisClient(deps: AnalysisClientDeps) {
   }
 
   /**
-   * A GET that a guest may make too (the explorer's masters database): the session's token, or
-   * a guest one, renewed once on a 401. Answers the JSON body, or throws the problem.
+   * A call that a guest may make too (the explorer's masters database, a review): the session's
+   * token, or a guest one, renewed once on a 401. Answers the response, or throws the problem.
    */
-  async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  async function request(
+    path: string,
+    { method = "GET", json, accept = "application/json", signal }: RequestOptions = {},
+  ): Promise<Response> {
     const send = async (token: string) => {
-      const headers = new Headers({ accept: "application/json", authorization: `Bearer ${token}` });
+      const headers = new Headers({ accept, authorization: `Bearer ${token}` });
+      if (json !== undefined) headers.set("content-type", "application/json");
       try {
-        return await fetchImpl(`${await deps.baseUrl()}${path}`, { headers, signal });
+        return await fetchImpl(`${await deps.baseUrl()}${path}`, { method, headers, body: json, signal });
       } catch {
         if (signal?.aborted) throw { kind: "cancelled" } satisfies ApiError;
         throw { kind: "offline" } satisfies ApiError;
@@ -126,10 +138,14 @@ export function createAnalysisClient(deps: AnalysisClientDeps) {
       if (retry) response = await send(retry);
     }
     if (!response.ok) throw await readProblem(response);
-    return (await response.json()) as T;
+    return response;
   }
 
-  return { analyse, get };
+  /** A JSON GET that a guest may make too; see `request`. */
+  const get = async <T>(path: string, signal?: AbortSignal): Promise<T> =>
+    (await (await request(path, { signal })).json()) as T;
+
+  return { analyse, get, request };
 }
 
 export type AnalysisClient = ReturnType<typeof createAnalysisClient>;
