@@ -1,0 +1,225 @@
+"""The service end to end: API, broker, worker, outbox, on real Postgres and RabbitMQ."""
+
+import asyncio
+import json
+import time
+import uuid
+from collections.abc import Iterator
+from typing import Any
+
+import aio_pika
+import httpx2
+import pytest
+from conftest import Analysis, case, pgn, token
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+from service import worker
+from service.config import Settings
+from service.db import make_engine
+from service.main import create_app
+from service.telemetry import setup_tracing
+
+
+@pytest.fixture(scope="module")
+def stack(
+    postgres_url: str, rabbitmq_url: str, jwks_url: str, analysis: tuple[Analysis, str]
+) -> Iterator[tuple[TestClient, Analysis, Settings]]:
+    setup_tracing("test")
+    stub, url = analysis
+    settings = Settings(
+        database_url=postgres_url,
+        migrate_on_start=True,
+        rabbitmq_url=rabbitmq_url,
+        jwks_url=jwks_url + "/jwks.json",
+        analysis_url=url,
+        chunk=3,
+        poll_ms=50,
+    )
+    with TestClient(create_app(settings)) as client:
+        yield client, stub, settings
+
+
+def auth(owner: uuid.UUID) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token(owner)}"}
+
+
+def follow(client: TestClient, review_id: str, owner: uuid.UUID) -> list[tuple[str, Any]]:
+    events: list[tuple[str, Any]] = []
+    headers = {**auth(owner), "Accept": "text/event-stream"}
+    with client.stream("GET", f"/v1/reviews/{review_id}", headers=headers) as r:
+        assert r.status_code == 200
+        name = ""
+        for line in r.iter_lines():
+            if line.startswith("event: "):
+                name = line[7:]
+            elif line.startswith("data: "):
+                events.append((name, json.loads(line[6:])))
+                if name == "done":
+                    break
+    return events
+
+
+def wait_status(client: TestClient, review_id: str, owner: uuid.UUID, want: str) -> Any:
+    for _ in range(200):
+        body = client.get(f"/v1/reviews/{review_id}", headers=auth(owner)).json()
+        if body["status"] == want:
+            return body
+        time.sleep(0.05)
+    raise AssertionError(f"review never {want}: {body['status']}")
+
+
+def test_health(stack: tuple[TestClient, Analysis, Settings]) -> None:
+    client = stack[0]
+    assert client.get("/health/live").json() == {"status": "ok"}
+    assert client.get("/health/ready").status_code == 200
+    assert "http_requests_total" in client.get("/metrics").text
+
+
+@pytest.mark.parametrize(
+    ("body", "status", "kind"),
+    [
+        ({"pgn": "1. e4 e5 2. Ke3 *"}, 400, "invalid-game"),
+        ({"pgn": '[Event "x"]\n\n*'}, 400, "invalid-game"),
+        ({"pgn": '[Variant "Chess960"]\n\n1. e4 *'}, 400, "invalid-game"),
+        ({"pgn": ""}, 400, "invalid-request"),
+        ({"png": "1. e4"}, 400, "invalid-request"),
+    ],
+)
+def test_bad_games(
+    stack: tuple[TestClient, Analysis, Settings], body: Any, status: int, kind: str
+) -> None:
+    r = stack[0].post("/v1/reviews", json=body, headers=auth(uuid.uuid4()))
+    assert r.status_code == status
+    assert r.headers["content-type"].startswith("application/problem+json")
+    assert r.json()["type"].endswith("/" + kind)
+
+
+def test_needs_a_token(stack: tuple[TestClient, Analysis, Settings]) -> None:
+    client = stack[0]
+    assert client.post("/v1/reviews", json={"pgn": "1. e4 *"}).status_code == 401
+    bad = {"Authorization": "Bearer not.a.token"}
+    assert client.get(f"/v1/reviews/{uuid.uuid4()}", headers=bad).status_code == 401
+
+
+def test_review_fills_in_live_then_reopens(stack: tuple[TestClient, Analysis, Settings]) -> None:
+    client, _, _ = stack
+    c, owner = case("scholars-mate"), uuid.uuid4()
+    r = client.post("/v1/reviews", json={"pgn": pgn(c)}, headers=auth(owner))
+    assert r.status_code == 202, r.text
+    review = r.json()
+    assert r.headers["location"] == f"/v1/reviews/{review['id']}"
+    assert review["total_plies"] == 7 and review["method"] == "lichess-v1"
+
+    events = follow(client, review["id"], owner)
+    plies = [data for name, data in events if name == "ply"]
+    assert [p["class"] for p in plies] == c["expect"]["classes"]
+    progress = [data["done_plies"] for name, data in events if name == "progress"]
+    assert progress == sorted(progress) and progress[-1] == 7
+    done = events[-1][1]
+    assert done["status"] == "done"
+    assert done["summary"]["white"]["accuracy"] == round(c["expect"]["white"], 1)
+    assert done["summary"]["black"]["counts"]["blunder"] == 1
+    assert done["summary"]["key_moments"] == c["expect"]["key_moments"]
+    assert plies[5]["best"] == {"uci": "g7g6", "san": "g6", "score": {"cp": -10}}
+
+    again = client.post("/v1/reviews", json={"pgn": pgn(c)}, headers=auth(owner))
+    assert again.status_code == 200 and again.json()["id"] == review["id"]
+    listed = client.get(f"/v1/reviews?keys={review['key']},{'0' * 64}", headers=auth(owner))
+    assert [x["id"] for x in listed.json()["reviews"]] == [review["id"]]
+    # Another owner sees none of it.
+    other = auth(uuid.uuid4())
+    assert client.get(f"/v1/reviews/{review['id']}", headers=other).status_code == 404
+    assert client.get(f"/v1/reviews?keys={review['key']}", headers=other).json() == {"reviews": []}
+
+
+def test_cancel_stops_the_work(stack: tuple[TestClient, Analysis, Settings]) -> None:
+    client, stub, _ = stack
+    c, owner = case("book-guard-and-miss"), uuid.uuid4()
+    stub.delay = 0.3
+    try:
+        review = client.post("/v1/reviews", json={"pgn": pgn(c)}, headers=auth(owner)).json()
+        wait_status(client, review["id"], owner, "running")
+        assert (
+            client.delete(f"/v1/reviews/{review['id']}/job", headers=auth(owner)).status_code == 204
+        )
+        time.sleep(1.0)  # the step in flight ends; no other starts
+        calls = len(stub.calls)
+        time.sleep(1.0)
+        assert len(stub.calls) == calls
+        body = client.get(f"/v1/reviews/{review['id']}", headers=auth(owner)).json()
+        assert body["status"] == "cancelled" and body["done_plies"] < body["total_plies"]
+        # Asking again starts it again, from where it stopped.
+        stub.delay = 0
+        again = client.post("/v1/reviews", json={"pgn": pgn(c)}, headers=auth(owner))
+        assert again.status_code == 202
+        done = wait_status(client, review["id"], owner, "done")
+        assert [p["class"] for p in done["plies"]] == c["expect"]["classes"]
+    finally:
+        stub.delay = 0
+
+
+def test_a_job_resumes_and_a_duplicate_does_nothing(
+    stack: tuple[TestClient, Analysis, Settings],
+) -> None:
+    client, stub, settings = stack
+    c, owner = case("recaptures-and-great"), uuid.uuid4()
+    # A review queued with no worker running: posted, then driven by hand.
+    review = client.post("/v1/reviews", json={"pgn": pgn(c)}, headers=auth(owner)).json()
+
+    async def run() -> None:
+        engine = make_engine(settings.database_url)
+        async with httpx2.AsyncClient(base_url=settings.analysis_url) as http:
+            rid = uuid.UUID(review["id"])
+            async with engine.begin() as conn:  # as if a worker died after one step
+                await conn.execute(
+                    text(
+                        "UPDATE reviews SET status = 'running', positions = CAST(:p AS jsonb)"
+                        " WHERE id = :id"
+                    ),
+                    {"id": rid, "p": json.dumps([p["lines"] for p in c["positions"][:3]])},
+                )
+            before = len(stub.calls)
+            await worker.review(engine, http, rid, settings.chunk)
+            assert sum(stub.calls[before:]) == 2  # only the positions not searched yet
+            before = len(stub.calls)
+            await worker.review(engine, http, rid, settings.chunk)  # the event again
+            assert stub.calls[before:] == []
+        await engine.dispose()
+
+    wait_status(client, review["id"], owner, "done")  # the real worker may get there first
+    asyncio.run(run())
+    body = client.get(f"/v1/reviews/{review['id']}", headers=auth(owner)).json()
+    assert [p["class"] for p in body["plies"]] == c["expect"]["classes"]
+
+
+def test_completed_event_published_once(stack: tuple[TestClient, Analysis, Settings]) -> None:
+    client, _, settings = stack
+    c, owner = case("greek-gift"), uuid.uuid4()
+
+    async def listen() -> list[Any]:
+        conn = await aio_pika.connect(settings.rabbitmq_url)
+        channel = await conn.channel()
+        q = await channel.declare_queue(exclusive=True)
+        await q.bind("rg.events", "review.completed")
+        review = client.post("/v1/reviews", json={"pgn": pgn(c)}, headers=auth(owner)).json()
+        got: list[Any] = []
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            msg = await q.get(fail=False)
+            if msg is None:
+                await asyncio.sleep(0.1)
+                continue
+            await msg.ack()
+            event = json.loads(msg.body)
+            if event["data"]["review_id"] == review["id"]:
+                got.append(event)
+                deadline = min(deadline, time.monotonic() + 1.5)  # and no second copy
+        await conn.close()
+        return got
+
+    events = asyncio.run(listen())
+    assert len(events) == 1
+    data = events[0]["data"]
+    assert data["user_id"] == str(owner) and data["white"]["counts"]["brilliant"] == 1
+    assert len(events[0]["trace_id"]) == 32

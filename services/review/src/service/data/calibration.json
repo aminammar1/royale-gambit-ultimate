@@ -1,0 +1,14 @@
+{
+ "description": "The accuracy and game-rating constants the review service uses (docs/ENGINE.md). Until services/review/scripts/calibrate.py has been run on Chess.com games, these are lila's own constants (method lichess-v1) and there is no game rating.",
+ "method": "lichess-v1",
+ "depth": 18,
+ "multipv": 2,
+ "accuracy": {
+  "a": 103.1668100711649,
+  "b": 0.04354415386753951,
+  "c": -2.166924740191411,
+  "w": 0.5
+ },
+ "rating": null,
+ "fit": null
+}
