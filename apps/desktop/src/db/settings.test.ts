@@ -48,6 +48,15 @@ describe("highlight colours", () => {
     expect(fromRows({ board_highlight: "neon" }).highlight).toBe("theme");
   });
 
+  it("arrows: printed ink by default, the stored colour and style read back, an unknown style ignored", () => {
+    expect(fromRows({})).toMatchObject({ arrowColour: "ink", arrowStyle: "printed" });
+    expect(fromRows({ board_arrow_colour: "green", board_arrow_style: "broad" })).toMatchObject({
+      arrowColour: "green",
+      arrowStyle: "broad",
+    });
+    expect(fromRows({ board_arrow_style: "wavy" }).arrowStyle).toBe("printed");
+  });
+
   it("every colour has a name for Board & pieces", () => {
     for (const c of HIGHLIGHT_COLOURS) expect(HIGHLIGHT_NAMES[c]).toBeTruthy();
   });

@@ -1,12 +1,19 @@
+import { colourValue, useSettings, type ArrowStyle } from "../../db/settings";
 import { centre } from "./ArrowLayer";
 import { elbowOf, type Drawing } from "./drawings";
 
-const INK = "var(--board-ink)";
-// A paper casing round the ink, as arrows are printed on a book's diagrams: it reads on every
-// square and never looks like the engine's flat arrows.
+// Each style: the line's and the head's width, a paper casing round it or none, a dash or none.
+const STYLE: Record<ArrowStyle, { width: number; head: number; casing: number; dash?: string }> = {
+  // A paper casing round the ink, as arrows are printed on a book's diagrams: it reads on every square.
+  printed: { width: 0.16, head: 0.42, casing: 0.1 },
+  broad: { width: 0.24, head: 0.5, casing: 0 },
+  thin: { width: 0.08, head: 0.3, casing: 0.06 },
+  dashed: { width: 0.12, head: 0.38, casing: 0, dash: "0.2 0.12" },
+};
 const CASING = "var(--board-light)";
 
-function Arrow({ d, flipped }: { d: Drawing; flipped: boolean }) {
+function Arrow({ d, flipped, colour, style }: { d: Drawing; flipped: boolean; colour: string; style: ArrowStyle }) {
+  const { width, head, casing, dash } = STYLE[style];
   const elbow = elbowOf(d.from, d.to);
   const from = centre(d.from, flipped);
   const to = centre(d.to, flipped);
@@ -23,7 +30,6 @@ function Arrow({ d, flipped }: { d: Drawing; flipped: boolean }) {
   if (ll === 0 || fl === 0) return null;
   const ux = lx / ll;
   const uy = ly / ll;
-  const head = 0.42;
   const ex = to.x - ux * 0.12;
   const ey = to.y - uy * 0.12;
   const bx = ex - ux * head;
@@ -35,17 +41,30 @@ function Arrow({ d, flipped }: { d: Drawing; flipped: boolean }) {
   const tip = `${ex},${ey} ${bx + px},${by + py} ${bx - px},${by - py}`;
   return (
     <g>
-      <polyline points={shaft} style={{ fill: "none", stroke: CASING, strokeWidth: 0.26, strokeLinejoin: "miter" }} />
-      <polygon points={tip} style={{ fill: CASING, stroke: CASING, strokeWidth: 0.08, strokeLinejoin: "miter" }} />
-      <polyline points={shaft} style={{ fill: "none", stroke: INK, strokeWidth: 0.16, strokeLinejoin: "miter" }} />
-      <polygon points={tip} style={{ fill: INK }} />
+      {casing ? (
+        <>
+          <polyline
+            points={shaft}
+            style={{ fill: "none", stroke: CASING, strokeWidth: width + casing, strokeLinejoin: "miter" }}
+          />
+          <polygon
+            points={tip}
+            style={{ fill: CASING, stroke: CASING, strokeWidth: casing * 0.8, strokeLinejoin: "miter" }}
+          />
+        </>
+      ) : null}
+      <polyline
+        points={shaft}
+        style={{ fill: "none", stroke: colour, strokeWidth: width, strokeLinejoin: "miter", strokeDasharray: dash }}
+      />
+      <polygon points={tip} style={{ fill: colour }} />
     </g>
   );
 }
 
 /**
- * The player's own arrows (right button), over the pieces: ink with a paper casing, a knight's
- * arrow bent like its move. `pending` is the one being drawn, lighter until let go. Marked squares
+ * The player's own arrows (right button), over the pieces, in the colour and style chosen in
+ * Board & pieces; a knight's arrow bent like its move. `pending` is the one being drawn, lighter until let go. Marked squares
  * are filled by the board itself.
  */
 export function DrawingLayer({
@@ -57,8 +76,10 @@ export function DrawingLayer({
   pending?: Drawing;
   flipped: boolean;
 }) {
+  const colour = colourValue(useSettings((s) => s.arrowColour));
+  const style = useSettings((s) => s.arrowStyle);
   if (drawings.length === 0 && !pending) return null;
-  const shape = (d: Drawing) => <Arrow d={d} flipped={flipped} />;
+  const shape = (d: Drawing) => <Arrow d={d} flipped={flipped} colour={colour} style={style} />;
   return (
     <svg
       aria-hidden

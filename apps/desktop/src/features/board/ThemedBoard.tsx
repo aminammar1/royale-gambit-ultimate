@@ -75,6 +75,8 @@ type Props = {
   /** False for a board only to look at: nothing is picked up. */
   interactive?: boolean;
   arrows?: readonly BoardArrow[];
+  /** Arrows shown as if the player had drawn them (the Board & pieces preview). */
+  drawn?: readonly Drawing[];
   /** A pawn waiting on the last rank: the pieces it may become stand over the board there. */
   promotion?: { square: string; color: "w" | "b" };
   /** The piece chosen, or undefined when the player pressed elsewhere or Escape. */
@@ -145,6 +147,8 @@ type Drag = { from: string; piece: string; moved: boolean };
  * corners, the last move and the picked piece tinted, check as a red glow, engine arrows. Only the
  * side to move can pick up a piece. The right button draws arrows and circles (a left press wipes them); right-click drops the pick.
  */
+const NO_DRAWINGS: readonly Drawing[] = [];
+
 export function ThemedBoard({
   fen,
   orientation,
@@ -158,6 +162,7 @@ export function ThemedBoard({
   arrows = [],
   promotion,
   onPromote,
+  drawn = NO_DRAWINGS,
   display,
   id = "board",
   label,
@@ -534,7 +539,7 @@ export function ThemedBoard({
         {/* Keyed by position: each position gets a fresh layer, so nothing drawn for the last one stays. */}
         {show.arrows ? <ArrowLayer key={fen} arrows={arrows} flipped={orientation === "black"} /> : null}
         <DrawingLayer
-          drawings={view.drawings.filter((d) => d.from !== d.to)}
+          drawings={[...drawn, ...view.drawings.filter((d) => d.from !== d.to)]}
           pending={drawFrom && hover && hover !== drawFrom ? { from: drawFrom, to: hover } : undefined}
           flipped={orientation === "black"}
         />
