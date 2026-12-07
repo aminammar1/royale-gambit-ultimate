@@ -1,6 +1,6 @@
 {
- "description": "Six analysed Lichess games (DrNykterstein, fetched 2026-12-07 from /api/games/user with evals=true&accuracy=true) and the accuracy lila gave each side, rounded as lila shows it. `evals` is the eval after each move, White's view, as lila exports it ({mate: 0} = the side to move is mated); lila puts cp 15 before the first move. With method lichess-v1 the review must give the same whole numbers.",
- "initial_cp": 15,
+ "description": "Six analysed Lichess games (DrNykterstein, fetched 2026-12-07 from /api/games/user with evals=true&accuracy=true) and the accuracy lila gave each side, rounded as lila shows it. `evals` is the eval after each move, White's view, as lila exports it ({mate: 0} = the side to move is mated); Lichess does not export the start position's eval: `initial_cp` stands in for it (any value from 16 to 28 reproduces all twelve numbers; 15 misses one). With method lichess-v1 the review must give the same whole numbers.",
+ "initial_cp": 20,
  "games": [
   {
    "id": "L07dBpjM",

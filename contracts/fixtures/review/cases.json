@@ -425,17 +425,17 @@
   },
   {
    "name": "recaptures-and-great",
-   "note": "Black to move first. 21. Nxe4 and 22. Rxd1 are the only good moves but recaptures on the square just taken on, so Best; 21...Qxd1 is the only good move and takes on d1, where nothing was just taken: Great.",
-   "start_fen": "3q1rk1/5ppp/5n2/8/4P3/2N5/5PPP/3Q1RK1 b - - 0 20",
+   "note": "Black to move first. 20...Bxc3 is an even trade, not a sacrifice (the bishop is won back for a knight). 21. bxc3 and 22. Rxd1 are the only good moves but recaptures on the square just taken on, so Best; 21...Qxd1 is the only good move and takes on d1, where nothing was just taken: Great.",
+   "start_fen": "3q1rk1/5ppp/8/8/1b6/2N5/1P3PPP/3Q1RK1 b - - 0 20",
    "moves": [
-    "f6e4",
-    "c3e4",
+    "b4c3",
+    "b2c3",
     "d8d1",
     "f1d1"
    ],
    "sans": [
-    "Nxe4",
-    "Nxe4",
+    "Bxc3",
+    "bxc3",
     "Qxd1",
     "Rxd1"
    ],
@@ -447,7 +447,8 @@
         "cp": 0
        },
        "pv": [
-        "f6e4"
+        "b4c3",
+        "b2c3"
        ]
       },
       {
@@ -467,7 +468,8 @@
         "cp": 0
        },
        "pv": [
-        "c3e4"
+        "b2c3",
+        "d8d1"
        ]
       },
       {
@@ -487,7 +489,8 @@
         "cp": 0
        },
        "pv": [
-        "d8d1"
+        "d8d1",
+        "f1d1"
        ]
       },
       {
