@@ -240,7 +240,7 @@ describe("each side's standing", () => {
 });
 
 describe("the pieces on the board", () => {
-  it("reads every piece and its square from the position, through chess.js", () => {
+  it("reads every piece and its square from the position", () => {
     const pieces = placement("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1");
     expect(pieces).toHaveLength(3);
     expect(pieces).toEqual(
@@ -254,6 +254,14 @@ describe("the pieces on the board", () => {
 
   it("thirty-two at the start", () => {
     expect(placement(START_FEN)).toHaveLength(32);
+  });
+
+  it("keeps every king a board being set up holds, as chess.js would not", () => {
+    expect(placement("4k3/8/8/8/8/8/8/4K2K w - - 0 1")).toEqual([
+      { square: "e8", piece: "bK" },
+      { square: "e1", piece: "wK" },
+      { square: "h1", piece: "wK" },
+    ]);
   });
 });
 
