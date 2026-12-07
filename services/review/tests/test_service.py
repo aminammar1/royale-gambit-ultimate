@@ -163,6 +163,25 @@ def test_cancel_stops_the_work(stack: tuple[TestClient, Analysis, Settings]) -> 
         stub.delay = 0
 
 
+def test_asked_again_while_the_cancelled_step_runs(
+    stack: tuple[TestClient, Analysis, Settings],
+) -> None:
+    # Its event finds the old job still holding the review: the old job must take it up.
+    client, stub, _ = stack
+    c, owner = case("forced-and-missed-mate"), uuid.uuid4()
+    stub.delay = 0.8
+    try:
+        review = client.post("/v1/reviews", json={"pgn": pgn(c)}, headers=auth(owner)).json()
+        wait_status(client, review["id"], owner, "running")
+        client.delete(f"/v1/reviews/{review['id']}/job", headers=auth(owner))
+        again = client.post("/v1/reviews", json={"pgn": pgn(c)}, headers=auth(owner))
+        assert again.status_code == 202
+        done = wait_status(client, review["id"], owner, "done")
+        assert [p["class"] for p in done["plies"]] == c["expect"]["classes"]
+    finally:
+        stub.delay = 0
+
+
 def test_a_job_resumes_and_a_duplicate_does_nothing(
     stack: tuple[TestClient, Analysis, Settings],
 ) -> None:

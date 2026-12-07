@@ -106,19 +106,28 @@ async def review(
     """Runs a review, unless another worker is running it: a duplicate event that comes while
     the job runs does nothing. The lock is the connection's, so a worker that dies frees it and
     the redelivered event resumes the job."""
-    async with engine.connect() as conn:
-        key = {"id": str(review_id)}
-        held = (
-            await conn.execute(text("SELECT pg_try_advisory_lock(hashtextextended(:id, 0))"), key)
-        ).scalar()
-        await conn.commit()  # a session lock outlives the transaction; do not sit idle in one
-        if not held:
+    while True:
+        async with engine.connect() as conn:
+            key = {"id": str(review_id)}
+            held = (
+                await conn.execute(
+                    text("SELECT pg_try_advisory_lock(hashtextextended(:id, 0))"), key
+                )
+            ).scalar()
+            await conn.commit()  # a session lock outlives the transaction; never idle in one
+            if not held:
+                return
+            try:
+                await _run(engine, client, review_id, chunk)
+            finally:
+                await conn.execute(text("SELECT pg_advisory_unlock(hashtextextended(:id, 0))"), key)
+                await conn.commit()
+        # Cancelled, then asked again while this job still held it: that event found the lock
+        # taken and did nothing, so this job takes the review up. Read after the unlock, so a
+        # request either sees the lock free or is seen here.
+        row = await store.get(engine, review_id)
+        if row is None or row["status"] != "queued":
             return
-        try:
-            await _run(engine, client, review_id, chunk)
-        finally:
-            await conn.execute(text("SELECT pg_advisory_unlock(hashtextextended(:id, 0))"), key)
-            await conn.commit()
 
 
 async def _run(
