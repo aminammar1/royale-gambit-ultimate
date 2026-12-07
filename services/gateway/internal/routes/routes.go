@@ -53,6 +53,7 @@ type Upstreams struct {
 	Analysis    *url.URL
 	Games       *url.URL
 	Puzzles     *url.URL
+	Review      *url.URL
 }
 
 // AnalysisTimeout lets a deep search answer as JSON (SERVICES.md: analysis calls get 30 s).
@@ -85,5 +86,8 @@ func Build(u Upstreams) Table {
 		{Prefix: "/v1/players", Upstream: u.Games, Auth: Required},
 		// Puzzles (M6): a player's rating and attempts, so a token always (a guest's is fine).
 		{Prefix: "/v1/puzzles", Upstream: u.Puzzles, Auth: Required},
+		// Game review (M5): engine time again, so a token always (a guest's is fine). A review
+		// is followed as server-sent events, which start at once: the default timeout holds.
+		{Prefix: "/v1/reviews", Upstream: u.Review, Auth: Required},
 	}
 }

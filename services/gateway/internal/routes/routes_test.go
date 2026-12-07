@@ -37,7 +37,8 @@ func TestTheTableGuardsWhatNeedsGuarding(t *testing.T) {
 	analysis, _ := url.Parse("http://analysis:8084")
 	games, _ := url.Parse("http://games:8085")
 	puzzles, _ := url.Parse("http://puzzles:8086")
-	table := routes.Build(routes.Upstreams{AuthProfile: authProfile, Analysis: analysis, Games: games, Puzzles: puzzles})
+	review, _ := url.Parse("http://review:8087")
+	table := routes.Build(routes.Upstreams{AuthProfile: authProfile, Analysis: analysis, Games: games, Puzzles: puzzles, Review: review})
 	cases := []struct {
 		path   string
 		auth   routes.Auth
@@ -74,6 +75,13 @@ func TestTheTableGuardsWhatNeedsGuarding(t *testing.T) {
 	for _, path := range []string{"/v1/puzzles/next", "/v1/puzzles/daily", "/v1/puzzles/abcde/attempts", "/v1/puzzles/me/history"} {
 		r, ok := table.Match(path)
 		if !ok || r.Upstream != puzzles || r.Auth != routes.Required || r.SignIn {
+			t.Errorf("%s: got %+v (found %v)", path, r, ok)
+		}
+	}
+	// A player's reviews: a token always; followed as events, so the default timeout.
+	for _, path := range []string{"/v1/reviews", "/v1/reviews/0190e0c4-0000-7000-8000-000000000000", "/v1/reviews/x/job"} {
+		r, ok := table.Match(path)
+		if !ok || r.Upstream != review || r.Auth != routes.Required || r.SignIn || r.Timeout != 0 {
 			t.Errorf("%s: got %+v (found %v)", path, r, ok)
 		}
 	}

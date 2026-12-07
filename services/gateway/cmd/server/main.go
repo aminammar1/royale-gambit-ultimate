@@ -59,7 +59,7 @@ func run() error {
 		Handler: app.New(app.Options{
 			Service:         cfg.ServiceName,
 			Log:             log,
-			Routes:          routes.Build(routes.Upstreams{AuthProfile: cfg.AuthProfile, Analysis: cfg.Analysis, Games: cfg.Games, Puzzles: cfg.Puzzles}),
+			Routes:          routes.Build(routes.Upstreams{AuthProfile: cfg.AuthProfile, Analysis: cfg.Analysis, Games: cfg.Games, Puzzles: cfg.Puzzles, Review: cfg.Review}),
 			Verifier:        verifier,
 			Limiter:         limiter,
 			Limits:          cfg.Limits,

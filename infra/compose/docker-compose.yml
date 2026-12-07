@@ -36,7 +36,7 @@ services:
       PGHOST: postgres
       PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
-      SERVICE_DATABASES: template_py auth_profile games puzzles
+      SERVICE_DATABASES: template_py auth_profile games puzzles review
     volumes: ["../db/init-databases.sh:/init-databases.sh:ro"]
     command: ["sh", "/init-databases.sh"]
     restart: "no"
@@ -83,6 +83,7 @@ services:
       analysis: { condition: service_healthy }
       games: { condition: service_healthy }
       puzzles: { condition: service_healthy }
+      review: { condition: service_healthy }
       redis: { condition: service_healthy }
     develop:
       watch:
@@ -93,6 +94,7 @@ services:
       UPSTREAM_ANALYSIS_URL: http://analysis:8084
       UPSTREAM_GAMES_URL: http://games:8085
       UPSTREAM_PUZZLES_URL: http://puzzles:8086
+      UPSTREAM_REVIEW_URL: http://review:8087
       JWKS_URL: http://auth-profile:8081/.well-known/jwks.json
       REDIS_URL: redis://redis:6379/0
       # Vite dev server, then the packaged app's origins (macOS/Linux, Windows).
@@ -208,6 +210,30 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_IN_DOCKER:-}
     mem_limit: 256m
     ports: ["127.0.0.1:8086:8086"]
+
+  review:
+    <<: *service-defaults
+    profiles: [full]
+    build: ../../services/review
+    depends_on:
+      postgres-init: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      auth-profile: { condition: service_healthy }
+      analysis: { condition: service_healthy }
+    develop:
+      watch:
+        - { action: rebuild, path: ../../services/review }
+    environment:
+      PORT: "8087"
+      DATABASE_URL: postgresql+psycopg://review:review@postgres:5432/review
+      MIGRATE_ON_START: "true"
+      RABBITMQ_URL: amqp://rg:rg@rabbitmq:5672/
+      JWKS_URL: http://auth-profile:8081/.well-known/jwks.json
+      # Straight to analysis on the internal network, never through the gateway (ARCHITECTURE.md).
+      ANALYSIS_URL: http://analysis:8084
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_IN_DOCKER:-}
+    mem_limit: 256m
+    ports: ["127.0.0.1:8087:8087"]
 
   # ---- template (copied to create a Python service; never deployed)
   template-py:

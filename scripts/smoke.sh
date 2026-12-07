@@ -107,6 +107,21 @@ correct=$(curl -fsS -H "Authorization: Bearer $ptoken" -H 'Content-Type: applica
 check_metrics "$base"
 contract_check puzzles.yaml "$base" --header "Authorization: Bearer $ptoken"
 
+base=http://localhost:8087
+echo "== review $base"
+curl -fsS "$base/health/ready" >/dev/null
+rtoken=$(curl -fsS -X POST http://localhost:8081/v1/auth/guest | json_field access_token)
+# The Opera Game again: queued, its first move graded live by the real engine, then cancelled.
+rid=$(curl -fsS -H "Authorization: Bearer $rtoken" -H 'Content-Type: application/json' -d "$opera" \
+  "$base/v1/reviews" | json_field id)
+first=$(curl -sSN --max-time 120 -H "Authorization: Bearer $rtoken" -H 'Accept: text/event-stream' \
+  "$base/v1/reviews/$rid" | grep -m1 '^event: ply' || true)
+[[ -n $first ]] || { echo "   no move of the Opera Game graded within 120 s"; fail=1; }
+status=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $rtoken" "$base/v1/reviews/$rid/job")
+[[ $status == 204 ]] || { echo "   cancelling the review: $status, want 204"; fail=1; }
+check_metrics "$base"
+contract_check review.yaml "$base" --header "Authorization: Bearer $rtoken"
+
 # The real path from the desktop app: everything through the gateway.
 gw=http://localhost:8080
 echo "== gateway $gw"
