@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { puzzles, type AttemptResult, type Puzzle } from "../../api";
 import { useSession } from "../../api/auth/session";
 import { useEdition } from "../../app/edition";
@@ -31,13 +31,6 @@ type Phase = "loading" | "empty" | "opening" | "yours" | "reply" | "wrong" | "so
 
 /** A line of today's sheet: a puzzle tried, and what it did to the rating. */
 type Entry = { number: number; label: string; correct: boolean; change: number };
-
-const PROMOTIONS: ReadonlyArray<[PromotionPiece, string]> = [
-  ["q", "Queen"],
-  ["r", "Rook"],
-  ["b", "Bishop"],
-  ["n", "Knight"],
-];
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "±0");
 
@@ -87,6 +80,9 @@ export function PuzzlesPage() {
   const record = usePuzzleRecord((s) => s.record);
   const [practice, setPractice] = useState<Practice>({ streak: 0, sheet: [] });
   const timers = useRef<number[]>([]);
+  // The first attempt being filed: the calendar is opened once it is, so it shows the day done.
+  const filing = useRef<Promise<unknown>>(Promise.resolve());
+  const navigate = useNavigate();
   const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
 
   useEffect(() => void refreshPuzzleRecord(), [signedIn]);
@@ -155,7 +151,7 @@ export function PuzzlesPage() {
       }));
       return;
     }
-    void puzzles.attempt(puzzle.id, { moves, ...flags }).then(
+    filing.current = puzzles.attempt(puzzle.id, { moves, ...flags }).then(
       (r) => {
         setOutcome(r);
         void refreshPuzzleRecord();
@@ -253,14 +249,16 @@ export function PuzzlesPage() {
             <Link to="/settings/board" className="label text-ink underline underline-offset-4">
               Board settings
             </Link>
-            <button
-              type="button"
-              className="label text-ink underline underline-offset-4 disabled:opacity-50"
-              onClick={next}
-              disabled={phase === "loading"}
-            >
-              Skip
-            </button>
+            {daily ? null : (
+              <button
+                type="button"
+                className="label text-ink underline underline-offset-4 disabled:opacity-50"
+                onClick={next}
+                disabled={phase === "loading"}
+              >
+                Skip
+              </button>
+            )}
           </>
         }
       />
@@ -341,16 +339,6 @@ export function PuzzlesPage() {
                   label={`Board, ${side === "w" ? "White" : "Black"} to move${check ? ", in check" : ""}`}
                 />
               </div>
-              {promotion ? (
-                <div role="dialog" aria-label="Promote the pawn" className="mx-auto mt-4 flex items-center gap-2">
-                  <span className="label mr-2 text-ink-2">Promote to</span>
-                  {PROMOTIONS.map(([piece, name]) => (
-                    <Button key={piece} onClick={() => tryMove(promotion.from, promotion.to, piece)}>
-                      {name}
-                    </Button>
-                  ))}
-                </div>
-              ) : null}
               <p className="mx-auto mt-3 max-w-[min(100%,calc(100vh-14rem))] font-mono text-[length:var(--text-sm)] text-ink-2">
                 {puzzle?.themes.includes("oneMove")
                   ? "Click a piece, then its square. One move solves it."
@@ -400,7 +388,17 @@ export function PuzzlesPage() {
                   </>
                 ) : null}
                 {phase === "yours" && sent ? <Button onClick={showSolution}>Show the solution</Button> : null}
-                {phase === "solved" || phase === "shown" ? (
+                {(phase === "solved" || phase === "shown") && daily ? (
+                  // The day's puzzle leads back to its calendar, where the day is marked as it fills in.
+                  <Button
+                    variant="primary"
+                    onClick={() =>
+                      void filing.current.finally(() => navigate(`/puzzles/daily?date=${daily}&filed=${daily}`))
+                    }
+                  >
+                    To the calendar
+                  </Button>
+                ) : phase === "solved" || phase === "shown" ? (
                   <Button variant="primary" onClick={next}>
                     Next puzzle
                   </Button>

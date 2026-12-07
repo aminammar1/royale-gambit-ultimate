@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router";
 import { puzzles, type DailyDay } from "../../api";
 import { useSession } from "../../api/auth/session";
@@ -48,6 +48,8 @@ export function DailyCalendarPage() {
   const [params, setParams] = useSearchParams();
   const asked = params.get("date") ?? "";
   const picked = DAY.test(asked) && asked <= today ? asked : today;
+  /** The day just played, back from its puzzle: its mark is drawn in as the page opens. */
+  const filed = params.get("filed");
   const [month, setMonth] = useState(monthOf(picked));
   const [got, setGot] = useState<{ key: string; days: DailyDay[] }>();
   // The day last picked, still shown while another month is open.
@@ -134,6 +136,8 @@ export function DailyCalendarPage() {
               const future = date > today;
               const selected = date === picked;
               const mark = d?.state === "solved" ? "✓" : d?.state === "missed" ? "✗" : "";
+              const solvedDay = d?.state === "solved";
+              const fresh = date === filed && !!mark;
               const said = future
                 ? "not yet"
                 : d?.state === "solved"
@@ -150,20 +154,33 @@ export function DailyCalendarPage() {
                     aria-label={`${editionDate(noon(date))}${d ? `, puzzle rated ${d.puzzle.rating}` : ""}: ${said}`}
                     title={d && !future ? `Rated ${d.puzzle.rating}` : undefined}
                     onClick={() => d && pick(d)}
+                    style={
+                      fresh
+                        ? ({
+                            "--day-fill": solvedDay ? (selected ? "var(--ink)" : "var(--day-done)") : "transparent",
+                          } as CSSProperties)
+                        : undefined
+                    }
                     className={`flex h-16 w-full flex-col items-start justify-between rounded-[var(--radius)] border px-2 py-1.5 text-left transition-colors duration-150 ${
+                      fresh ? `day-filed ${selected && solvedDay ? "day-filed-ink" : ""}` : ""
+                    } ${
                       selected
-                        ? "border-ink bg-ink text-paper"
-                        : date === today
-                          ? "border-2 border-ink hover:bg-paper-2"
-                          : future
-                            ? "border-dashed border-rule text-ink-2 opacity-60"
-                            : "border-rule hover:border-ink hover:bg-paper-2"
+                        ? `border-ink text-paper ${fresh && solvedDay ? "" : "bg-ink"}`
+                        : solvedDay && !fresh
+                          ? "day-done border-ink-2"
+                          : solvedDay
+                            ? "border-ink-2"
+                            : date === today
+                              ? "border-2 border-ink hover:bg-paper-2"
+                              : future
+                                ? "border-dashed border-rule text-ink-2 opacity-60"
+                                : "border-rule hover:border-ink hover:bg-paper-2"
                     }`}
                   >
                     <span className="numeric text-[length:var(--text-sm)]">{Number(date.slice(8))}</span>
                     <span
                       aria-hidden
-                      className={`self-end font-body text-[length:var(--text-lg)] leading-none ${
+                      className={`day-mark self-end font-body text-[length:var(--text-lg)] leading-none ${
                         mark === "✗" && !selected ? "text-accent" : ""
                       }`}
                     >

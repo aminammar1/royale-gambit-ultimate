@@ -100,6 +100,47 @@
 .progress-run {
   animation: progress-run 1.1s linear infinite;
 }
+/* The daily calendar: a solved day is tinted; the day just played fills in, then its mark is
+   stamped (no bounce; reduced motion shows the end at once). */
+:root {
+  --day-done: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.day-done {
+  background-color: var(--day-done);
+}
+.day-filed {
+  background-image: linear-gradient(var(--day-fill), var(--day-fill));
+  background-repeat: no-repeat;
+  background-position: bottom;
+  background-size: 100% 100%;
+  animation: day-fill 650ms var(--ease) both;
+}
+.day-filed-ink {
+  animation-name: day-fill, day-ink;
+}
+.day-filed .day-mark {
+  animation: mark-stamp 320ms var(--ease) 550ms both;
+}
+@keyframes day-fill {
+  from {
+    background-size: 100% 0%;
+  }
+}
+@keyframes day-ink {
+  from {
+    color: var(--ink);
+  }
+  to {
+    color: var(--paper);
+  }
+}
+@keyframes mark-stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
 @keyframes progress-run {
   from {
     left: -25%;
