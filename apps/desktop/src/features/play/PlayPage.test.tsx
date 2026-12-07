@@ -205,12 +205,15 @@ describe("the setup page", () => {
     fireEvent.click(screen.getByRole("button", { name: "e1" }));
     expect(screen.getByRole("button", { name: /^Start/ }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByText("Each side needs its king.")).toBeTruthy();
-    // A second white king moves the first: a side has one.
+    // The board takes as many kings as wished; a game cannot start with two.
     fireEvent.click(screen.getByRole("button", { name: "h1" }));
-    expect(usePlay.getState().setup.start).toMatchObject({ board: "8/8/8/8/8/8/8/7K" });
-    fireEvent.click(screen.getByRole("button", { name: "e1" }));
+    expect(usePlay.getState().setup.start).toMatchObject({ board: "8/8/8/8/8/8/8/4K2K" });
     fireEvent.click(screen.getByRole("button", { name: "Black king" }));
     fireEvent.click(screen.getByRole("button", { name: "e8" }));
+    expect(screen.getByText("Each side has one king.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Start/ }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "White king" }));
+    fireEvent.click(screen.getByRole("button", { name: "h1" }));
     fireEvent.click(screen.getByRole("button", { name: "White queen" }));
     fireEvent.click(screen.getByRole("button", { name: "d1" }));
     // The hand takes a piece off with a click; it never puts one down.

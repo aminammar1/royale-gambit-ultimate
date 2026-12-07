@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { START_FEN, placement } from "../../chess/game";
 import { boardFen } from "../../chess/starts";
 import { useSettings } from "../../db/settings";
-import { Button } from "../../ui/Button";
 import { ThemedBoard } from "../board/ThemedBoard";
 import { squareAt } from "../board/geometry";
 import { piecesFor } from "../board/pieces";
@@ -64,11 +63,9 @@ export function PositionEditor({
     setCarry(c);
   };
 
-  /** `piece` put on `square` (a side has one king: placing it moves it), or nothing put down. */
+  /** `piece` put on `square`, or nothing put down. Any pieces, kings too: a game needs one king a side. */
   const put = (rest: typeof placed, square: string | undefined, piece: string) => {
-    const next = square
-      ? [...rest.filter((p) => p.square !== square && !(piece[1] === "K" && p.piece === piece)), { square, piece }]
-      : rest;
+    const next = square ? [...rest.filter((p) => p.square !== square), { square, piece }] : rest;
     onChange(boardFen(next), turn);
   };
 
@@ -161,7 +158,7 @@ export function PositionEditor({
     <div
       role="toolbar"
       aria-label={color === "w" ? "White pieces" : "Black pieces"}
-      className="grid touch-none grid-cols-8 py-1.5"
+      className="grid touch-none grid-cols-8 py-1"
     >
       {tool("hand")}
       {ROLES.map((r) => {
@@ -238,8 +235,11 @@ export function PositionEditor({
           {pieces[carry.piece]?.()}
         </div>
       ) : null}
-      <div className="flex flex-wrap items-center gap-2 pb-1">
-        <div role="radiogroup" aria-label="Side to move" className="flex">
+      <div className="flex items-center gap-x-2 pb-1">
+        <span id="to-move" className="label text-[length:var(--text-xs)] text-ink-2">
+          To move
+        </span>
+        <div role="radiogroup" aria-labelledby="to-move" className="flex">
           {(["w", "b"] as const).map((side, i) => (
             <button
               key={side}
@@ -247,21 +247,30 @@ export function PositionEditor({
               role="radio"
               aria-checked={turn === side}
               onClick={() => onChange(board, side)}
-              className={`label border px-3 py-1.5 text-[length:var(--text-sm)] ${i > 0 ? "-ml-px" : ""} ${
+              className={`label border px-2.5 py-1 text-[length:var(--text-xs)] ${i > 0 ? "-ml-px" : ""} ${
                 turn === side ? "relative border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"
               }`}
             >
-              {side === "w" ? "White" : "Black"} to move
+              {side === "w" ? "White" : "Black"}
             </button>
           ))}
         </div>
-        <span className="ml-auto flex gap-1">
-          <Button variant="ghost" className="px-2 py-1" onClick={() => onChange(START_FEN.split(" ")[0], "w")}>
-            Usual start
-          </Button>
-          <Button variant="ghost" className="px-2 py-1" onClick={() => onChange("8/8/8/8/8/8/8/8", turn)}>
-            Clear
-          </Button>
+        <span className="ml-auto flex">
+          {(
+            [
+              ["Usual start", () => onChange(START_FEN.split(" ")[0], "w")],
+              ["Clear", () => onChange("8/8/8/8/8/8/8/8", turn)],
+            ] as const
+          ).map(([name, act]) => (
+            <button
+              key={name}
+              type="button"
+              onClick={act}
+              className="label px-1.5 py-1 text-[length:var(--text-xs)] whitespace-nowrap text-ink underline-offset-4 hover:underline"
+            >
+              {name}
+            </button>
+          ))}
         </span>
       </div>
     </div>
