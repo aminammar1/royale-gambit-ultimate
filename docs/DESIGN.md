@@ -62,7 +62,8 @@ Type scale (rem): 0.75 · 0.875 · 1 · 1.125 · 1.375 · 1.75 · 2.25 · 3 (mas
 
 ## Notation & marking
 - Move list in score-sheet form: `12. Nf3  Nc6`, numbered rows, tabular mono.
-- Quality glyphs: `!!` `!` `!?` `?!` `?` `??`. These six are the whole set for v1.0; the Brilliant / Great / Best / Excellent icons in `assets/reviews/` are not used until a milestone defines the rules for them in `ENGINE.md`. Mistakes and blunders use the glyph **plus** `--accent`, never color alone.
+- Quality glyphs: `!!` `!` `!?` `?!` `?` `??`. Mistakes and blunders use the glyph **plus** `--accent`, never color alone.
+- Review classes (M5, rules in `ENGINE.md`) are small **ink stamps** (`features/review/ClassStamp.tsx`), redrawn from the coloured icons in `assets/reviews/`, which are never shown (Amine, 2026-12-07): a square stamp, radius 2px, 1.5px ink rule, the sign inside in the mono face: Brilliant `!!`, Great `!`, Best ★, Excellent a thumb, Good ✓, Book an open book, Forced →, Inaccuracy `?!`, Mistake `?`, Miss ✕, Blunder `??`. Ink on paper, except Mistake, Miss and Blunder, which are `--accent` with their sign (never colour alone). Brilliant and Great are filled ink with a paper sign, so the good finds stand out without a new hue. Each has `aria-label` with its name.
 - Eval shown as `+1.24` / `−0.80` / `#5` / `#−3` (true minus sign, U+2212).
 
 ## Screen grammar

@@ -27,16 +27,37 @@ PV moves are UCI (`e2e4`, `e7e8q`). Convert to SAN in the client by replaying th
 ## Win probability (Lichess-style)
 `win% = 50 + 50 * (2 / (1 + exp(-0.00368208 * cp)) - 1)`, with cp from the **mover's** perspective, clamped to ±1000. Mate counts as cp ±1000 (or win% 100/0).
 
-## Move classification (by win% the mover lost)
-`loss = win%_before(mover) - win%_after(mover)`
-- `loss >= 30` → blunder `??`; `>= 20` → mistake `?`; `>= 10` → inaccuracy `?!`.
-- Don't flag moves in already-decided positions (both before and after > 90% or < 10%) unless the result flips.
-- **Before M5:** compare these thresholds with lila's (`Advice.scala`, which I believe uses winning chances on a −1..1 scale, so about half of these percentage-point values). If they differ, either match lila or name the method in the result, like `harmonic-v1` below.
-- Missed mate: there was a mate for the mover before the move and none after → at least a mistake.
+## Review (the `review` service, M5)
+Each position of the game is searched at **depth 18, MultiPV 2** through `analysis` (scores come back from White's view; the review turns them to the mover's). Amine's choices (2026-12-07): Chess.com's classes and bands, an accuracy fitted to Chess.com's own numbers, and a review that fills in move by move while the engine works.
 
-## Accuracy
-Per move: `acc = 103.1668 * exp(-0.04354 * loss) - 3.1669`, clamped to [0, 100].
-Per side: Lichess combines a volatility-weighted mean with a harmonic mean. For the first version, use the harmonic mean of per-move accuracies and record `method: "harmonic-v1"` with the result. Check against the lila source (`AccuracyPercent.scala`, `WinPercent.scala`) before claiming parity.
+For a move, on the **mover's** win% scale (0 to 100):
+- `wp_before`: the top line of the position before the move. `wp_second`: its second line (none when there is one legal move).
+- `wp_after`: the top line of the position after the move. A mate score counts as ±1000 cp (as lila); a checkmated position as −1000 cp for the side to move, a stalemate or other draw by rule as 0.
+- `loss = max(0, wp_before − wp_after)`.
+
+### Classes, decided in this order
+1. **Forced**: the only legal move.
+2. **Book**: the position after the move is in the openings table (lichess chess-openings, `contracts/fixtures/openings/`) and every earlier move was Book too.
+3. **Best**: the engine's first move, or `loss = 0`.
+4. Otherwise by `loss` (Chess.com's Classification V2 bands; their expected points times 100): ≤ 2 **Excellent**, ≤ 5 **Good**, < 10 **Inaccuracy**, < 20 **Mistake**, ≥ 20 **Blunder**.
+5. **Missed mate**: a forced mate for the mover before and none after is at least a Mistake.
+6. **Miss**: the opponent's previous move was a Mistake or Blunder (or a Miss) and this move loses ≥ 10 of it back. A Blunder stays a Blunder when it leaves the mover below 50.
+7. **Great** (raises a Best or Excellent move): the only good move: `wp_before − wp_second ≥ 10`, `wp_after ≥ 30`, and it is not a recapture on the square the opponent just took on.
+8. **Brilliant** (raises a Best or Excellent move, before Great): a sacrifice. Playing the move and then the first 4 moves of the engine's line from the position after it, the mover's material balance (own minus the opponent's, P 1, N 3, B 3, R 5, Q 9) falls at least 2 below where it stood before the move and is still that low at the end; `wp_after ≥ 50`; and `wp_second < 90` (the mover was not winning anyway). A pawn move is never Brilliant.
+
+Lichess, for comparison, flags only ?! ? ?? at 5, 10 and 15 points (0.1, 0.2, 0.3 on its −1..1 scale, `Advice.scala`).
+
+### Accuracy (`method` in every result)
+- **Per move:** 100 when `wp_after ≥ wp_before`, otherwise `a · e^(−b · loss) + c`, kept to 0..100 (with the top line before the move, not the played move, as the reference).
+- **Per side:** `w · weighted + (1 − w) · harmonic` over that side's moves, as lila's `gameAccuracy` (`AccuracyPercent.scala`, `Maths.scala` in scalalib): the win% of every position from White's view, the start included, in windows of `clamp((positions − 1) / 10, 2, 8)` (integer division); the first `window − 2` windows are the first window again, then the sliding windows, so there is one per move; a window's weight is the population standard deviation of its win% kept to 0.5..12; `weighted = Σ acc·weight / Σ weight`; `harmonic = n / Σ 1 / max(1, acc)`.
+- Lichess's constants are `a = 103.1668100711649`, `b = 0.04354415386753951`, `c = −2.166924740191411` (its −3.1669 plus the +1 "uncertainty bonus"), `w = 0.5`: `method: "lichess-v1"`.
+- Chess.com's CAPS2 is not published, but its public API gives the accuracy of archived games. `services/review/scripts/calibrate.py` reviews such games and fits `a`, `b`, `c`, `w` to them; the result, with the number of games and the held-out error, is `contracts/fixtures/review/calibration.json`, which the service reads: `method: "caps-fit-v1"`. Shown with one decimal, as Chess.com does.
+
+### Game rating (an estimate)
+Chess.com says a game's rating "averages out close to your actual rating". The calibration fits `rating ≈ r0 + r1 · accuracy + r2 · ln(moves)` on the same games (the player's rating at the time, their own moves), rounded to 50 and kept to 100..3200. One game is noisy: the page calls it an estimate, and `calibration.json` records the fit's error.
+
+### Key moments
+Every Brilliant, Great, Miss, Mistake and Blunder, in game order, with the best move (SAN), its score and the eval before and after. No written commentary: that is the coach (M17).
 
 ## Bots (`bots` service)
 `setoption name UCI_LimitStrength value true` + `setoption name UCI_Elo value <1320..3190>` (check the range on the actual binary via `uci` option output), or `Skill Level 0..20`. Use `go movetime` with small times and some randomness for low levels. The `bots` service sends these options to `analysis`; it does not run Stockfish itself.
