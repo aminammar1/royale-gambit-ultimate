@@ -57,8 +57,12 @@ describe("the player's accounts", () => {
             { speed: "bullet", rating: 3201, games: 900, best: 3230, provisional: false },
             { speed: "classical", rating: 2500, games: 3, best: null, provisional: true },
             { speed: "chess960", rating: 2400, games: 12, best: 2450, provisional: false },
+            { speed: "puzzle", rating: 2900, games: 50, best: 2950, provisional: false },
           ],
-          history: [{ speed: "bullet", points: [{ date: "2026-01-02", rating: 3230 }] }],
+          history: [
+            { speed: "bullet", points: [{ date: "2026-01-02", rating: 3230 }] },
+            { speed: "puzzle", points: [{ date: "2026-03-01", rating: 2950 }] },
+          ],
         },
       },
       list,
@@ -69,7 +73,11 @@ describe("the player's accounts", () => {
       ["bullet", 3201, 900, true],
       ["classical", 2500, 3, true],
       ["chess960", 2400, 12, true],
+      ["puzzle", 2900, 50, true],
     ]);
+    // The site's puzzle rating, with its history: no games of it are filed here.
+    expect(lichess?.speeds[3]?.points).toEqual([{ at: at("2026-03-01"), rating: 2950 }]);
+    expect(lichess?.speeds[3]?.line.games).toBe(0);
     expect(lichess?.speeds[0]?.line).toMatchObject({ games: 2, wins: 1, losses: 1, score: 0.5 });
     expect(lichess?.speeds[0]?.points).toEqual([{ at: at("2026-01-02"), rating: 3230 }]);
     // Chess.com not answering: its ratings come from the games filed, marked as such.

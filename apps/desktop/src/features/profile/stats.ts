@@ -57,7 +57,7 @@ export function byColour(list: readonly MyGame[]): Record<Side, Line> {
 /** The rating pools, as the sites keep them: the speeds, then Chess960 (rated apart whatever its clock). */
 export const SPEEDS: readonly RatingPool[] = ["bullet", "blitz", "rapid", "classical", "correspondence", "chess960"];
 
-export const POOL_NAMES: Record<RatingPool, string> = { ...SPEED_NAMES, chess960: "Chess960" };
+export const POOL_NAMES: Record<RatingPool, string> = { ...SPEED_NAMES, chess960: "Chess960", puzzle: "Puzzles" };
 
 export type Dated = { rating: number; at: number };
 

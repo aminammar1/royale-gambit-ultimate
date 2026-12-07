@@ -481,7 +481,7 @@ export function ProfilePage() {
                 title="Rating progress"
                 aside={
                   points.length
-                    ? `${showing === "puzzles" ? "Puzzles" : lineName(showing)} · ${plural(points.length, "day")} · peak ${Math.max(...points.map((p) => p.rating))}`
+                    ? `${showing === "puzzles" ? "Puzzles here" : lineName(showing)} · ${plural(points.length, "day")} · peak ${Math.max(...points.map((p) => p.rating))}`
                     : undefined
                 }
               />
@@ -500,7 +500,7 @@ export function ProfilePage() {
                             ? r.name
                             : SITE_NAMES[r.site],
                     })),
-                    { value: "puzzles", label: "Puzzles" },
+                    { value: "puzzles", label: "Puzzles here" },
                   ]}
                 />
                 {showing !== "puzzles" && showing.row.speeds.length > 1 ? (

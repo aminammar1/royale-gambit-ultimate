@@ -85,7 +85,7 @@ func sites(t *testing.T, calls *int) (*httptest.Server, *players.Directory) {
 			_ = json.NewEncoder(w).Encode([]map[string]any{
 				{"name": "Bullet", "points": [][]int{{2025, 11, 31, 3150}, {2026, 0, 2, 3230}, {2026, 1, 9, 3201}}},
 				{"name": "Rapid", "points": [][]int{{2026, 10, 3, 2650}}},
-				{"name": "Puzzles", "points": [][]int{{2026, 0, 1, 2900}}},
+				{"name": "puzzle", "points": [][]int{{2026, 0, 1, 2900}}},
 				{"name": "Classical", "points": [][]int{}},
 				{"name": "Chess960", "points": [][]int{{2026, 4, 1, 2480}, {2026, 5, 1, 2500}}},
 			})
@@ -271,17 +271,19 @@ func TestLichessRatingsWithTheirHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Unplayed speeds and the other perfs (puzzles, other variants) are left out; Chess960 is a
-	// pool of its own; best comes from the history.
+	// Unplayed speeds and the other perfs (other variants) are left out; Chess960 and puzzles are
+	// pools of their own; best comes from the history.
 	want := []players.Rating{
 		{Speed: "bullet", Rating: 3201, Games: 900, Best: ptr(3230)},
 		{Speed: "rapid", Rating: 2650, Games: 4, Best: ptr(2650), Provisional: true},
 		{Speed: "chess960", Rating: 2500, Games: 10, Best: ptr(2500)},
+		{Speed: "puzzle", Rating: 2900, Games: 50, Best: ptr(2900)},
 	}
 	if r.Username != "DrNyk" || !reflect.DeepEqual(r.Ratings, want) {
 		t.Fatalf("got %+v", r)
 	}
-	if len(r.History) != 3 || r.History[0].Speed != "bullet" || r.History[2].Speed != "chess960" ||
+	if len(r.History) != 4 || r.History[0].Speed != "bullet" || r.History[2].Speed != "chess960" ||
+		r.History[3].Speed != "puzzle" ||
 		!reflect.DeepEqual(r.History[0].Points[0], players.RatingPoint{Date: "2025-12-31", Rating: 3150}) {
 		t.Fatalf("history %+v", r.History)
 	}
