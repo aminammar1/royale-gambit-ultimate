@@ -1,0 +1,59 @@
+{
+ "description": "A game's key: lowercase hex SHA-256 of its start FEN, a space, and its moves in UCI joined by spaces (contracts/openapi/review.yaml). The client and the review service must both give these.",
+ "keys": [
+  {
+   "name": "opera-game",
+   "start_fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "moves": [
+    "e2e4",
+    "e7e5",
+    "g1f3",
+    "d7d6",
+    "d2d4",
+    "c8g4",
+    "d4e5",
+    "g4f3",
+    "d1f3",
+    "d6e5",
+    "f1c4",
+    "g8f6",
+    "f3b3",
+    "d8e7",
+    "b1c3",
+    "c7c6",
+    "c1g5",
+    "b7b5",
+    "c3b5",
+    "c6b5",
+    "c4b5",
+    "b8d7",
+    "e1c1",
+    "a8d8",
+    "d1d7",
+    "d8d7",
+    "h1d1",
+    "e7e6",
+    "b5d7",
+    "f6d7",
+    "b3b8",
+    "d7b8",
+    "d1d8"
+   ],
+   "key": "eb147b1e7fc3c77631bf4567d69e71c0bdf547e44c59ad442cf2bd5a0b26d409"
+  },
+  {
+   "name": "scholars-mate",
+   "start_fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "moves": [
+    "e2e4",
+    "e7e5",
+    "d1h5",
+    "b8c6",
+    "f1c4",
+    "g8f6",
+    "h5f7"
+   ],
+   "key": "43edb750bef73c3d32432346f0a7823df6081ab43e60069e7d4e41f5601bd094"
+  }
+ ]
+}

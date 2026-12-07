@@ -37,12 +37,12 @@ For a move, on the **mover's** win% scale (0 to 100):
 
 ### Classes, decided in this order
 1. **Forced**: the only legal move.
-2. **Book**: the position after the move is in the openings table (lichess chess-openings, `contracts/fixtures/openings/`) and every earlier move was Book too.
+2. **Book**: the position after the move is in the openings table (lichess chess-openings, `contracts/fixtures/openings/`), every earlier move was Book too, and it loses less than 10 (a trap in the table still counts against the player who falls into it).
 3. **Best**: the engine's first move, or `loss = 0`.
 4. Otherwise by `loss` (Chess.com's Classification V2 bands; their expected points times 100): ≤ 2 **Excellent**, ≤ 5 **Good**, < 10 **Inaccuracy**, < 20 **Mistake**, ≥ 20 **Blunder**.
-5. **Missed mate**: a forced mate for the mover before and none after is at least a Mistake.
+5. **Mates** (as lila's `MateAdvice`, taking the worse of this and the band): a mate for the mover lost (none after, or one against) is at least an Inaccuracy if the mover is still at +10.00 or more, a Mistake from +7.00, otherwise a Blunder; a mate against the mover created from a score is at least an Inaccuracy if the mover was at −10.00 or less, a Mistake from −7.00, otherwise a Blunder.
 6. **Miss**: the opponent's previous move was a Mistake or Blunder (or a Miss) and this move loses ≥ 10 of it back. A Blunder stays a Blunder when it leaves the mover below 50.
-7. **Great** (raises a Best or Excellent move): the only good move: `wp_before − wp_second ≥ 10`, `wp_after ≥ 30`, and it is not a recapture on the square the opponent just took on.
+7. **Great** (raises a Best or Excellent move): the only good move: `wp_before − wp_second ≥ 10` and `wp_second ≤ 50` (any other move leaves the mover worse), `wp_after ≥ 30`, and it is not a recapture on the square the opponent just took on.
 8. **Brilliant** (raises a Best or Excellent move, before Great): a sacrifice. Playing the move and then the first 4 moves of the engine's line from the position after it, the mover's material balance (own minus the opponent's, P 1, N 3, B 3, R 5, Q 9) falls at least 2 below where it stood before the move and is still that low at the end; `wp_after ≥ 50`; and `wp_second < 90` (the mover was not winning anyway). A pawn move is never Brilliant.
 
 Lichess, for comparison, flags only ?! ? ?? at 5, 10 and 15 points (0.1, 0.2, 0.3 on its −1..1 scale, `Advice.scala`).
