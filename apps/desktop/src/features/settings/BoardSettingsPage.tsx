@@ -4,7 +4,10 @@ import { useEdition } from "../../app/edition";
 import { editionDate } from "../../app/editionDate";
 import { fenAt, legalTargets, load } from "../../chess/game";
 import {
+  ARROW_STYLES,
+  ARROW_STYLE_NAMES,
   BOARD_THEMES,
+  colourValue,
   HIGHLIGHT_COLOURS,
   HIGHLIGHT_NAMES,
   PIECE_SETS,
@@ -23,11 +26,7 @@ import { BOARD_THEME_COLOURS, BOARD_THEME_NAMES, DISPLAY_ROWS, PIECE_SET_NAMES }
 
 const PIECE_SPEED_NAMES: Record<PieceSpeed, string> = { fast: "Fast", normal: "Normal", slow: "Slow", off: "Off" };
 
-/** What a highlight colour looks like in its swatch: the theme's own, a set colour, or ink. */
-const swatchColour = (c: HighlightColour) =>
-  c === "theme" ? "var(--board-highlight)" : c === "ink" ? "var(--board-ink)" : `var(--board-hl-${c})`;
-
-/** One row of colour swatches (Highlight, Marked squares), the chosen one framed in ink. */
+/** One row of colour swatches (Highlight, Marked squares, Arrows), the chosen one framed in ink. */
 function ColourRow({
   id,
   label,
@@ -61,7 +60,7 @@ function ColourRow({
             onClick={() => onChange(c)}
             className={`size-7 rounded-[var(--radius)] border p-0.5 ${value === c ? "border-ink" : "border-transparent hover:border-ink-2"}`}
           >
-            <span className="block size-full border border-ink-2" style={{ background: swatchColour(c) }} />
+            <span className="block size-full border border-ink-2" style={{ background: colourValue(c) }} />
           </button>
         ))}
       </dd>
@@ -119,6 +118,8 @@ export function BoardSettingsPage() {
   const pieceSpeed = useSettings((s) => s.pieceSpeed);
   const highlight = useSettings((s) => s.highlight);
   const markColour = useSettings((s) => s.markColour);
+  const arrowColour = useSettings((s) => s.arrowColour);
+  const arrowStyle = useSettings((s) => s.arrowStyle);
   const game = PREVIEW.ok ? PREVIEW.game : undefined;
   const fen = game ? fenAt(game, game.plies.length) : "";
   const last = game?.plies.at(-1);
@@ -215,12 +216,16 @@ export function BoardSettingsPage() {
                 selected="f3"
                 targets={targets}
                 arrows={[{ from: "b5", to: "a4", best: true }]}
+                drawn={[
+                  { from: "d2", to: "d4" },
+                  { from: "b1", to: "c3" },
+                ]}
                 display={display}
                 label="Preview board"
               />
             ) : null}
             <p className="numeric mt-3 flex justify-between gap-4 text-[length:var(--text-sm)] text-ink-2">
-              <span>Preview · after 3… a6 · Nf3 picked</span>
+              <span>Preview · after 3… a6 · Nf3 picked · two arrows drawn</span>
               <span>
                 {BOARD_THEME_NAMES[theme]} · {PIECE_SET_NAMES[pieces].name}
               </span>
@@ -291,6 +296,37 @@ export function BoardSettingsPage() {
               value={markColour}
               onChange={settingsDb.setMarkColour}
             />
+            <ColourRow
+              id="arrow-colour"
+              label="Arrows"
+              note="Right-drag from one square to another"
+              value={arrowColour}
+              onChange={settingsDb.setArrowColour}
+            />
+            <div className="flex flex-col gap-2 border-b border-rule py-3">
+              <dt>
+                <span id="arrow-style" className="label block text-ink">
+                  Arrow style
+                </span>
+                <span className="font-body text-[length:var(--text-sm)] text-ink-2">How your arrows are drawn</span>
+              </dt>
+              <dd role="radiogroup" aria-labelledby="arrow-style" className="flex flex-wrap">
+                {ARROW_STYLES.map((style, i) => (
+                  <button
+                    key={style}
+                    type="button"
+                    role="radio"
+                    aria-checked={arrowStyle === style}
+                    onClick={() => settingsDb.setArrowStyle(style)}
+                    className={`label border border-ink-2 px-2.5 py-1 ${i > 0 ? "-ml-px" : ""} ${
+                      arrowStyle === style ? "relative border-ink bg-ink text-paper" : "text-ink hover:border-ink"
+                    }`}
+                  >
+                    {ARROW_STYLE_NAMES[style]}
+                  </button>
+                ))}
+              </dd>
+            </div>
             <div className="flex items-center justify-between gap-4 border-b border-rule py-3">
               <dt>
                 <span className="label block text-ink">Sounds</span>
