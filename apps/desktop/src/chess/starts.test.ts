@@ -90,7 +90,10 @@ describe("the board editor", () => {
     );
     expect(stalemate).toEqual({ ok: false, error: "The game would be over before it starts." });
     // Bare kings: drawn before a move.
-    expect(editorStart("k7/8/8/8/8/8/8/K7", "w")).toEqual({ ok: false, error: "The game would be over before it starts." });
+    expect(editorStart("k7/8/8/8/8/8/8/K7", "w")).toEqual({
+      ok: false,
+      error: "The game would be over before it starts.",
+    });
   });
 });
 
