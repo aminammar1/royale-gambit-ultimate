@@ -4,15 +4,15 @@
  "depth": 18,
  "multipv": 2,
  "accuracy": {
-  "a": 89.82087108165206,
-  "b": 0.08982610822270472,
-  "c": 16.613423891852364,
-  "w": 0.2074647660092142
+  "a": 89.84087338322212,
+  "b": 0.08986586180719404,
+  "c": 16.596929423708357,
+  "w": 0.20777806572757282
  },
  "rating": {
-  "r0": 71.84066511609237,
-  "r1": 0.9586531451200803,
-  "r2": 8.52746741528575
+  "r0": 71.79456254666255,
+  "r1": 0.9586770680137227,
+  "r2": 8.542868140934864
  },
  "fit": {
   "date": "2026-12-08",
@@ -42,17 +42,17 @@
    "sardoche"
   ],
   "players": 18,
-  "accuracy_mae": 4.58,
+  "accuracy_mae": 4.57,
   "game_rating_mae": 153,
   "bands": {
    "under 800": {
     "sides": 91,
-    "accuracy_mae": 7.29,
-    "game_rating_mae": 146
+    "accuracy_mae": 7.27,
+    "game_rating_mae": 149
    },
    "800-1199": {
     "sides": 97,
-    "accuracy_mae": 8.68,
+    "accuracy_mae": 8.58,
     "game_rating_mae": 186
    },
    "1200-1599": {
@@ -62,17 +62,17 @@
    },
    "1600-1999": {
     "sides": 18,
-    "accuracy_mae": 3.62,
+    "accuracy_mae": 3.63,
     "game_rating_mae": 180
    },
    "2000-2399": {
     "sides": 180,
     "accuracy_mae": 4.51,
-    "game_rating_mae": 87
+    "game_rating_mae": 86
    },
    "2400-2799": {
     "sides": 168,
-    "accuracy_mae": 3.72,
+    "accuracy_mae": 3.73,
     "game_rating_mae": 98
    },
    "2800+": {

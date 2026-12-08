@@ -7,6 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import calibrate
+import numpy as np
 
 from service import grading
 
@@ -59,3 +60,24 @@ def test_bands_weigh_the_same_and_each_player_is_left_out() -> None:
     checked = calibrate.cross_validate(synthetic(truth, 24))
     assert checked["players"] == 4 and checked["accuracy_mae"] < 0.5
     assert sum(b["sides"] for b in checked["bands"].values()) == 48
+
+
+def test_a_shared_game_is_left_out_whenever_either_player_is() -> None:
+    shared = {"account": "p0", "accounts": ["p0", "p1"]}
+    own, other = {"account": "p1", "accounts": ["p1"]}, {"account": "p2"}
+    assert calibrate.held_out([shared, own, other], "p1") == ([other], [own])
+    assert calibrate.held_out([shared, own, other], "p0") == ([own, other], [shared])
+
+
+def test_a_side_that_never_moved_is_not_fitted() -> None:
+    s: calibrate.Sample = {
+        "wps": [50.0, 40.0],
+        "white_first": True,
+        "moves": [1, 0],
+        "white_acc": 60.0,
+        "black_acc": 90.0,
+        "white_rating": 1500,
+        "black_rating": 2500,
+    }
+    found = calibrate.residuals(np.array([100.0, 0.05, 0.0, 0.5]), [s])
+    assert len(found) == len(calibrate.side_bands([s])) == 1

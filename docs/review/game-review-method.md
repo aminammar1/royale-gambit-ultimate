@@ -160,13 +160,13 @@ $$
 s = \operatorname{clamp}\!\left(\left\lfloor \tfrac{P - 1}{10} \right\rfloor,\; 2,\; 8\right),
 $$
 
-the review slides a window of $s$ positions along the White win % series. The weight of a move is the standard deviation of the win % in its window, kept between 0.5 and 12:
+the review slides a window of $s$ positions along the White win % series ($W_0$ the start, $W_{i+1}$ the position after move $i$). The weight of move $i$ is the standard deviation of the window that ends at the position after it, kept between 0.5 and 12:
 
 $$
-v_i = \operatorname{clamp}_{[0.5,\;12]}\!\left(\sigma\big(W_{i},\dots,W_{i+s-1}\big)\right).
+v_i = \operatorname{clamp}_{[0.5,\;12]}\!\left(\sigma\big(W_{j},\dots,W_{j+s-1}\big)\right), \qquad j = \max(0,\; i - s + 2).
 $$
 
-The first moves, which have no full window behind them, take the first window's weight. The volatility-weighted mean of a player's moves $i$ is then
+The first moves, which have no full window behind them, take the first window's weight ($j = 0$). The volatility-weighted mean of a player's moves $i$ is then
 
 $$
 M_{\text{weighted}} = \frac{\sum_i v_i A_i}{\sum_i v_i}.
@@ -237,7 +237,7 @@ Three changes answer these problems, and the game rating of section 5 came out o
 
 1. **Players at every level.** The games now come from 18 players, chosen to cover the whole range: casual players under 1000, club players, national and international masters, and the strongest players in the world. Each gives about 30 recent games; one club player near 1500 gives 300.
 2. **Each level weighs the same.** The players are put in seven rating bands (under 800, 800–1199, 1200–1599, 1600–1999, 2000–2399, 2400–2799, 2800 and up). Every game side is weighted by one over the number of sides in its band, so a band with many games does not decide the fit for the others.
-3. **Each player is held out in turn.** The fit is run once per player, without any of that player's games, and measured on that player's games. The errors below are these: how far the review is for a player it has never seen. The constants installed are then fitted on all the games.
+3. **Each player is held out in turn.** The fit is run once per player, without any of that player's games, and measured on that player's games. The errors below are these: how far the review is for a player it has never seen. A game between two of the players is counted once, and left out of the fit whenever either of them is the one held out. The constants installed are then fitted on all the games.
 
 Two forms of the rating line were compared on the same held-out fits: $r_1$ fitted freely, and $r_1$ fixed at 1 (the opponent's rating taken as it is). Both are 153 rating points off overall. The fixed form does a little better at the two ends of the range and worse in the middle, where most players are, so the free form is kept.
 
@@ -245,31 +245,31 @@ Two forms of the rating line were compared on the same held-out fits: $r_1$ fitt
 
 | Constant | Value |
 |---|---|
-| $a$ | 89.82 |
-| $b$ | 0.0898 |
-| $c$ | 16.61 |
+| $a$ | 89.84 |
+| $b$ | 0.0899 |
+| $c$ | 16.60 |
 | $w$ | 0.21 |
-| $r_0,\ r_1,\ r_2$ | 71.8, 0.959, 8.53 |
+| $r_0,\ r_1,\ r_2$ | 71.8, 0.959, 8.54 |
 | Games | 828 (1,656 sides, 18 players rated 173 to 3483 at the time) |
-| Accuracy error, each player held out | 4.58 points per player per game (starting constants: 6.15) |
+| Accuracy error, each player held out | 4.57 points per player per game (starting constants: 6.15) |
 | Game rating error, each player held out | 153 rating points |
 
 By rating band, with each player held out:
 
 | Rating band | Sides | Accuracy error | Game rating error |
 |---|---|---|---|
-| under 800 | 91 | 7.29 | 146 |
-| 800–1199 | 97 | 8.68 | 186 |
+| under 800 | 91 | 7.27 | 149 |
+| 800–1199 | 97 | 8.58 | 186 |
 | 1200–1599 | 543 | 5.39 | 187 |
-| 1600–1999 | 18 | 3.62 | 180 |
-| 2000–2399 | 180 | 4.51 | 87 |
-| 2400–2799 | 168 | 3.72 | 98 |
+| 1600–1999 | 18 | 3.63 | 180 |
+| 2000–2399 | 180 | 4.51 | 86 |
+| 2400–2799 | 168 | 3.73 | 98 |
 | 2800 and up | 559 | 2.95 | 153 |
 
 What the numbers say:
 
 - **The game rating works.** Reading it from the opponent's rating and the accuracy gap cut its error from 622 rating points (accuracy alone, first version) to 153, for players the fit never saw. $r_1$ came out at 0.96: the opponent's rating carries almost all of it, and the accuracy gap moves it by about 8.5 points per accuracy point.
-- **The accuracy is honest, not flattering.** 4.58 points is larger than the first version's 3.12, because it is measured on players the fit never saw; with the starting constants it is 6.15.
+- **The accuracy is honest, not flattering.** 4.57 points is larger than the first version's 3.12, because it is measured on players the fit never saw; with the starting constants it is 6.15.
 - **Stronger players are graded more closely.** The accuracy error falls from about 8 points under 1200 to under 3 at 2800 and up. Weaker players' games swing more, and one swing moves the reference accuracy more than ours.
 - **The weighted mean came back.** With players at every level, $w$ rose from 0 to 0.21. A floor on the move accuracy stays ($c = 16.6$), lower than before.
 - **The cap at 3200 stays.** About one side in eight is rated above it, at the fastest speeds. Raising the cap to 3500 made the error worse (157), because the line then overshoots at the top.

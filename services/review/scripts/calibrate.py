@@ -68,7 +68,13 @@ def weights_of(bands: list[str]) -> np.ndarray:
 
 
 def side_bands(samples: list[Sample]) -> list[str]:
-    return [band(s[k]) for s in samples for k in ("white_rating", "black_rating")]
+    """The band of every side that moved, in the order `residuals` gives them."""
+    return [
+        band(s[f"{side}_rating"])
+        for s in samples
+        for side, moves in zip(("white", "black"), s["moves"], strict=True)
+        if moves
+    ]
 
 
 def residuals(
@@ -77,8 +83,9 @@ def residuals(
     p = grading.Params(a=x[0], b=x[1], c=x[2], w=x[3])
     out = []
     for s in samples:
-        white, black = accuracies(s, p)
-        out += [(white or 0) - s["white_acc"], (black or 0) - s["black_acc"]]
+        # A side that never moved has no accuracy, so nothing to fit.
+        got = zip(accuracies(s, p), (s["white_acc"], s["black_acc"]), strict=True)
+        out += [mine - theirs for mine, theirs in got if mine is not None]
     found = np.array(out)
     return found if weights is None else found * np.sqrt(weights)
 
@@ -134,18 +141,24 @@ def errors(
     return acc, float(np.mean(np.abs(np.array(guess) - y)))
 
 
+def held_out(samples: list[Sample], player: str) -> tuple[list[Sample], list[Sample]]:
+    """The games to fit without `player` (none they played, on either side, under any of the
+    accounts given) and the games to measure them on (those filed under their account)."""
+    train = [s for s in samples if player not in s.get("accounts", [s["account"]])]
+    return train, [s for s in samples if s["account"] == player]
+
+
 def cross_validate(samples: list[Sample]) -> dict[str, Any]:
     """Each player's games left out in turn, the constants fitted on the others' and measured
     on theirs: how far the review is for a player the fit never saw, overall and by band."""
     acc_err: dict[str, list[float]] = defaultdict(list)
     rating_err: dict[str, list[float]] = defaultdict(list)
     players = sorted({s["account"] for s in samples})
-    trains = [[s for s in samples if s["account"] != player] for player in players]
+    folds = [held_out(samples, player) for player in players]
     # One fit is hundreds of passes over every game: the players' fits run side by side.
     with ProcessPoolExecutor() as pool:
-        fitted = list(pool.map(fit_accuracy, trains))
-    for player, train, p in zip(players, trains, fitted, strict=True):
-        test = [s for s in samples if s["account"] == player]
+        fitted = list(pool.map(fit_accuracy, [train for train, _ in folds]))
+    for (train, test), p in zip(folds, fitted, strict=True):
         rating = fit_rating(train, p)
         for s in test:
             for got, want, own in zip(
@@ -186,10 +199,14 @@ def sample_of(game: dict[str, Any], positions: list[Any]) -> Sample:
     assert pgn is not None
     board = pgn.board()
     white_first = board.turn == chess.WHITE
+    moves = list(pgn.mainline_moves())
+    # As the review does: a drawn game's last position counts a claimable draw as 0.
+    drawn_at = len(moves) if pgn.headers.get("Result") == "1/2-1/2" else None
     wps = []
-    for i, move in enumerate([*pgn.mainline_moves(), None]):
+    for i, move in enumerate([*moves, None]):
         lines = [grading.Line(ln["score"], ln["pv"]) for ln in positions[i]]
-        wps.append(grading.win_pct(grading.score_cp(grading.position_score(lines, board))))
+        score = grading.position_score(lines, board, i == drawn_at)
+        wps.append(grading.win_pct(grading.score_cp(score)))
         if move is not None:
             board.push(move)
     plies = len(wps) - 1
@@ -230,7 +247,8 @@ async def archive_games(http: httpx2.AsyncClient, user: str, wanted: int) -> lis
 
 async def collect(args: argparse.Namespace) -> list[Sample]:
     cache: dict[str, Any] = json.loads(args.cache.read_text()) if args.cache.exists() else {}
-    samples = []
+    samples, seen = [], set()
+    listed = {given.partition(":")[0].lower() for given in args.usernames}
     headers = {"User-Agent": USER_AGENT}
     async with (
         httpx2.AsyncClient(headers=headers, timeout=30) as site,
@@ -256,8 +274,16 @@ async def collect(args: argparse.Namespace) -> list[Sample]:
                         )
                     cache[g["url"]] = {"game": g, "positions": lines}
                     args.cache.write_text(json.dumps(cache))
+                # A game between two accounts given is counted once, under the first one, and
+                # left out of the fit whenever either of them is held out (`held_out`).
+                if g["url"] in seen:
+                    continue
+                seen.add(g["url"])
+                players = {g[side]["username"].lower() for side in ("white", "black")}
                 sample = sample_of(cache[g["url"]]["game"], cache[g["url"]]["positions"])
-                samples.append({**sample, "account": user.lower()})
+                samples.append(
+                    {**sample, "account": user.lower(), "accounts": sorted(players & listed)}
+                )
     return samples
 
 
@@ -270,7 +296,13 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("calibration.json"))
     args = parser.parse_args()
 
-    samples = asyncio.run(collect(args))
+    out = report(asyncio.run(collect(args)))
+    args.out.write_text(json.dumps(out, indent=1) + "\n")
+    print(json.dumps(out["fit"]), datetime.now(UTC).isoformat(), file=sys.stderr)
+
+
+def report(samples: list[Sample]) -> dict[str, Any]:
+    """The calibration file: the constants fitted on every game, and how close they come."""
     params = fit_accuracy(samples)
     rating = fit_rating(samples, params)
     checked = cross_validate(samples)
@@ -300,8 +332,7 @@ def main() -> None:
             "accuracy_mae_with_lila_constants": round(lila_mae, 2),
         },
     }
-    args.out.write_text(json.dumps(out, indent=1) + "\n")
-    print(json.dumps(out["fit"]), datetime.now(UTC).isoformat(), file=sys.stderr)
+    return out
 
 
 if __name__ == "__main__":
