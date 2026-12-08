@@ -80,6 +80,11 @@ func New(opts Options) *gin.Engine {
 	v1.GET("/games", s.searchGames)
 	v1.DELETE("/games", s.deleteGames)
 	v1.GET("/games/stats", s.playerStats)
+	v1.GET("/games/shelves", s.shelves)
+	v1.GET("/collections", s.listCollections)
+	v1.POST("/collections", s.createCollection)
+	v1.PATCH("/collections/:id", s.renameCollection)
+	v1.DELETE("/collections/:id", s.deleteCollection)
 	v1.GET("/games/storage", s.storage)
 	v1.GET("/games/:id", s.getGame)
 	v1.DELETE("/games/:id", s.deleteGame)
@@ -222,7 +227,8 @@ type rejected struct {
 
 func (s *server) saveGames(c *gin.Context) {
 	var req struct {
-		PGN *string `json:"pgn"`
+		PGN        *string    `json:"pgn"`
+		Collection *uuid.UUID `json:"collection_id"`
 	}
 	// The PGN plus its JSON escaping.
 	if !decode(c, 2*maxPGNBytes, &req) {
@@ -264,7 +270,16 @@ func (s *server) saveGames(c *gin.Context) {
 	}
 	res := store.SaveResult{Saved: []store.Summary{}}
 	if len(good) > 0 {
-		if res, err = s.Store.SaveGames(c.Request.Context(), owner(c), "pgn", nil, good); err != nil {
+		if req.Collection != nil {
+			res, err = s.Store.SaveInto(c.Request.Context(), owner(c), *req.Collection, good)
+		} else {
+			res, err = s.Store.SaveGames(c.Request.Context(), owner(c), "pgn", nil, good)
+		}
+		if errors.Is(err, store.ErrNotFound) {
+			httpx.WriteProblem(c, http.StatusNotFound, "no such database")
+			return
+		}
+		if err != nil {
 			s.internal(c, err)
 			return
 		}
@@ -322,6 +337,10 @@ func (s *server) searchGames(c *gin.Context) {
 		}
 		reviewed := v == "true"
 		f.Reviewed = &reviewed
+	}
+	var ok bool
+	if f.Collection, ok = collectionQuery(c); !ok {
+		return
 	}
 	for name, dst := range map[string]**time.Time{"from": &f.From, "to": &f.To} {
 		if q.Has(name) {
@@ -560,7 +579,7 @@ func (s *server) getGame(c *gin.Context) {
 func (s *server) deleteGame(c *gin.Context) {
 	// /v1/games/stats and /storage are routes of their own, GET only; the router hands their
 	// DELETE to this one.
-	if p := c.Param("id"); p == "stats" || p == "storage" {
+	if p := c.Param("id"); p == "stats" || p == "storage" || p == "shelves" {
 		c.Header("Allow", "GET")
 		httpx.WriteProblem(c, http.StatusMethodNotAllowed, "method not allowed on this route")
 		return

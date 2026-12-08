@@ -487,9 +487,12 @@ func TestAllowListsExactlyTheRoutesMethods(t *testing.T) {
 		"/v1/imports/abc":          "GET",
 		"/v1/games/abcdef":         "DELETE, GET",
 		"/v1/players/fide/1/photo": "GET",
+		"/v1/games/shelves":        "GET",
+		"/v1/collections":          "GET, POST",
+		"/v1/collections/abc":      "DELETE, PATCH",
 	}
 	// Found by the fuzzer: DELETE reaches /v1/games/{id} for the two GET-only routes beside it.
-	for _, path := range []string{"/v1/games/stats", "/v1/games/storage"} {
+	for _, path := range []string{"/v1/games/stats", "/v1/games/storage", "/v1/games/shelves"} {
 		if code, _, h := call(t, "DELETE", path, me, nil); code != 405 || h.Get("Allow") != "GET" {
 			t.Errorf("DELETE %s: %d, Allow %q", path, code, h.Get("Allow"))
 		}
@@ -716,5 +719,48 @@ func TestOverTheBoardImportNeedsAFideID(t *testing.T) {
 		if code, body, _ := call(t, "GET", "/v1/games?source="+src, me, nil); code != 200 {
 			t.Errorf("source=%s: %d %v", src, code, body)
 		}
+	}
+}
+
+func TestDatabasesRoutes(t *testing.T) {
+	me, other := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	code, col, _ := call(t, "POST", "/v1/collections", me, map[string]any{"name": "Najdorf prep"})
+	if code != 201 || col["games"] != float64(0) {
+		t.Fatalf("create: %d %v", code, col)
+	}
+	if code, body, _ := call(t, "POST", "/v1/collections", me, map[string]any{"name": "najdorf PREP"}); code != 409 || body["type"] == nil {
+		t.Fatalf("name taken: %d %v", code, body)
+	}
+	if code, _, _ := call(t, "POST", "/v1/collections", me, map[string]any{"name": "  "}); code != 400 {
+		t.Fatalf("blank name: %d", code)
+	}
+	id := col["id"].(string)
+	pgnText := game("Fischer", "Spassky", "1-0", "1. e4 c5 2. Nf3 d6")
+	if code, body, _ := call(t, "POST", "/v1/games", me, map[string]any{"pgn": pgnText, "collection_id": id}); code != 200 || body["saved"] != float64(1) {
+		t.Fatalf("save into: %d %v", code, body)
+	}
+	if code, _, _ := call(t, "POST", "/v1/games", other, map[string]any{"pgn": pgnText, "collection_id": id}); code != 404 {
+		t.Fatalf("another's database: %d", code)
+	}
+	if _, page, _ := call(t, "GET", "/v1/games?collection="+id, me, nil); page["total"] != float64(1) {
+		t.Fatalf("search the database: %v", page)
+	}
+	if _, page, _ := call(t, "GET", "/v1/games", me, nil); page["total"] != float64(0) {
+		t.Fatalf("the archive holds no database game: %v", page)
+	}
+	if code, _, _ := call(t, "GET", "/v1/games?collection=nope", me, nil); code != 400 {
+		t.Fatalf("bad collection: %d", code)
+	}
+	if code, sh, _ := call(t, "GET", "/v1/games/shelves?names=Fischer", me, nil); code != 200 || sh["archive"] != float64(0) {
+		t.Fatalf("shelves: %d %v", code, sh)
+	}
+	if code, body, _ := call(t, "PATCH", "/v1/collections/"+id, me, map[string]any{"name": "Sicilian"}); code != 200 || body["name"] != "Sicilian" {
+		t.Fatalf("rename: %d %v", code, body)
+	}
+	if code, _, _ := call(t, "DELETE", "/v1/collections/"+id, other, nil); code != 404 {
+		t.Fatalf("another's delete: %d", code)
+	}
+	if code, body, _ := call(t, "DELETE", "/v1/collections/"+id, me, nil); code != 200 || body["deleted"] != float64(1) {
+		t.Fatalf("delete: %d %v", code, body)
 	}
 }

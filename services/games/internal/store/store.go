@@ -174,6 +174,12 @@ type SaveResult struct {
 // SaveGames adds games to owner's library in one transaction, each with a game.saved event; a
 // game the owner already has (same hash) is counted as a duplicate and left alone.
 func (s *Store) SaveGames(ctx context.Context, owner uuid.UUID, source string, jobID *uuid.UUID, games []*pgn.Game) (SaveResult, error) {
+	return s.save(ctx, owner, source, jobID, nil, games)
+}
+
+// save files games in the archive, or in a database (collection): a database's games are not
+// counted in the owner's explorer, which is their own games'.
+func (s *Store) save(ctx context.Context, owner uuid.UUID, source string, jobID, collection *uuid.UUID, games []*pgn.Game) (SaveResult, error) {
 	var res SaveResult
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, g := range games {
@@ -181,14 +187,14 @@ func (s *Store) SaveGames(ctx context.Context, owner uuid.UUID, source string, j
 			row := tx.QueryRow(ctx, `
 				INSERT INTO games (id, owner_id, game_hash, source, import_job_id, site_url, white, black,
 					white_elo, black_elo, result, played_at, event, time_control, eco, opening, ply_count,
-					first_moves, pgn, indexed, white_fide_id, black_fide_id, variant)
+					first_moves, pgn, indexed, white_fide_id, black_fide_id, variant, collection_id)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, true, $20, $21,
-					coalesce(nullif($22, ''), 'standard'))
-				ON CONFLICT (owner_id, game_hash) DO NOTHING
+					coalesce(nullif($22, ''), 'standard'), $23)
+				ON CONFLICT (owner_id, collection_id, game_hash) DO NOTHING
 				RETURNING `+summaryCols,
 				id, owner, g.Hash, source, jobID, nullable(g.SiteURL), g.White, g.Black, g.WhiteElo, g.BlackElo,
 				g.Result, g.PlayedAt, nullable(g.Event), nullable(g.TimeControl), nullable(g.ECO), nullable(g.Opening),
-				g.PlyCount, g.FirstMoves, g.Raw, nullable(g.WhiteFideID), nullable(g.BlackFideID), g.Variant)
+				g.PlyCount, g.FirstMoves, g.Raw, nullable(g.WhiteFideID), nullable(g.BlackFideID), g.Variant, collection)
 			saved, err := scanSummary(row)
 			if errors.Is(err, pgx.ErrNoRows) {
 				res.Duplicates++
@@ -198,8 +204,10 @@ func (s *Store) SaveGames(ctx context.Context, owner uuid.UUID, source string, j
 				return err
 			}
 			res.Saved = append(res.Saved, saved)
-			if err := indexGame(ctx, tx, owner, saved.ID, saved.Result, g.Steps); err != nil {
-				return err
+			if collection == nil {
+				if err := indexGame(ctx, tx, owner, saved.ID, saved.Result, g.Steps); err != nil {
+					return err
+				}
 			}
 			if err := addEvent(ctx, tx, "game.saved", map[string]any{
 				"game_id": saved.ID, "user_id": owner, "source": source, "import_job_id": jobID, "saved_at": saved.CreatedAt,
@@ -422,8 +430,10 @@ type Filter struct {
 	Variant string // standard or chess960
 	// Reviewed keeps only the games reviewed (true) or not yet (false); nil keeps both.
 	Reviewed *bool
-	From     *time.Time
-	To       *time.Time // a day, inclusive
+	// Collection is a database's games; nil is the archive's.
+	Collection *uuid.UUID
+	From       *time.Time
+	To         *time.Time // a day, inclusive
 	// Sort is newest (when empty), oldest, rating, longest or shortest.
 	Sort   string
 	Limit  int
@@ -481,7 +491,7 @@ func (q *query) arg(v any) string {
 // Hashes are owner's game hashes that start with prefix ("broadcast:"), to pass over the games an
 // import would read again.
 func (s *Store) Hashes(ctx context.Context, owner uuid.UUID, prefix string) (map[string]bool, error) {
-	rows, err := s.pool.Query(ctx, `SELECT game_hash FROM games WHERE owner_id = $1 AND game_hash LIKE $2`,
+	rows, err := s.pool.Query(ctx, `SELECT game_hash FROM games WHERE owner_id = $1 AND collection_id IS NULL AND game_hash LIKE $2`,
 		owner, escapeLike(prefix)+"%")
 	if err != nil {
 		return nil, err
@@ -574,6 +584,11 @@ func (s *Store) Search(ctx context.Context, owner uuid.UUID, f Filter) (games []
 func filterQuery(owner uuid.UUID, f Filter) *query {
 	q := &query{where: []string{"owner_id = $1"}, args: []any{owner}}
 	where, arg := &q.where, q.arg
+	if f.Collection != nil {
+		*where = append(*where, "collection_id = "+arg(*f.Collection))
+	} else {
+		*where = append(*where, "collection_id IS NULL")
+	}
 	for _, word := range strings.Fields(strings.ToLower(f.Q)) {
 		*where = append(*where, "search_text LIKE "+arg("%"+escapeLike(word)+"%"))
 	}
@@ -653,13 +668,13 @@ func (s *Store) Delete(ctx context.Context, owner, id uuid.UUID) error {
 	return err
 }
 
-// DeleteGames deletes every game of player (case ignored, either colour) from owner's library,
-// or every game when player is empty; it answers how many.
+// DeleteGames deletes every game of player (case ignored, either colour) from owner's archive,
+// or every game, databases' too, when player is empty; it answers how many.
 func (s *Store) DeleteGames(ctx context.Context, owner uuid.UUID, player string) (int, error) {
 	if player == "" {
 		return s.deleteWhere(ctx, owner, `$2::text IS NULL`, nil)
 	}
-	return s.deleteWhere(ctx, owner, `(lower(white) = lower($2) OR lower(black) = lower($2))`, player)
+	return s.deleteWhere(ctx, owner, `collection_id IS NULL AND (lower(white) = lower($2) OR lower(black) = lower($2))`, player)
 }
 
 // deleteWhere deletes owner's games matching where ($2 is arg), a batch a transaction, each
@@ -784,7 +799,7 @@ type PlayerStats struct {
 // PlayerStats scores player (case ignored) in owner's games, from the player's side.
 func (s *Store) PlayerStats(ctx context.Context, owner uuid.UUID, player string) (PlayerStats, error) {
 	st := PlayerStats{Player: player, Openings: []OpeningStats{}, OpeningsWhite: []OpeningStats{}, OpeningsBlack: []OpeningStats{}}
-	const theirs = `FROM games WHERE owner_id = $1 AND (lower(white) = lower($2) OR lower(black) = lower($2))`
+	const theirs = `FROM games WHERE owner_id = $1 AND collection_id IS NULL AND (lower(white) = lower($2) OR lower(black) = lower($2))`
 	// Win, draw, loss and unfinished from the player's side, as SQL over one game's row.
 	const score = `
 		count(*) FILTER (WHERE (lower(white) = lower($2) AND result = '1-0') OR (lower(black) = lower($2) AND result = '0-1')),
@@ -796,7 +811,7 @@ func (s *Store) PlayerStats(ctx context.Context, owner uuid.UUID, player string)
 		dst *Record
 	}{{"white", &st.AsWhite}, {"black", &st.AsBlack}} {
 		r := side.dst
-		if err := s.pool.QueryRow(ctx, `SELECT `+score+` FROM games WHERE owner_id = $1 AND lower(`+side.col+`) = lower($2)`,
+		if err := s.pool.QueryRow(ctx, `SELECT `+score+` FROM games WHERE owner_id = $1 AND collection_id IS NULL AND lower(`+side.col+`) = lower($2)`,
 			owner, player).Scan(&r.Wins, &r.Draws, &r.Losses, &r.Unfinished); err != nil {
 			return st, err
 		}
@@ -835,8 +850,8 @@ func (s *Store) PlayerStats(ctx context.Context, owner uuid.UUID, player string)
 		dst   *[]OpeningStats
 	}{
 		{theirs, &st.Openings},
-		{`FROM games WHERE owner_id = $1 AND lower(white) = lower($2)`, &st.OpeningsWhite},
-		{`FROM games WHERE owner_id = $1 AND lower(black) = lower($2)`, &st.OpeningsBlack},
+		{`FROM games WHERE owner_id = $1 AND collection_id IS NULL AND lower(white) = lower($2)`, &st.OpeningsWhite},
+		{`FROM games WHERE owner_id = $1 AND collection_id IS NULL AND lower(black) = lower($2)`, &st.OpeningsBlack},
 	} {
 		if *o.dst, err = s.openings(ctx, `SELECT eco, opening, count(*), `+score+` `+o.where+`
 			GROUP BY eco, opening ORDER BY count(*) DESC, eco NULLS LAST LIMIT 5`, owner, player); err != nil {

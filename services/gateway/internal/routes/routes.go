@@ -79,6 +79,8 @@ func Build(u Upstreams) Table {
 		{Prefix: "/v1/analysis", Upstream: u.Analysis, Auth: Required, Timeout: AnalysisTimeout},
 		// A player's own library (M8): a token always, a guest's included.
 		{Prefix: "/v1/games", Upstream: u.Games, Auth: Required, Timeout: GamesTimeout},
+		// Its databases: deleting a large one takes as long as deleting many games.
+		{Prefix: "/v1/collections", Upstream: u.Games, Auth: Required, Timeout: GamesTimeout},
 		{Prefix: "/v1/imports", Upstream: u.Games, Auth: Required},
 		// The opening explorer (M12): a guest's token is enough for the masters database.
 		{Prefix: "/v1/explorer", Upstream: u.Games, Auth: Required},
