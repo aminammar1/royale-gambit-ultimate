@@ -120,7 +120,10 @@ def sample_of(game: dict[str, Any], positions: list[Any]) -> Sample:
 async def archive_games(http: httpx2.AsyncClient, user: str, wanted: int) -> list[Any]:
     """The newest rated standard games of `user` that Chess.com gave accuracies; no bullet,
     where the clock, not the moves, decides."""
-    months = (await http.get(f"https://api.chess.com/pub/player/{user}/games/archives")).json()
+    # Lower case: the API answers a name with capitals with a redirect.
+    months = (
+        await http.get(f"https://api.chess.com/pub/player/{user.lower()}/games/archives")
+    ).json()
     games: list[Any] = []
     for url in reversed(months.get("archives", [])):
         for g in reversed((await http.get(url)).json().get("games", [])):

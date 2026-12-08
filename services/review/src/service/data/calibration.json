@@ -1,14 +1,25 @@
 {
- "description": "The accuracy and game-rating constants the review service uses (docs/ENGINE.md). Until services/review/scripts/calibrate.py has been run on Chess.com games, these are lila's own constants (method lichess-v1) and there is no game rating.",
- "method": "lichess-v1",
+ "description": "The accuracy constants the review service uses (docs/ENGINE.md, docs/review/game-review-method.md), fitted by services/review/scripts/calibrate.py to the reference accuracies of 127 archived rated games, ratings 842 to 3071. `fit` says how close they came on the games held out. The game-rating line is left out (null) until it fits: on these games it was 622 points off.",
+ "method": "caps-fit-v1",
  "depth": 18,
  "multipv": 2,
  "accuracy": {
-  "a": 103.1668100711649,
-  "b": 0.04354415386753951,
-  "c": -2.166924740191411,
-  "w": 0.5
+  "a": 97.11402260807074,
+  "b": 0.1365219952369461,
+  "c": 24.099243528165967,
+  "w": 1.644805670620195e-07
  },
  "rating": null,
- "fit": null
+ "fit": {
+  "date": "2026-12-08",
+  "games": 127,
+  "held_out": 26,
+  "accuracy_mae": 3.12,
+  "accuracy_mae_with_lila_constants": 6.2,
+  "ratings": [
+   842,
+   3071
+  ],
+  "game_rating_mae_rejected": 622
+ }
 }

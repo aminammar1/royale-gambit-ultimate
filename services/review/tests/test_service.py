@@ -14,7 +14,7 @@ from conftest import Analysis, case, pgn, token
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from service import api, worker
+from service import api, grading, worker
 from service.config import Settings
 from service.db import make_engine
 from service.main import create_app
@@ -113,7 +113,7 @@ def test_review_fills_in_live_then_reopens(stack: tuple[TestClient, Analysis, Se
     assert r.status_code == 202, r.text
     review = r.json()
     assert r.headers["location"] == f"/v1/reviews/{review['id']}"
-    assert review["total_plies"] == 7 and review["method"] == "lichess-v1"
+    assert review["total_plies"] == 7 and review["method"] == "caps-fit-v1"
 
     events = follow(client, review["id"], owner)
     plies = [data for name, data in events if name == "ply"]
@@ -122,7 +122,13 @@ def test_review_fills_in_live_then_reopens(stack: tuple[TestClient, Analysis, Se
     assert progress == sorted(progress) and progress[-1] == 7
     done = events[-1][1]
     assert done["status"] == "done"
-    assert done["summary"]["white"]["accuracy"] == round(c["expect"]["white"], 1)
+    # The golden accuracies use the starting constants; the service, the fitted ones.
+    lines = [[grading.Line(ln["score"], ln["pv"]) for ln in p["lines"]] for p in c["positions"]]
+    cal = grading.calibration()
+    graded = grading.grade(c["start_fen"], c["moves"], lines, cal.accuracy)
+    want = grading.summarize(c["start_fen"], graded, lines, cal.accuracy, cal.rating)
+    assert want.white.accuracy is not None
+    assert done["summary"]["white"]["accuracy"] == round(want.white.accuracy, 1)
     assert done["summary"]["black"]["counts"]["blunder"] == 1
     assert done["summary"]["key_moments"] == c["expect"]["key_moments"]
     assert plies[5]["best"] == {"uci": "g7g6", "san": "g6", "score": {"cp": -10}}
