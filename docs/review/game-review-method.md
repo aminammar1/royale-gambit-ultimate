@@ -1,7 +1,7 @@
 ---
 title: "How Royale Gambit grades a game"
 subtitle: "The game review: winning chances, move classes, accuracy and game rating"
-date: "December 2026 · method caps-fit-v1"
+date: "December 2026 · method caps-fit-v2"
 ---
 
 # What this document covers
@@ -146,7 +146,7 @@ With the constants this version uses (section 6):
 
 | Loss $\ell$ | 0 | 2 | 5 | 10 | 20 | 40 |
 |---|---|---|---|---|---|---|
-| Accuracy $A$ | 100 | 98.0 | 73.2 | 48.9 | 30.4 | 24.5 |
+| Accuracy $A$ | 100 | 91.7 | 73.9 | 53.2 | 31.5 | 19.1 |
 
 The exponential shape is deliberate. The step from a perfect move to a slightly worse one is the step that separates strong play from good play, so it should cost the most. Beyond a certain loss the position is changed anyway, and losing more says little more about the player.
 
@@ -184,52 +184,109 @@ $$
 \text{Accuracy} = w \cdot M_{\text{weighted}} + (1 - w) \cdot M_{\text{harmonic}}.
 $$
 
-With the current constants $w = 0$ (section 6): only the harmonic mean counts. The weighted mean stays in the formula because a fit on a wider set of games may bring it back.
+With the current constants $w = 0.21$ (section 6): about a fifth of the volatility-weighted mean and four fifths of the harmonic mean.
 
 It is shown with one decimal. A player with no move in the game (a game that ends before their first turn) has no accuracy.
 
+## 4.3 Phases and the opening
+
+Each move is put in a phase by the position before it, counting the queens, rooks, bishops and knights of both sides:
+
+- **endgame** once 6 or fewer of them are left;
+- **opening** during the first 10 moves, while more than 10 are left;
+- **middlegame** in between.
+
+A player's accuracy in a phase is the plain mean of their move accuracies in it, with one decimal; a phase the game never reached has none. The plain mean is used here, not the blend of section 4.2, because a phase is often a handful of moves, too few for a window or a harmonic mean to say much.
+
+The opening named on the review is the deepest named position of the openings table that the game reaches in its first 40 moves.
+
 # 5. Game rating
 
-The game rating estimates the rating of a player who would play this game at this accuracy. It is a straight line fitted on rated games (section 6), on the accuracy and the number of the player's moves $m$:
+The game rating says how strongly a player played this game, as a rating. A first idea is to read it from the accuracy alone, but accuracy barely follows strength: on the calibration games the correlation between a player's accuracy and their rating is 0.14. The reason is the opponent. A 1500 player facing 1500 players and a 2900 player facing 2900 players see positions of the same difficulty for them, and score alike.
+
+So the game rating starts from what the game itself tells: the strength of the opponent, and how much better or worse the player played than that opponent. With $R_{\text{opp}}$ the opponent's rating at the time (from the game's `WhiteElo` and `BlackElo` tags), and the two accuracies of the game,
 
 $$
-R = r_0 + r_1 \cdot \text{Accuracy} + r_2 \cdot \ln m,
+R = r_0 + r_1 \cdot R_{\text{opp}} + r_2 \cdot (\text{Accuracy} - \text{Accuracy}_{\text{opp}}),
 $$
 
-rounded to the nearest 50 and kept between 100 and 3200. **Not shown yet:** the current fit is too far off to print (section 6). The logarithm lets a long game carry a little more weight than a short one without letting length decide. It is shown as an estimate: one game is a small sample, and the same player's game ratings scatter by a few hundred points.
+rounded to the nearest 50 and kept between 100 and 3200. A player who matched their opponent move for move is rated close to the opponent; each accuracy point above them adds about $r_2 \approx 8.5$ rating points. When the game carries no rating for the opponent there is no game rating, and the page says why. It is shown as an estimate: one game is a small sample (section 6 gives how far off it is, at each level).
 
-# 6. Calibration
+# 6. Calibration: how the constants were found
 
-The constants $a$, $b$, $c$, $w$ and $r_0$, $r_1$, $r_2$ are fitted, not chosen. The script `services/review/scripts/calibrate.py` does it in five steps:
+The constants $a$, $b$, $c$, $w$ and $r_0$, $r_1$, $r_2$ are fitted on real games, not chosen or taken from elsewhere. This section tells how, including the first attempt and what was wrong with it, because the mistakes taught as much as the fit.
 
-1. It reads public archives of rated rapid, blitz and daily games, from players across a wide rating range, keeping the games that carry a reference accuracy for each side. Bullet is left out: at that speed the clock decides more than the moves.
-2. It searches every position of every game exactly as a review does (same engine, depth 18, two lines).
-3. It splits the games at random, 80 % to fit and 20 % held out.
-4. On the 80 %, it finds the $a, b, c, w$ that minimise the squared difference between the review's accuracy and the reference accuracy (non-linear least squares, from the starting point $a = 103.17$, $b = 0.0435$, $c = -2.17$, $w = 0.5$), then fits the rating line by ordinary least squares.
-5. On the held-out 20 %, it measures the mean absolute error of both.
+## 6.1 The data
 
-The current constants:
+The script `services/review/scripts/calibrate.py` reads public archives of rated rapid, blitz and daily games and keeps the games that carry a reference accuracy for each side. Bullet is left out: at that speed the clock decides more than the moves. It then searches every position of every game exactly as a review does (same engine, depth 18, two lines), so the fit sees the numbers a review would see. The searched positions are kept in a cache file, so trying a new formula on the same games costs no engine time.
+
+## 6.2 The first fit, and what was wrong with it
+
+The first version (method `caps-fit-v1`) fitted 127 games of four players, split at random into 80 % to fit and 20 % held out. It reported 3.12 accuracy points of error on the held-out games, and 622 rating points for a game rating read from accuracy alone, too far off to show.
+
+Two other shapes were tried on those games and not kept: fitting the slope $k$ of the win % curve as well lowered the error by only 0.1 points, and leaving Book moves out of the accuracy made it 0.3 points worse.
+
+Looking closer showed two problems:
+
+- **The held-out games were not new players.** A random split by game puts games of the same player on both sides, so the test measures how well the fit knows that player, not how well it would grade a stranger. Splitting by player instead raised the accuracy error from 3.1 to about 4.3 points.
+- **The players sat at two levels.** Almost every game came from one player near 1500 or from players between 2400 and 3000. A fit can then be right at both levels and wrong everywhere between, and the average error hides it.
+
+## 6.3 What changed
+
+Three changes answer these problems, and the game rating of section 5 came out of the same work.
+
+1. **Players at every level.** The games now come from 18 players, chosen to cover the whole range: casual players under 1000, club players, national and international masters, and the strongest players in the world. Each gives about 30 recent games; one club player near 1500 gives 300.
+2. **Each level weighs the same.** The players are put in seven rating bands (under 800, 800–1199, 1200–1599, 1600–1999, 2000–2399, 2400–2799, 2800 and up). Every game side is weighted by one over the number of sides in its band, so a band with many games does not decide the fit for the others.
+3. **Each player is held out in turn.** The fit is run once per player, without any of that player's games, and measured on that player's games. The errors below are these: how far the review is for a player it has never seen. The constants installed are then fitted on all the games.
+
+Two forms of the rating line were compared on the same held-out fits: $r_1$ fitted freely, and $r_1$ fixed at 1 (the opponent's rating taken as it is). Both are 153 rating points off overall. The fixed form does a little better at the two ends of the range and worse in the middle, where most players are, so the free form is kept.
+
+## 6.4 The constants and their errors
 
 | Constant | Value |
 |---|---|
-| $a$ | 97.114 |
-| $b$ | 0.1365 |
-| $c$ | 24.099 |
-| $w$ | 0 (the harmonic mean alone) |
-| $r_0,\ r_1,\ r_2$ | not used yet (see below) |
-| Games | 127 (26 held out) |
-| Accuracy error, held out | 3.12 points per player per game (starting constants: 6.20) |
-| Game rating error, held out | 622 (too far: the game rating is not shown yet) rating points |
+| $a$ | 89.82 |
+| $b$ | 0.0898 |
+| $c$ | 16.61 |
+| $w$ | 0.21 |
+| $r_0,\ r_1,\ r_2$ | 71.8, 0.959, 8.53 |
+| Games | 828 (1,656 sides, 18 players rated 173 to 3483 at the time) |
+| Accuracy error, each player held out | 4.58 points per player per game (starting constants: 6.15) |
+| Game rating error, each player held out | 153 rating points |
 
-The games come from four players rated between 842 and 3071 at the time. Three findings shaped the constants:
+By rating band, with each player held out:
 
-- **$w$ came out at 0.** The best fit uses the harmonic mean alone: how a game is judged depends mostly on its worst moves.
-- **$c$ is positive, about 24.** A move's accuracy never falls below about 24, however much it loses; the harmonic mean already punishes a bad move hard, and a floor at 0 would punish it twice.
-- **Two other shapes were tried and not kept.** Fitting the slope $k$ of the win % curve as well lowered the error by only 0.1 points; leaving Book moves out of the accuracy made it 0.3 points worse.
+| Rating band | Sides | Accuracy error | Game rating error |
+|---|---|---|---|
+| under 800 | 91 | 7.29 | 146 |
+| 800–1199 | 97 | 8.68 | 186 |
+| 1200–1599 | 543 | 5.39 | 187 |
+| 1600–1999 | 18 | 3.62 | 180 |
+| 2000–2399 | 180 | 4.51 | 87 |
+| 2400–2799 | 168 | 3.72 | 98 |
+| 2800 and up | 559 | 2.95 | 153 |
 
-The game-rating line did not fit: on the held-out games it was 622 rating points off on average, because accuracy alone tells a 1500 player's good day from a 2500 player's ordinary one poorly. The game rating stays hidden until a fit on more players, spread evenly over ratings, does better.
+What the numbers say:
+
+- **The game rating works.** Reading it from the opponent's rating and the accuracy gap cut its error from 622 rating points (accuracy alone, first version) to 153, for players the fit never saw. $r_1$ came out at 0.96: the opponent's rating carries almost all of it, and the accuracy gap moves it by about 8.5 points per accuracy point.
+- **The accuracy is honest, not flattering.** 4.58 points is larger than the first version's 3.12, because it is measured on players the fit never saw; with the starting constants it is 6.15.
+- **Stronger players are graded more closely.** The accuracy error falls from about 8 points under 1200 to under 3 at 2800 and up. Weaker players' games swing more, and one swing moves the reference accuracy more than ours.
+- **The weighted mean came back.** With players at every level, $w$ rose from 0 to 0.21. A floor on the move accuracy stays ($c = 16.6$), lower than before.
+- **The cap at 3200 stays.** About one side in eight is rated above it, at the fastest speeds. Raising the cap to 3500 made the error worse (157), because the line then overshoots at the top.
+- **The thin band.** 1600–1999 has only 18 sides. It is the first place more players would help.
 
 The errors are per player and per game. They say how far one review may be from the reference; the average over many games is much closer than that.
+
+## 6.5 Running it again
+
+Run the calibration again when the engine, the depth or a formula changes, and report the errors before and after. With the stack up, from `services/review` in its toolchain container:
+
+```
+uv run python scripts/calibrate.py --analysis http://analysis:8084 \
+    --cache cache.json --out calibration.json --per-user 30 name1 name2:300 ...
+```
+
+`name:count` takes more games from one player. The result goes to `contracts/fixtures/review/calibration.json` and its copy in `src/service/data/`; a test keeps the two equal.
 
 # 7. A worked example
 
@@ -238,7 +295,7 @@ White is at +0.50 and plays a move after which the engine says −1.20.
 - Before: $W(+50) = 54.6$, White's win %.
 - After: $W(-120) = 39.1$.
 - Loss: $\ell = 54.6 - 39.1 = 15.5$ points, between 10 and 20: a **Mistake**.
-- Move accuracy: $A(15.5) = a \cdot e^{-15.5\,b} + c = $ 35.9.
+- Move accuracy: $A(15.5) = a \cdot e^{-15.5\,b} + c = 38.9$.
 
 Had the engine's second line been −3.00 for White ($W = 24.9$) while the best kept +0.50, the best move would have been the only good one: $54.6 - 24.9 = 29.7 \ge 10$. Playing it would have been **Great**.
 
@@ -250,8 +307,8 @@ The method is honest about what it does not know.
 - **Depth 18.** Deep tactics, past about nine moves each, are out of sight. A sacrifice whose point lies deeper is graded as the engine sees it at depth 18.
 - **Two lines.** Great looks only at the second-best move. A third line would tell an only move from one of two good ones more surely.
 - **The sacrifice test is local.** "Left to be taken" judges the piece by who attacks and defends it, not by a full exchange calculation. A static exchange evaluation over every capture on the square would catch the rare offer it misses and drop the rare one it wrongly counts.
-- **The reference set.** The fit is as good as the games it is fitted on. More games, spread more evenly over ratings, will tighten both errors; the held-out error is the number to watch.
-- **What is not graded yet:** phases of the game (opening, middlegame, endgame accuracy), time use, and written comments on each moment.
+- **The reference set.** The fit is as good as the games it is fitted on. More players in the thinnest bands will tighten both errors; the error with each player held out is the number to watch.
+- **What is not graded yet:** time use, and written comments on each moment.
 
 Every change to the formulas should keep the golden cases passing (or change them on purpose, with the reason in the case's note), and should report the held-out error before and after.
 

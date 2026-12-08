@@ -1,29 +1,86 @@
 {
- "description": "The accuracy and game-rating constants the review service uses (docs/ENGINE.md, docs/review/game-review-method.md), fitted by services/review/scripts/calibrate.py to the reference accuracies of archived rated games. The game rating is the opponent's rating moved by the accuracy gap. `fit` says on how many games and how close they came on the games held out.",
+ "description": "The accuracy and game-rating constants the review service uses (docs/ENGINE.md, docs/review/game-review-method.md), fitted by services/review/scripts/calibrate.py to the accuracies Chess.com's public API gives archived games, each rating band weighing the same. `fit` says how close they come for a player the fit never saw (each player left out in turn), overall and by band.",
  "method": "caps-fit-v2",
  "depth": 18,
  "multipv": 2,
  "accuracy": {
-  "a": 97.11402260807074,
-  "b": 0.1365219952369461,
-  "c": 24.099243528165967,
-  "w": 1.644805670620195e-07
+  "a": 89.82087108165206,
+  "b": 0.08982610822270472,
+  "c": 16.613423891852364,
+  "w": 0.2074647660092142
  },
  "rating": {
-  "r0": 19.78,
-  "r1": 0.99,
-  "r2": 3.78
+  "r0": 71.84066511609237,
+  "r1": 0.9586531451200803,
+  "r2": 8.52746741528575
  },
  "fit": {
   "date": "2026-12-08",
-  "games": 127,
-  "held_out": 26,
-  "accuracy_mae": 3.12,
-  "accuracy_mae_with_lila_constants": 6.2,
+  "games": 828,
   "ratings": [
-   842,
-   3071
+   173,
+   3483
   ],
-  "game_rating_mae": 77
+  "accounts": [
+   "agadmator",
+   "alexandrabotez",
+   "aminammar",
+   "annacramling",
+   "chessbrah",
+   "chessnetwork",
+   "danielnaroditsky",
+   "fabianocaruana",
+   "firouzja2003",
+   "fuslie",
+   "gothamchess",
+   "hikaru",
+   "imrosen",
+   "magnuscarlsen",
+   "nemsko",
+   "nihalsarin",
+   "qtcinderella",
+   "sardoche"
+  ],
+  "players": 18,
+  "accuracy_mae": 4.58,
+  "game_rating_mae": 153,
+  "bands": {
+   "under 800": {
+    "sides": 91,
+    "accuracy_mae": 7.29,
+    "game_rating_mae": 146
+   },
+   "800-1199": {
+    "sides": 97,
+    "accuracy_mae": 8.68,
+    "game_rating_mae": 186
+   },
+   "1200-1599": {
+    "sides": 543,
+    "accuracy_mae": 5.39,
+    "game_rating_mae": 187
+   },
+   "1600-1999": {
+    "sides": 18,
+    "accuracy_mae": 3.62,
+    "game_rating_mae": 180
+   },
+   "2000-2399": {
+    "sides": 180,
+    "accuracy_mae": 4.51,
+    "game_rating_mae": 87
+   },
+   "2400-2799": {
+    "sides": 168,
+    "accuracy_mae": 3.72,
+    "game_rating_mae": 98
+   },
+   "2800+": {
+    "sides": 559,
+    "accuracy_mae": 2.95,
+    "game_rating_mae": 153
+   }
+  },
+  "accuracy_mae_with_lila_constants": 6.15
  }
 }

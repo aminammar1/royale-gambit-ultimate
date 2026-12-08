@@ -32,8 +32,8 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
   - M12: Explorer done; the champions' games wait on a source.
 - **Left for v1.0, in the suggested order:**
   1. M3 local engine.
-  2. The rest of M7.
-  3. M5 follow-up: run the Chess.com calibration (`services/review/scripts/calibrate.py`) once Amine names the usernames; until then accuracy is Lichess's and the game rating is hidden.
+  2. Live accuracy on the Analysis board (Amine, 2026-12-08): both accuracies, the eval graph and each move's class update as moves are played or arrive, like a broadcast's live view; the base for Learn's YouTube and book training (M13, M14). Built on the local engine, with the grading checked against the same golden cases as `review`.
+  3. The rest of M7.
 - **After v1.0:** M10 bots, M11 Chess.com, M13–M18.
 
 ---
@@ -111,6 +111,14 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - Review page: board, eval graph (ink line, no fills), annotated score sheet with glyphs and red marks, key-moments list with "show best" arrows, progress and cancel.
 **Accept:** golden-file tests in `contracts/fixtures/review/` match hand-computed numbers; the blunder fixture flags the right ply; cancel leaves no running work; a job survives a worker restart; client shows a clear state when offline.
 *Done (2026-12-07).* Amine's choices: Chess.com's classes and bands (Brilliant to Blunder, Miss, Forced, Book), the moves filling in while the engine works, the class icons redrawn as ink stamps, and a score "like Chess.com" (an accuracy fitted to Chess.com's own numbers, plus a game-rating estimate). The service reviews at depth 18, two lines, through `analysis`, and streams each graded move; Lichess's accuracy (matched on 6 games) stands until the calibration runs. A 41-move game reviewed in about 30 s; cancel, ask again, and a restart mid-run all resume. The page opens on the start position, like Analysis; Review buttons on Play (after a game), Analysis, Profile and Home; Profile and Home show both accuracies of reviewed games when signed in. Left for later: the calibration run (needs Chess.com usernames), "train on puzzles from these mistakes", `games` consuming `review.completed` and "review all unreviewed" (M8/M9 follow-ups), offline review with the local engine (M3), Chess960 review. A guest's reviews last as long as the guest token (about 15 minutes); asking again re-reviews from the cache.
+*Finished (2026-12-08, Amine: "finish all the game review feature"):*
+- **Calibration:** accuracy fitted on 828 rated games of 18 players from 173 to 3483 (Amine's own and public accounts at every level, each band weighing the same), 4.58 points from Chess.com's per player per game for a player left out of the fit (6.15 with Lichess's constants). The story of the fit is in `docs/review/game-review-method.md`.
+- **Game rating:** shown, from the opponent's rating and the gap between the two accuracies (accuracy alone barely tracks strength), 153 rating points off for a player left out of the fit; none without the opponent's rating.
+- **Phases and opening:** each side's accuracy in the opening, middlegame and endgame, and the opening reached, on the Review page.
+- **Profile, From the reviews:** accuracy and game rating over the reviewed games, by colour, speed and phase, game by game, moves of each class per game, openings by accuracy, and "Review unreviewed games" (25 at a time).
+- **Library:** `games` consumes `review.completed`; cards show both accuracies, and a Review filter keeps the reviewed or the unreviewed.
+- **Fixes:** older reviews are computed again by the current method when read; a resigned game keeps its result; the accuracies in Home's and Profile's game rows no longer break the row.
+- **Still left:** "train on puzzles from these mistakes" (not scheduled), offline review with the local engine (M3), Chess960 review, and a guest's reviews outliving the guest token.
 
 ## M6: `puzzles` service and Puzzles page
 - Go service from the template; `scripts/build-puzzles` imports a balanced Lichess subset (I download `lichess_db_puzzle.csv.zst` into `data/raw/`); endpoints next, attempt, daily; Glicko-lite rating; event `puzzle.attempted`.
@@ -162,7 +170,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 **Accept:** a 10k-game fixture searches in under 200 ms server-side; offline shows local games only; screenshots in both editions.
 
 
-*Pulled forward (2026-11-28), with M8:* the Library page as specified, on the `games` service: search by player, opening and words, result and dates, paged cards (thirty at a time, more on scroll), the player's record (`GET /v1/games/stats`), imports followed live and PGN files, a card opening in Analysis. Accepted: a 10,000-game library searches in under 200 ms (a test seeds it); screenshots in both editions with 2,000 real games. My choice, to confirm with Amine: the archive needs an account (a guest's identity is new each session). Left for later: "review all unreviewed" and common mistakes per player (need M5 `review`); a guest's local games and their sync through the outbox (need local games, M1).
+*Pulled forward (2026-11-28), with M8:* the Library page as specified, on the `games` service: search by player, opening and words, result and dates, paged cards (thirty at a time, more on scroll), the player's record (`GET /v1/games/stats`), imports followed live and PGN files, a card opening in Analysis. Accepted: a 10,000-game library searches in under 200 ms (a test seeds it); screenshots in both editions with 2,000 real games. My choice, to confirm with Amine: the archive needs an account (a guest's identity is new each session). Left for later (done 2026-12-08 with M5: accuracies on the cards, a Review filter, and "Review unreviewed games" with the errors per game on the Profile): a guest's local games and their sync through the outbox (need local games, M1).
 
 *Added 2026-11-30 (Amine's requests):* deleting games (one card, one player's games, or the whole archive; deleted games leave My games at once) and the archive's size on the server, with a line saying nothing is kept on this computer; **over-the-board imports**: a titled player found by name in FIDE's list (Lichess's copy, with photos) and their finished games from the tournaments Lichess broadcasts, moves only; **player photos** on the player card (the FIDE photo with its credit, or the Chess.com avatar), fetched through `games`. Fixed: Chess.com accounts whose archive list answers 404 (MagnusCarlsen) are read month by month; a username with a space says what a username is; an import that finds no games says so; over-the-board imports leave out knockout games never played and forfeits without a move.
 
