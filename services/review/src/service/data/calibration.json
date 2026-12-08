@@ -1,6 +1,6 @@
 {
  "description": "The accuracy and game-rating constants the review service uses (docs/ENGINE.md, docs/review/game-review-method.md), fitted by services/review/scripts/calibrate.py to reference accuracies of archived games, each rating band weighing the same. `fit` says how close they come for a player the fit never saw (each player left out in turn), overall and by band.",
- "method": "caps-fit-v2",
+ "method": "fit-v2",
  "depth": 18,
  "multipv": 2,
  "accuracy": {
@@ -81,6 +81,6 @@
     "game_rating_mae": 153
    }
   },
-  "accuracy_mae_with_lila_constants": 6.15
+  "accuracy_mae_with_default_constants": 6.15
  }
 }

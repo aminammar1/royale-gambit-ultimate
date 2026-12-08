@@ -54,7 +54,7 @@ const queued: Review = {
   played_at: null,
   result: "*",
   depth: 18,
-  method: "lichess-v1",
+  method: "default-v1",
   done_plies: 0,
   total_plies: 4,
   plies: [],

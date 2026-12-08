@@ -307,8 +307,8 @@ def report(samples: list[Sample]) -> dict[str, Any]:
     rating = fit_rating(samples, params)
     checked = cross_validate(samples)
     cal = grading.calibration()
-    lila = grading.Params(103.1668100711649, 0.04354415386753951, -2.166924740191411, 0.5)
-    lila_mae, _ = errors(samples, lila, rating)
+    default = grading.Params(103.1668100711649, 0.04354415386753951, -2.166924740191411, 0.5)
+    default_mae, _ = errors(samples, default, rating)
     ratings = sorted(r for s in samples for r in (s["white_rating"], s["black_rating"]))
     out = {
         "description": (
@@ -318,7 +318,7 @@ def report(samples: list[Sample]) -> dict[str, Any]:
             "weighing the same. `fit` says how close they come for a player the fit never saw "
             "(each player left out in turn), overall and by band."
         ),
-        "method": "caps-fit-v2",
+        "method": "fit-v2",
         "depth": cal.depth,
         "multipv": cal.multipv,
         "accuracy": {"a": params.a, "b": params.b, "c": params.c, "w": params.w},
@@ -329,7 +329,7 @@ def report(samples: list[Sample]) -> dict[str, Any]:
             "ratings": [ratings[0], ratings[-1]],
             "accounts": sorted({s["account"] for s in samples}),
             **checked,
-            "accuracy_mae_with_lila_constants": round(lila_mae, 2),
+            "accuracy_mae_with_default_constants": round(default_mae, 2),
         },
     }
     return out

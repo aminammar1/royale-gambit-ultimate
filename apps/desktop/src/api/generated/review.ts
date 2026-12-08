@@ -231,7 +231,7 @@ export interface components {
             /** @enum {string} */
             result: "1-0" | "0-1" | "1/2-1/2" | "*";
             depth: number;
-            /** @description How the numbers were computed: caps-fit-v2 (docs/ENGINE.md) */
+            /** @description How the numbers were computed: fit-v2 (docs/ENGINE.md) */
             method: string;
             done_plies: number;
             total_plies: number;

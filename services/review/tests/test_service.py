@@ -371,7 +371,7 @@ def test_an_older_method_is_computed_again(
         async with engine.begin() as conn:
             await conn.execute(
                 text(
-                    "UPDATE reviews SET method = 'caps-fit-v1', plies = '[]',"
+                    "UPDATE reviews SET method = 'fit-v1', plies = '[]',"
                     " summary = summary #- '{white,phases}' WHERE id = :id"
                 ),
                 {"id": uuid.UUID(review["id"])},
@@ -398,7 +398,7 @@ def test_an_older_method_is_computed_again(
         async with engine.begin() as conn:
             await conn.execute(
                 text(
-                    "UPDATE reviews SET status = 'cancelled', method = 'caps-fit-v1',"
+                    "UPDATE reviews SET status = 'cancelled', method = 'fit-v1',"
                     " plies = '[]' WHERE id = :id"
                 ),
                 {"id": uuid.UUID(review["id"])},

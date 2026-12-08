@@ -35,7 +35,7 @@ func handler() (*reviews.Handler, *fake) {
 
 const event = `{"id":"0199e8a0-0000-7000-8000-000000000001","type":"review.completed","data":{
 	"review_id":"0199e8a0-0000-7000-8000-000000000002","user_id":"0199e8a0-0000-7000-8000-000000000003",
-	"key":"k","method":"caps-fit-v2","completed_at":"2026-12-08T12:00:00Z",
+	"key":"k","method":"fit-v2","completed_at":"2026-12-08T12:00:00Z",
 	"white":{"accuracy":84.4,"game_rating":null,"counts":{}},"black":{"accuracy":null,"game_rating":null,"counts":{}}%s}}`
 
 func TestFilesTheReviewOnTheGameItNames(t *testing.T) {

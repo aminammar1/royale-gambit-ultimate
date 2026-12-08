@@ -1,7 +1,7 @@
 ---
 title: "How Royale Gambit grades a game"
 subtitle: "The game review: winning chances, move classes, accuracy and game rating"
-date: "December 2026 · method caps-fit-v2"
+date: "December 2026 · method fit-v2"
 ---
 
 # What this document covers
@@ -222,7 +222,7 @@ The script `services/review/scripts/calibrate.py` reads public archives of rated
 
 ## 6.2 The first fit, and what was wrong with it
 
-The first version (method `caps-fit-v1`) fitted 127 games of four players, split at random into 80 % to fit and 20 % held out. It reported 3.12 accuracy points of error on the held-out games, and 622 rating points for a game rating read from accuracy alone, too far off to show.
+The first version (method `fit-v1`) fitted 127 games of four players, split at random into 80 % to fit and 20 % held out. It reported 3.12 accuracy points of error on the held-out games, and 622 rating points for a game rating read from accuracy alone, too far off to show.
 
 Two other shapes were tried on those games and not kept: fitting the slope $k$ of the win % curve as well lowered the error by only 0.1 points, and leaving Book moves out of the accuracy made it 0.3 points worse.
 
@@ -286,7 +286,7 @@ uv run python scripts/calibrate.py --analysis http://analysis:8084 \
     --cache cache.json --out calibration.json --per-user 30 name1 name2:300 ...
 ```
 
-`name:count` takes more games from one player. The result goes to `contracts/fixtures/review/calibration.json` and its copy in `src/service/data/`; a test keeps the two equal.
+`name:count` takes more games from one player. The searches of the 828 games of section 6.4 are kept outside git in `data/raw/review-calibration-cache.json` (24 MB): pass it as `--cache` and only new games cost engine time. The result goes to `contracts/fixtures/review/calibration.json` and its copy in `src/service/data/`; a test keeps the two equal.
 
 # 7. A worked example
 

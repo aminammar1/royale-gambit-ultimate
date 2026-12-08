@@ -15,7 +15,7 @@ CONTRACTS = Path("/contracts")
 if not CONTRACTS.is_dir():
     CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
 FIXTURES = CONTRACTS / "fixtures" / "review"
-LICHESS = Params(a=103.1668100711649, b=0.04354415386753951, c=-2.166924740191411, w=0.5)
+DEFAULT = Params(a=103.1668100711649, b=0.04354415386753951, c=-2.166924740191411, w=0.5)
 
 
 def load(name: str) -> Any:
@@ -26,9 +26,9 @@ def positions(case: dict[str, Any]) -> list[list[Line]]:
     return [[Line(ln["score"], ln["pv"]) for ln in p["lines"]] for p in case["positions"]]
 
 
-@pytest.mark.parametrize("game", load("lichess-accuracy.json")["games"], ids=lambda g: g["id"])
+@pytest.mark.parametrize("game", load("accuracy-parity.json")["games"], ids=lambda g: g["id"])
 def test_accuracy_parity(game: dict[str, Any]) -> None:
-    cps = [load("lichess-accuracy.json")["initial_cp"]]
+    cps = [load("accuracy-parity.json")["initial_cp"]]
     for e in game["evals"]:
         if "cp" in e:
             cps.append(e["cp"])
@@ -37,19 +37,19 @@ def test_accuracy_parity(game: dict[str, Any]) -> None:
         else:
             cps.append(1000 if e["mate"] > 0 else -1000)
     wps = [grading.win_pct(cp) for cp in cps]
-    white, black = grading.side_accuracies(wps, white_first=True, params=LICHESS)
+    white, black = grading.side_accuracies(wps, white_first=True, params=DEFAULT)
     assert white is not None and black is not None
     assert (round(white), round(black)) == (game["accuracy"]["white"], game["accuracy"]["black"])
 
 
 @pytest.mark.parametrize("case", load("cases.json")["cases"], ids=lambda c: c["name"])
 def test_cases(case: dict[str, Any]) -> None:
-    plies = grading.grade(case["start_fen"], case["moves"], positions(case), LICHESS)
+    plies = grading.grade(case["start_fen"], case["moves"], positions(case), DEFAULT)
     expect = case["expect"]
     assert [p.cls for p in plies] == expect["classes"]
     assert [p.san for p in plies] == case["sans"]
     assert [p.accuracy for p in plies] == pytest.approx(expect["accuracy"], abs=0.01)
-    summary = grading.summarize(case["start_fen"], plies, positions(case), LICHESS, None)
+    summary = grading.summarize(case["start_fen"], plies, positions(case), DEFAULT, None)
     for side, got in (("white", summary.white.accuracy), ("black", summary.black.accuracy)):
         assert got == (None if expect[side] is None else pytest.approx(expect[side], abs=0.01))
     assert summary.key_moments == expect["key_moments"]
@@ -58,7 +58,7 @@ def test_cases(case: dict[str, Any]) -> None:
 def test_live_prefix_grades_known_moves_only() -> None:
     case = next(c for c in load("cases.json")["cases"] if c["name"] == "book-guard-and-miss")
     known = positions(case)[:4]  # the engine has done 4 positions of 9
-    plies = grading.grade(case["start_fen"], case["moves"], known, LICHESS)
+    plies = grading.grade(case["start_fen"], case["moves"], known, DEFAULT)
     assert [p.cls for p in plies] == case["expect"]["classes"][:3]
 
 
@@ -69,14 +69,14 @@ def test_a_draw_by_rule_is_scored_zero() -> None:
     # The engine's choice is the game's move, except before the repetition: e2e4 there.
     up = [Line({"cp": 900}, [m]) for m in [*moves[:-1], "e2e4", "c6b8"]]
     known = [[ln] for ln in up]
-    plies = grading.grade(fen, moves, known, LICHESS, drawn=True)
+    plies = grading.grade(fen, moves, known, DEFAULT, drawn=True)
     assert plies[-1].cls == "blunder"  # +9 thrown into a draw
     assert plies[-1].eval_after == {"cp": 0}
     assert [p.cls for p in plies[:-1]] == ["best"] * 8
     # Not claimed (the game went on, or was won): the engine's score stands.
-    assert grading.grade(fen, moves, known, LICHESS)[-1].cls == "best"
-    drawn = grading.summarize(fen, plies, known, LICHESS, None, drawn_at=len(moves))
-    kept = grading.summarize(fen, plies, known, LICHESS, None)
+    assert grading.grade(fen, moves, known, DEFAULT)[-1].cls == "best"
+    drawn = grading.summarize(fen, plies, known, DEFAULT, None, drawn_at=len(moves))
+    kept = grading.summarize(fen, plies, known, DEFAULT, None)
     assert drawn.white.accuracy is not None and kept.white.accuracy is not None
     assert drawn.white.accuracy < kept.white.accuracy
 
@@ -116,9 +116,9 @@ def test_opening_and_phases_in_the_summary() -> None:
     fen = chess.STARTING_FEN
     moves = ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5"]
     known = [[grading.Line({"cp": 30}, ["e2e4"])] for _ in range(len(moves) + 1)]
-    plies = grading.grade(fen, moves, known, LICHESS)
+    plies = grading.grade(fen, moves, known, DEFAULT)
     assert {p.phase for p in plies} == {"opening"}
-    summary = grading.summarize(fen, plies, known, LICHESS, None, elos=(1500, 1600))
+    summary = grading.summarize(fen, plies, known, DEFAULT, None, elos=(1500, 1600))
     assert summary.opening is not None and summary.opening["name"].startswith("Ruy Lopez")
     assert summary.white.phases["opening"] == 100.0 and summary.white.phases["endgame"] is None
 
