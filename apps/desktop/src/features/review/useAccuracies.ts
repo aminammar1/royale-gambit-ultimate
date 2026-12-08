@@ -3,47 +3,52 @@ import { review } from "../../api";
 import { useSession } from "../../api/auth/session";
 import { gameKey } from "../../api/review";
 import { load } from "../../chess/game";
+import { useSettings, type Reviewed } from "../../db/settings";
 import type { MyGame } from "../profile/myGames";
 
 export type Accuracies = { white: number | null; black: number | null };
 
+/** The key a game's review is remembered under (db/settings.ts `Reviewed`), from its moves. */
+async function keyOf(pgn: string): Promise<string | undefined> {
+  const result = load(pgn);
+  if (!result.ok || result.game.plies.length === 0) return undefined;
+  return gameKey(
+    result.game.startFen,
+    result.game.plies.map((p) => p.uci),
+  );
+}
+
 /**
  * Both sides' accuracy for the games of `list` that were reviewed, by the list's own key, so a
- * list of games can show them as Chess.com's does. Only games whose moves are at hand (played
- * here) can be matched: an import is known by its Library id alone. Signed in only: a guest's
- * reviews belong to a guest token that changes when it is renewed.
+ * list of games can show them where it shows its Review button. Reviews finished on this
+ * computer are remembered (any game, an import too, a guest's too); signed in, the server also
+ * answers for the games whose moves are at hand.
  */
 export function useAccuracies(list: readonly MyGame[]): ReadonlyMap<string, Accuracies> {
   const signedIn = useSession((s) => s.status === "signedIn");
-  const [found, setFound] = useState<ReadonlyMap<string, Accuracies>>(new Map());
+  const reviewed = useSettings((s) => s.reviewed);
+  const [byMoves, setByMoves] = useState<ReadonlyMap<string, string>>(new Map()); // list key → game key
+  const [fromServer, setFromServer] = useState<ReadonlyMap<string, Accuracies>>(new Map()); // by game key
   const pgns = list.flatMap((g) => ("pgn" in g.open ? [[g.key, g.open.pgn] as const] : [])).slice(0, 100);
   const signature = pgns.map(([key]) => key).join("|");
+
   useEffect(() => {
-    if (!signedIn) return;
     let live = true;
     void (async () => {
-      const byGameKey = new Map<string, string>();
+      const keys = new Map<string, string>();
       for (const [key, pgn] of pgns) {
-        const result = load(pgn);
-        if (result.ok && result.game.plies.length > 0)
-          byGameKey.set(
-            await gameKey(
-              result.game.startFen,
-              result.game.plies.map((p) => p.uci),
-            ),
-            key,
-          );
+        const k = await keyOf(pgn);
+        if (k) keys.set(key, k);
       }
+      if (!live) return;
+      setByMoves(keys);
+      if (!signedIn || keys.size === 0) return;
       try {
-        const reviews = await review.summaries([...byGameKey.keys()]);
-        const out = new Map<string, Accuracies>();
-        for (const r of reviews) {
-          const key = byGameKey.get(r.key);
-          if (key) out.set(key, { white: r.white.accuracy, black: r.black.accuracy });
-        }
-        if (live) setFound(out);
+        const found = await review.summaries([...keys.values()]);
+        if (live)
+          setFromServer(new Map(found.map((r) => [r.key, { white: r.white.accuracy, black: r.black.accuracy }])));
       } catch {
-        // Offline or signed out: the list shows its Review buttons, as before.
+        // Offline: the games reviewed here still show.
       }
     })();
     return () => {
@@ -52,5 +57,16 @@ export function useAccuracies(list: readonly MyGame[]): ReadonlyMap<string, Accu
     // `signature` stands for the games' keys.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature, signedIn]);
-  return found;
+
+  const out = new Map<string, Accuracies>();
+  const shown = (r: Reviewed | Accuracies | undefined) => (r ? { white: r.white, black: r.black } : undefined);
+  for (const g of list) {
+    const k = byMoves.get(g.key);
+    const found =
+      shown("id" in g.open ? reviewed[`game:${g.open.id}`] : undefined) ??
+      shown(k ? reviewed[`key:${k}`] : undefined) ??
+      shown(k ? fromServer.get(k) : undefined);
+    if (found) out.set(g.key, found);
+  }
+  return out;
 }

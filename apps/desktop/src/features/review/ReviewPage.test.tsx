@@ -13,7 +13,9 @@ vi.mock("../../api", () => ({ review: { create, follow, cancel }, games: { get: 
 vi.mock("../profile/myGames", () => ({ useMyGames: () => ({ list: [], loading: false }) }));
 
 import { MemoryRouter, Route, Routes } from "react-router";
+import { useSettings } from "../../db/settings";
 import { ReviewPage } from "./ReviewPage";
+import { reviewActions, useReview } from "./reviewStore";
 
 const PGN = '[White "Morphy"]\n[Black "Allies"]\n\n1. e4 e5 2. Qh5 Nc6 *';
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -65,9 +67,9 @@ async function* events(list: ReviewEvent[], then?: unknown): AsyncGenerator<Revi
   if (then) throw then;
 }
 
-const renderReview = () =>
+const renderReview = (state: { pgn: string } | null = { pgn: PGN }) =>
   render(
-    <MemoryRouter initialEntries={[{ pathname: "/review", state: { pgn: PGN } }]}>
+    <MemoryRouter initialEntries={[{ pathname: "/review", state }]}>
       <Routes>
         <Route path="/review" element={<ReviewPage />} />
       </Routes>
@@ -76,6 +78,7 @@ const renderReview = () =>
 
 afterEach(() => {
   cleanup();
+  reviewActions.clear();
   vi.clearAllMocks();
 });
 
@@ -89,7 +92,7 @@ describe("the Review page", () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("group", { name: /^Board, White to move/ })).toBeTruthy();
-    expect(screen.getByLabelText(/A PGN from anywhere/)).toBeTruthy();
+    expect(screen.getByLabelText(/A game from anywhere/)).toBeTruthy();
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -102,14 +105,41 @@ describe("the Review page", () => {
       ]),
     );
     renderReview();
-    expect(await screen.findByText("84.4")).toBeTruthy();
-    expect(screen.getByText("75.8")).toBeTruthy();
+    expect((await screen.findAllByText("84.4")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("75.8").length).toBeGreaterThan(0);
     expect(create).toHaveBeenCalledWith(expect.stringContaining("1. e4 e5 2. Qh5 Nc6"));
-    // The key moment goes to the move: its class, the best move instead.
+    // The key moment goes to the move: its class, and the best move instead.
     fireEvent.click(screen.getByRole("button", { name: /2\. Qh5/ }));
-    expect(screen.getByText(/Mistake · 2\. Qh5/)).toBeTruthy();
+    expect(screen.getByText(/2\. Qh5 is a mistake/)).toBeTruthy();
     expect(screen.getByText("2. Nf3")).toBeTruthy();
     expect(screen.getAllByRole("img", { name: "Mistake" }).length).toBeGreaterThan(0);
+    // Remembered, so game lists can show the accuracies.
+    expect(useSettings.getState().reviewed["key:k"]).toEqual({ id: "r1", white: 84.4, black: 75.8 });
+  });
+
+  it("keeps the review when the page is left and opened again", async () => {
+    create.mockResolvedValue(queued);
+    follow.mockReturnValue(events([{ event: "done", review: done }]));
+    renderReview();
+    expect((await screen.findAllByText("84.4")).length).toBeGreaterThan(0);
+    cleanup();
+    renderReview(null);
+    expect(screen.getAllByText("84.4").length).toBeGreaterThan(0);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("reviews the moves played from a position (FEN)", async () => {
+    create.mockResolvedValue(queued);
+    follow.mockReturnValue(events([]));
+    renderReview(null);
+    fireEvent.click(screen.getByRole("tab", { name: "FEN" }));
+    fireEvent.change(screen.getByLabelText(/The position the game started from/), {
+      target: { value: "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1" },
+    });
+    fireEvent.change(screen.getByLabelText(/The moves played from it/), { target: { value: "e4 Kd7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review these moves" }));
+    expect(create).toHaveBeenCalledWith(expect.stringContaining('[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]'));
+    expect(useReview.getState().game?.plies.map((p) => p.san)).toEqual(["e4", "Kd7"]);
   });
 
   it("stops a live review and offers to resume it", async () => {
@@ -124,7 +154,7 @@ describe("the Review page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
     expect(cancel).toHaveBeenCalledWith("r1");
     finish({ ...queued, status: "cancelled", done_plies: 1, plies: [ply(1, "book")] });
-    expect(await screen.findByText("Stopped after 1 of 4 moves.")).toBeTruthy();
+    expect(await screen.findByText("Stopped after 1 of 4 half-moves.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
   });
 

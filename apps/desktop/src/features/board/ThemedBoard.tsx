@@ -64,6 +64,8 @@ type Props = {
   onMove: (from: string, to: string, gesture: MoveGesture) => boolean;
   /** Squares of the last move played, for the highlight. */
   lastMove?: { from: string; to: string };
+  /** A colour for the last move's squares in place of the highlight (a review class's). */
+  lastMoveColour?: string;
   /** The king's square when the side to move is in check. */
   check?: string;
   /** A square a hint points at (the piece to move), coloured whole. */
@@ -156,6 +158,7 @@ export function ThemedBoard({
   orientation,
   onMove,
   lastMove,
+  lastMoveColour,
   check,
   selected,
   hint,
@@ -352,7 +355,11 @@ export function ThemedBoard({
   const squareStyles = useMemo(() => {
     const layers = new Map<string, string[]>();
     const add = (square: string, layer: string) => layers.set(square, [layer, ...(layers.get(square) ?? [])]);
-    if (show.lastMove && lastMove) {
+    if (lastMove && lastMoveColour) {
+      const c = `color-mix(in srgb, ${lastMoveColour} 55%, transparent)`;
+      add(lastMove.from, `linear-gradient(${c}, ${c})`);
+      add(lastMove.to, `linear-gradient(${c}, ${c})`);
+    } else if (show.lastMove && lastMove) {
       add(lastMove.from, fill(lastMove.from, highlight, 50, 18));
       add(lastMove.to, fill(lastMove.to, highlight, 50, 18));
     }
@@ -364,7 +371,19 @@ export function ThemedBoard({
     if (check)
       add(check, "radial-gradient(circle, color-mix(in srgb, var(--accent) 45%, transparent) 0%, transparent 70%)");
     return layers;
-  }, [lastMove, check, selected, hint, targets, show.lastMove, show.legalMoves, highlight, markColour, view.drawings]);
+  }, [
+    lastMove,
+    lastMoveColour,
+    check,
+    selected,
+    hint,
+    targets,
+    show.lastMove,
+    show.legalMoves,
+    highlight,
+    markColour,
+    view.drawings,
+  ]);
 
   const cells = useMemo(
     () =>

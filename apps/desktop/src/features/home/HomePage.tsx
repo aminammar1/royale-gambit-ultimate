@@ -60,6 +60,7 @@ export function HomePage() {
   const mine = useMyGames();
   useAccountSyncOnOpen(mine.list, mine.loading);
   const open = useOpenGame();
+  const openReview = useOpenGame("/review");
   const accuracies = useAccuracies(mine.list.slice(0, 5));
   return (
     <>
@@ -140,6 +141,7 @@ export function HomePage() {
                   <th className="py-3 font-medium">Date</th>
                   <th className="py-3 font-medium">Opponent · Opening</th>
                   <th className="py-3 text-right font-medium">Res.</th>
+                  <th className="py-3 pl-4 text-right font-medium">Review</th>
                 </tr>
               </thead>
               <tbody>
@@ -162,18 +164,29 @@ export function HomePage() {
                     <td className="numeric py-3 text-right align-top whitespace-nowrap">
                       <span className="sr-only">{g.outcome}, </span>
                       {printedResult(g.result)}
-                      {accuracies.get(g.key) ? (
-                        <span className="block text-[length:var(--text-sm)] text-ink-2" title="Accuracy, White · Black">
-                          {accuracies.get(g.key)?.white?.toFixed(1) ?? "—"} ·{" "}
-                          {accuracies.get(g.key)?.black?.toFixed(1) ?? "—"}
-                        </span>
-                      ) : null}
+                    </td>
+                    <td className="py-3 pl-4 text-right align-top whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => void openReview(g)}
+                        className="label text-ink underline-offset-4 hover:underline"
+                        title={accuracies.get(g.key) ? "Accuracy, White · Black: open the review" : "Review the game"}
+                      >
+                        {accuracies.get(g.key) ? (
+                          <span className="numeric">
+                            {accuracies.get(g.key)?.white?.toFixed(1) ?? "—"} ·{" "}
+                            {accuracies.get(g.key)?.black?.toFixed(1) ?? "—"}
+                          </span>
+                        ) : (
+                          "Review"
+                        )}
+                      </button>
                     </td>
                   </tr>
                 ))}
                 {!mine.loading && mine.list.length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="border-b border-rule py-6 font-body text-ink-2 italic">
+                    <td colSpan={4} className="border-b border-rule py-6 font-body text-ink-2 italic">
                       No games filed yet. Play a local game under your card’s name and it is filed here.
                     </td>
                   </tr>

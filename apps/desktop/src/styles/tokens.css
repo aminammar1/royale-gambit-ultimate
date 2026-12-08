@@ -21,6 +21,22 @@
   --ink-2: #57534a;
   --rule: #bdb5a6;
   --accent: #9e2a2b;
+  /* Review classes (Amine, 2026-12-08: an exception to the one-accent rule, for review marks
+     only, always with their sign or icon): the finds in blues, the sound moves in greens, the
+     errors from yellow to burgundy. --on-class is the sign printed on the fill. */
+  --class-brilliant: #1a8fa8;
+  --class-great: #4b72c4;
+  --class-best: #3c8b3a;
+  --class-excellent: #5f9e35;
+  --class-good: #7d9447;
+  --class-book: #8b6b45;
+  --class-forced: #6e695f;
+  --class-inaccuracy: #d1a20f;
+  --class-mistake: #d6402f;
+  --class-miss: #e0772a;
+  --class-blunder: #7c1d2c;
+  --on-class: #ffffff;
+  --on-class-light: #1b1a17;
   color-scheme: light;
 }
 
@@ -34,6 +50,19 @@
   --ink-2: #adadad;
   --rule: #474747;
   --accent: #ef4444;
+  --class-brilliant: #2bb3cf;
+  --class-great: #6f95e6;
+  --class-best: #5bb456;
+  --class-excellent: #7cc24a;
+  --class-good: #9cb465;
+  --class-book: #b08a5e;
+  --class-forced: #8f897d;
+  --class-inaccuracy: #f2c230;
+  --class-mistake: #f0574a;
+  --class-miss: #f59a4c;
+  --class-blunder: #c2384f;
+  --on-class: #ffffff;
+  --on-class-light: #121212;
   color-scheme: dark;
 }
 

@@ -44,8 +44,15 @@ export const CLASS_NAMES: Record<ReviewClass, string> = {
   blunder: "Blunder",
 };
 
-/** Mistakes: red, always with their sign (DESIGN.md). */
+/** Mistakes: the classes a player should look at again. */
 export const isError = (c: ReviewClass) => c === "mistake" || c === "miss" || c === "blunder";
+
+/** A class's colour (tokens.css, --class-*), and the colour its sign prints in on that fill. */
+export const classColour = (c: ReviewClass) => `var(--class-${c})`;
+export const onClassColour = (c: ReviewClass) => (c === "inaccuracy" ? "var(--on-class-light)" : "var(--on-class)");
+
+/** Classes the eval graph marks with a dot, as the moments to look at. */
+export const MARKED = new Set<ReviewClass>(["brilliant", "great", "inaccuracy", "mistake", "miss", "blunder"]);
 
 /** White's win% at each position: the start, then after each move known. */
 export function whiteCurve(plies: readonly ReviewPly[]): number[] {

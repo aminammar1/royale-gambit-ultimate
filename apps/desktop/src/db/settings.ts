@@ -88,6 +88,12 @@ export type BoardDisplay = {
 
 export type EditionSetting = "system" | "day" | "night";
 
+/** A finished review as game lists show it (Home, Profile), by the game's key: `key:<game key>`
+ * (its moves' SHA-256, api/review.ts) or `game:<Library id>` for an import. */
+export type Reviewed = { id: string; white: number | null; black: number | null };
+/** How many reviewed games are remembered, the newest kept. */
+const REVIEWED = 500;
+
 type SettingsState = {
   /** False until the local store answered; the defaults show meanwhile. */
   loaded: boolean;
@@ -104,6 +110,7 @@ type SettingsState = {
   arrowStyle: ArrowStyle;
   /** The player's own names in their games (Lichess and Chess.com usernames): the Library opens on them. */
   myNames: string[];
+  reviewed: Record<string, Reviewed>;
 };
 
 export const DEFAULTS: Omit<SettingsState, "loaded"> = {
@@ -119,6 +126,7 @@ export const DEFAULTS: Omit<SettingsState, "loaded"> = {
   arrowColour: "ink",
   arrowStyle: "printed",
   myNames: [],
+  reviewed: {},
 };
 
 export const useSettings = create<SettingsState>(() => ({ loaded: false, ...DEFAULTS }));
@@ -140,6 +148,23 @@ function namesOf(value: string | undefined): string[] {
     return Array.isArray(list) ? list.filter((n): n is string => typeof n === "string").slice(0, MY_NAMES) : [];
   } catch {
     return [];
+  }
+}
+
+/** The stored reviewed games: a JSON object of `Reviewed`, anything else is none. */
+function reviewedOf(value: string | undefined): Record<string, Reviewed> {
+  try {
+    const all: unknown = JSON.parse(value ?? "{}");
+    if (typeof all !== "object" || all === null || Array.isArray(all)) return {};
+    const num = (v: unknown) => (typeof v === "number" ? v : null);
+    const out: Record<string, Reviewed> = {};
+    for (const [key, r] of Object.entries(all as Record<string, unknown>)) {
+      const v = r as Partial<Record<keyof Reviewed, unknown>> | null;
+      if (v && typeof v.id === "string") out[key] = { id: v.id, white: num(v.white), black: num(v.black) };
+    }
+    return out;
+  } catch {
+    return {};
   }
 }
 
@@ -173,6 +198,7 @@ export function fromRows(rows: Record<string, string>): Omit<SettingsState, "loa
     arrowColour: highlightOf(rows.board_arrow_colour, DEFAULTS.arrowColour),
     arrowStyle: ARROW_STYLES.find((a) => a === rows.board_arrow_style) ?? DEFAULTS.arrowStyle,
     myNames: namesOf(rows.library_my_names),
+    reviewed: reviewedOf(rows.reviewed_games),
   };
 }
 
@@ -187,6 +213,13 @@ async function save(key: string, value: string): Promise<void> {
 }
 
 export const settingsDb = {
+  /** Remembers a finished review under each of the game's keys, the newest last. */
+  setReviewed: (keys: readonly string[], review: Reviewed) => {
+    const rest = Object.entries(useSettings.getState().reviewed).filter(([key]) => !keys.includes(key));
+    const kept = Object.fromEntries([...rest, ...keys.map((key) => [key, review] as const)].slice(-REVIEWED));
+    useSettings.setState({ reviewed: kept });
+    void save("reviewed_games", JSON.stringify(kept));
+  },
   load: async () => {
     try {
       const rows = await invoke<Record<string, string>>("settings_get");
