@@ -197,8 +197,11 @@ def _balance(board: chess.Board, color: chess.Color) -> int:
 
 
 def _sacrifice(board: chess.Board, move: chess.Move, reply: list[str]) -> bool:
-    """The move gives up 2 or more and the engine's line does not win it back within 4 moves."""
-    if board.piece_type_at(move.from_square) == chess.PAWN:
+    """The moved piece is taken at once in the engine's line, and the mover is 2 or more down
+    for the next 4 moves of it: a sacrifice accepted."""
+    if board.piece_type_at(move.from_square) in (chess.PAWN, chess.KING) or move.promotion:
+        return False
+    if not reply or chess.Move.from_uci(reply[0]).to_square != move.to_square:
         return False
     color, start = board.turn, _balance(board, board.turn)
     line = board.copy(stack=False)
@@ -211,6 +214,40 @@ def _sacrifice(board: chess.Board, move: chess.Move, reply: list[str]) -> bool:
         line.push(nxt)
         lowest = min(lowest, _balance(line, color))
     return lowest <= start - 2 and _balance(line, color) <= start - 2
+
+
+def _hanging(board: chess.Board, color: chess.Color) -> dict[chess.Square, int]:
+    """`color`'s pieces (no pawns, no king) that the other side, to move, can take with a cheaper
+    piece or for nothing: the square and the piece's value."""
+    out: dict[chess.Square, int] = {}
+    for m in board.generate_legal_captures():
+        piece = board.piece_at(m.to_square)
+        if piece is None or piece.color != color or piece.piece_type not in VALUES:
+            continue
+        value = VALUES[piece.piece_type]
+        taker = VALUES.get(board.piece_type_at(m.from_square) or chess.KING, 100)
+        if value > 1 and (taker < value or not board.is_attacked_by(color, m.to_square)):
+            out[m.to_square] = value
+    return out
+
+
+def _left_to_take(board: chess.Board, move: chess.Move) -> int:
+    """What the move leaves to be taken, less what it took: the most valuable piece that hangs
+    after it and did not before (the moved piece counts as new). A sacrifice the opponent should
+    decline shows here, where the engine's line, which declines it, never gives it up."""
+    color = board.turn
+    before = board.copy(stack=False)
+    before.push(chess.Move.null())  # the same position with the opponent to move
+    was = _hanging(before, color) if not board.is_check() else {}
+    after = board.copy(stack=False)
+    after.push(move)
+    new = [v for sq, v in _hanging(after, color).items() if sq == move.to_square or sq not in was]
+    taken = (
+        1
+        if board.is_en_passant(move)
+        else VALUES.get(board.piece_type_at(move.to_square) or chess.KING, 0)
+    )
+    return max(new, default=0) - taken
 
 
 def _band(loss: float) -> str:
@@ -300,7 +337,18 @@ def grade(
                 cls = "miss"
         if cls in ("best", "excellent") and wp_second is not None:
             reply = positions[i + 1][0].pv if positions[i + 1] else []
-            if wp_after >= 50 and wp_second < 90 and _sacrifice(board, move, reply):
+            # A piece left to be taken counts only for the engine's own move, a plain one (no
+            # king, castling or promotion), in a game still to be decided.
+            left = (
+                cls == "best"
+                and wp_before < 80
+                and 55 <= wp_after
+                and move.promotion is None
+                and board.piece_type_at(move.from_square) != chess.KING
+                and _left_to_take(board, move) >= 2
+            )
+            sacrifice = left or _sacrifice(board, move, reply)
+            if wp_after >= 50 and wp_second < 90 and sacrifice:
                 cls = "brilliant"
             elif (
                 wp_before - wp_second >= 10 and wp_second <= 50 and wp_after >= 30 and not recapture

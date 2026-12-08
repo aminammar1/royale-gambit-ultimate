@@ -810,6 +810,152 @@
      2
     ]
    }
+  },
+  {
+   "name": "declined-sacrifice",
+   "note": "Legal's trap: 5. Nxe5 leaves the queen to Bxd1, and taking it loses to Bxf7+ Ke7 Nd5#. The engine's line declines (5...dxe5 6. Qxg4), so its line never shows the queen given; the queen left to be taken by a cheaper piece is the sacrifice: Brilliant. 5...dxe5 takes back on e5: Best.",
+   "start_fen": "rn1qkbnr/ppp2p1p/3p2p1/4p3/2B1P1b1/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 5",
+   "moves": [
+    "f3e5",
+    "d6e5"
+   ],
+   "sans": [
+    "Nxe5",
+    "dxe5"
+   ],
+   "positions": [
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 160
+       },
+       "pv": [
+        "f3e5",
+        "d6e5",
+        "d1g4"
+       ]
+      },
+      {
+       "score": {
+        "cp": 60
+       },
+       "pv": [
+        "e1g1"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 160
+       },
+       "pv": [
+        "d6e5",
+        "d1g4"
+       ]
+      },
+      {
+       "score": {
+        "mate": 3
+       },
+       "pv": [
+        "g4d1",
+        "c4f7",
+        "e8e7",
+        "c3d5"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 160
+       },
+       "pv": [
+        "d1g4"
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "classes": [
+     "brilliant",
+     "best"
+    ],
+    "accuracy": [
+     100.0,
+     100.0
+    ],
+    "white": 100.0,
+    "black": 100.0,
+    "key_moments": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "king-move-leaves-a-piece",
+   "note": "1. Kf1 leaves the knight on d3 to the rook, but a king move is never a sacrifice: the only good move, Great, not Brilliant.",
+   "start_fen": "3r2k1/8/8/8/8/3N4/4K3/8 w - - 0 1",
+   "moves": [
+    "e2f1"
+   ],
+   "sans": [
+    "Kf1"
+   ],
+   "positions": [
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 300
+       },
+       "pv": [
+        "e2f1"
+       ]
+      },
+      {
+       "score": {
+        "cp": 0
+       },
+       "pv": [
+        "e2e3"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 300
+       },
+       "pv": [
+        "g8f7"
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "classes": [
+     "great"
+    ],
+    "accuracy": [
+     100.0
+    ],
+    "white": 100.0,
+    "black": null,
+    "key_moments": [
+     1
+    ]
+   }
   }
  ]
 }
