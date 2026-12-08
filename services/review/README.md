@@ -3,7 +3,7 @@
 Game review (M5): every move classified as Chess.com does, each side's accuracy and game rating,
 the key moments; the review fills in move by move while the engine works. Contract:
 `contracts/openapi/review.yaml`. Rules and formulas: `docs/ENGINE.md` (Review). Built from the
-Python template.
+Python template, since retired: this service is now the reference for Python services.
 
 **How it works.** `POST /v1/reviews` saves the review and a `review.requested` event in one
 transaction (outbox); the relay publishes it; the worker (queue `review.jobs`) asks `analysis`

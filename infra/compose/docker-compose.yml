@@ -2,7 +2,6 @@
 #   (none)     infrastructure only: postgres, redis, rabbitmq, mailpit   -> make infra
 # Every service runs in Docker (ADR-18); ports are published on localhost for inspection only.
 #   full       + every real service container                           -> make up
-#   templates  + the Python template service (CI smoke test)
 #   obs        + OpenTelemetry collector, Jaeger, Prometheus, Grafana
 name: royale-gambit
 
@@ -36,7 +35,7 @@ services:
       PGHOST: postgres
       PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
-      SERVICE_DATABASES: template_py auth_profile games puzzles review
+      SERVICE_DATABASES: auth_profile games puzzles review
     volumes: ["../db/init-databases.sh:/init-databases.sh:ro"]
     command: ["sh", "/init-databases.sh"]
     restart: "no"
@@ -234,21 +233,6 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_IN_DOCKER:-}
     mem_limit: 256m
     ports: ["127.0.0.1:8087:8087"]
-
-  # ---- template (copied to create a Python service; never deployed)
-  template-py:
-    <<: *service-defaults
-    profiles: [templates]
-    build: ../../services/_templates/python
-    develop:
-      watch:
-        - { action: rebuild, path: ../../services/_templates/python }
-    environment:
-      PORT: "8102"
-      DATABASE_URL: postgresql+psycopg://template_py:template_py@postgres:5432/template_py
-      MIGRATE_ON_START: "true"
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_IN_DOCKER:-}
-    ports: ["127.0.0.1:8102:8102"]
 
   # ---- observability
   otel-collector:

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke test for the running stack: health, a real round trip, and a contract check
-# (Schemathesis) for the templates and every service. Used by `make smoke` and CI.
+# (Schemathesis) for every service. Used by `make smoke` and CI.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -26,17 +26,6 @@ check_metrics() {
 }
 
 json_field() { python3 -c "import json,sys; print(json.load(sys.stdin)[\"$1\"])"; }
-
-for port in 8102; do
-  base="http://localhost:$port"
-  echo "== template $base"
-  curl -fsS "$base/health/live" >/dev/null
-  curl -fsS "$base/health/ready" >/dev/null
-  id=$(curl -fsS -X POST -H 'Content-Type: application/json' -d '{"name":"smoke"}' "$base/v1/items" | json_field id)
-  curl -fsS "$base/v1/items/$id" >/dev/null
-  check_metrics "$base"
-  contract_check _template.yaml "$base"
-done
 
 base=http://localhost:8081
 echo "== auth-profile $base"
