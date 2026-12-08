@@ -3,9 +3,10 @@
 Chess.com does not publish CAPS2, but its public API gives the accuracy of archived games. This
 script reads the archives of the usernames given, keeps rated standard games that have accuracies,
 has `analysis` search every position as a review does (same depth and lines), then fits a, b, c
-and w of the accuracy formula and the game-rating line on 80% of the games and measures them on
-the other 20%. It writes the result over contracts/fixtures/review/calibration.json; copy that
-file to src/service/data/ (a test keeps the two equal) and commit both.
+and w of the accuracy formula and the game-rating line, each rating band weighing the same, and
+measures them on each player in turn left out of the fit (overall and by band). It writes the
+result over contracts/fixtures/review/calibration.json; copy that file to src/service/data/ (a
+test keeps the two equal) and commit both.
 
 Run it in the toolchain with the stack up (`make up`), from services/review:
 
@@ -19,8 +20,9 @@ import argparse
 import asyncio
 import io
 import json
-import random
 import sys
+from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -45,28 +47,62 @@ def accuracies(sample: Sample, p: grading.Params) -> tuple[float | None, float |
     return grading.side_accuracies(sample["wps"], sample["white_first"], p)
 
 
-def residuals(x: np.ndarray, samples: list[Sample]) -> np.ndarray:
+# Rating bands: each weighs the same in the fit, and the error is given for each.
+EDGES = (800, 1200, 1600, 2000, 2400, 2800)
+
+
+def band(rating: float) -> str:
+    low = None
+    for edge in EDGES:
+        if rating < edge:
+            return f"under {edge}" if low is None else f"{low}-{edge - 1}"
+        low = edge
+    return f"{EDGES[-1]}+"
+
+
+def weights_of(bands: list[str]) -> np.ndarray:
+    """1 / the sides in its band, for each side (scaled to a mean of 1): a band of many games
+    (one player's own) pulls the fit no harder than a band of few."""
+    count = Counter(bands)
+    return np.array([len(bands) / (len(count) * count[b]) for b in bands])
+
+
+def side_bands(samples: list[Sample]) -> list[str]:
+    return [band(s[k]) for s in samples for k in ("white_rating", "black_rating")]
+
+
+def residuals(
+    x: np.ndarray, samples: list[Sample], weights: np.ndarray | None = None
+) -> np.ndarray:
     p = grading.Params(a=x[0], b=x[1], c=x[2], w=x[3])
     out = []
     for s in samples:
         white, black = accuracies(s, p)
         out += [(white or 0) - s["white_acc"], (black or 0) - s["black_acc"]]
-    return np.array(out)
+    found = np.array(out)
+    return found if weights is None else found * np.sqrt(weights)
 
 
-def fit_accuracy(samples: list[Sample]) -> grading.Params:
-    """Least squares from lila's constants; a > 0, b > 0, w in [0, 1]."""
+def fit_accuracy(samples: list[Sample], weighted: bool = True) -> grading.Params:
+    """Least squares from lila's constants, each rating band weighing the same; a > 0, b > 0,
+    w in [0, 1]."""
     start = [103.1668100711649, 0.04354415386753951, -2.166924740191411, 0.5]
+    weights = weights_of(side_bands(samples)) if weighted else None
     found = least_squares(
-        residuals, start, args=(samples,), bounds=([1, 1e-4, -50, 0], [300, 1, 50, 1])
+        residuals,
+        start,
+        args=(samples, weights),
+        bounds=([1, 1e-4, -50, 0], [300, 1, 50, 1]),
     )
     a, b, c, w = (float(v) for v in found.x)
     return grading.Params(a=a, b=b, c=c, w=w)
 
 
-def rating_rows(samples: list[Sample], p: grading.Params) -> tuple[np.ndarray, np.ndarray]:
-    """Per side: 1, the opponent's rating, the accuracy gap; and the side's own rating."""
-    rows, ratings = [], []
+def rating_rows(
+    samples: list[Sample], p: grading.Params
+) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    """Per side: 1, the opponent's rating, the accuracy gap; the side's own rating; its band."""
+    rows, ratings, bands = [], [], []
     for s in samples:
         white, black = accuracies(s, p)
         for acc, other, own, opponent in (
@@ -76,12 +112,15 @@ def rating_rows(samples: list[Sample], p: grading.Params) -> tuple[np.ndarray, n
             if acc is not None and other is not None:
                 rows.append([1.0, float(opponent), acc - other])
                 ratings.append(float(own))
-    return np.array(rows), np.array(ratings)
+                bands.append(band(own))
+    return np.array(rows), np.array(ratings), bands
 
 
 def fit_rating(samples: list[Sample], p: grading.Params) -> dict[str, float]:
-    x, y = rating_rows(samples, p)
-    (r0, r1, r2), *_ = np.linalg.lstsq(x, y, rcond=None)
+    """Weighted least squares, each rating band weighing the same."""
+    x, y, bands = rating_rows(samples, p)
+    root = np.sqrt(weights_of(bands))
+    (r0, r1, r2), *_ = np.linalg.lstsq(x * root[:, None], y * root, rcond=None)
     return {"r0": float(r0), "r1": float(r1), "r2": float(r2)}
 
 
@@ -90,9 +129,56 @@ def errors(
 ) -> tuple[float, float]:
     """Mean absolute error of the accuracies and of the game ratings."""
     acc = float(np.mean(np.abs(residuals(np.array([p.a, p.b, p.c, p.w]), samples))))
-    x, y = rating_rows(samples, p)
+    x, y, _ = rating_rows(samples, p)
     guess = [grading.game_rating(row[2], 0.0, round(row[1]), rating) or 0 for row in x]
     return acc, float(np.mean(np.abs(np.array(guess) - y)))
+
+
+def cross_validate(samples: list[Sample]) -> dict[str, Any]:
+    """Each player's games left out in turn, the constants fitted on the others' and measured
+    on theirs: how far the review is for a player the fit never saw, overall and by band."""
+    acc_err: dict[str, list[float]] = defaultdict(list)
+    rating_err: dict[str, list[float]] = defaultdict(list)
+    players = sorted({s["account"] for s in samples})
+    trains = [[s for s in samples if s["account"] != player] for player in players]
+    # One fit is hundreds of passes over every game: the players' fits run side by side.
+    with ProcessPoolExecutor() as pool:
+        fitted = list(pool.map(fit_accuracy, trains))
+    for player, train, p in zip(players, trains, fitted, strict=True):
+        test = [s for s in samples if s["account"] == player]
+        rating = fit_rating(train, p)
+        for s in test:
+            for got, want, own in zip(
+                accuracies(s, p),
+                (s["white_acc"], s["black_acc"]),
+                (s["white_rating"], s["black_rating"]),
+                strict=True,
+            ):
+                if got is not None:
+                    acc_err[band(own)].append(abs(got - want))
+        x, y, bands = rating_rows(test, p)
+        for row, own, b in zip(x, y, bands, strict=True):
+            guess = grading.game_rating(row[2], 0.0, round(row[1]), rating) or 0
+            rating_err[b].append(abs(guess - own))
+
+    def mean(values: list[float]) -> float:
+        return round(float(np.mean(values)), 2) if values else 0.0
+
+    order = [band(e - 1) for e in EDGES] + [band(EDGES[-1])]
+    return {
+        "players": len({s["account"] for s in samples}),
+        "accuracy_mae": mean([e for v in acc_err.values() for e in v]),
+        "game_rating_mae": round(mean([e for v in rating_err.values() for e in v])),
+        "bands": {
+            b: {
+                "sides": len(acc_err[b]),
+                "accuracy_mae": mean(acc_err[b]),
+                "game_rating_mae": round(mean(rating_err[b])),
+            }
+            for b in order
+            if acc_err[b]
+        },
+    }
 
 
 def sample_of(game: dict[str, Any], positions: list[Any]) -> Sample:
@@ -150,8 +236,9 @@ async def collect(args: argparse.Namespace) -> list[Sample]:
         httpx2.AsyncClient(headers=headers, timeout=30) as site,
         httpx2.AsyncClient(base_url=args.analysis, timeout=600) as engine,
     ):
-        for user in args.usernames:
-            games = await archive_games(site, user, args.per_user)
+        for given in args.usernames:
+            user, _, count = given.partition(":")  # name:count overrides --per-user
+            games = await archive_games(site, user, int(count) if count else args.per_user)
             print(f"{user}: {len(games)} games", file=sys.stderr)
             for g in games:
                 if g["url"] not in cache:
@@ -169,13 +256,14 @@ async def collect(args: argparse.Namespace) -> list[Sample]:
                         )
                     cache[g["url"]] = {"game": g, "positions": lines}
                     args.cache.write_text(json.dumps(cache))
-                samples.append(sample_of(cache[g["url"]]["game"], cache[g["url"]]["positions"]))
+                sample = sample_of(cache[g["url"]]["game"], cache[g["url"]]["positions"])
+                samples.append({**sample, "account": user.lower()})
     return samples
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("usernames", nargs="+")
+    parser.add_argument("usernames", nargs="+", help="name, or name:games for its own count")
     parser.add_argument("--analysis", default="http://localhost:8084")
     parser.add_argument("--per-user", type=int, default=100)
     parser.add_argument("--cache", type=Path, default=Path("calibration-cache.json"))
@@ -183,20 +271,20 @@ def main() -> None:
     args = parser.parse_args()
 
     samples = asyncio.run(collect(args))
-    random.Random(7).shuffle(samples)  # noqa: S311  # a fixed split, not a secret
-    cut = max(1, len(samples) * 4 // 5)
-    train, test = samples[:cut], samples[cut:] or samples[:cut]
-    params = fit_accuracy(train)
-    rating = fit_rating(train, params)
-    acc_mae, rating_mae = errors(test, params, rating)
+    params = fit_accuracy(samples)
+    rating = fit_rating(samples, params)
+    checked = cross_validate(samples)
     cal = grading.calibration()
     lila = grading.Params(103.1668100711649, 0.04354415386753951, -2.166924740191411, 0.5)
-    lila_mae, _ = errors(test, lila, rating)
+    lila_mae, _ = errors(samples, lila, rating)
+    ratings = sorted(r for s in samples for r in (s["white_rating"], s["black_rating"]))
     out = {
         "description": (
-            "The accuracy and game-rating constants the review service uses (docs/ENGINE.md), "
-            "fitted by services/review/scripts/calibrate.py to the accuracies Chess.com's public "
-            "API gives archived games. `fit` says on how many and how close they came."
+            "The accuracy and game-rating constants the review service uses (docs/ENGINE.md, "
+            "docs/review/game-review-method.md), fitted by services/review/scripts/calibrate.py "
+            "to the accuracies Chess.com's public API gives archived games, each rating band "
+            "weighing the same. `fit` says how close they come for a player the fit never saw "
+            "(each player left out in turn), overall and by band."
         ),
         "method": "caps-fit-v2",
         "depth": cal.depth,
@@ -206,10 +294,10 @@ def main() -> None:
         "fit": {
             "date": date.today().isoformat(),
             "games": len(samples),
-            "held_out": len(test),
-            "accuracy_mae": round(acc_mae, 2),
+            "ratings": [ratings[0], ratings[-1]],
+            "accounts": sorted({s["account"] for s in samples}),
+            **checked,
             "accuracy_mae_with_lila_constants": round(lila_mae, 2),
-            "game_rating_mae": round(rating_mae),
         },
     }
     args.out.write_text(json.dumps(out, indent=1) + "\n")

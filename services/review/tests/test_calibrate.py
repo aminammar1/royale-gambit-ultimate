@@ -13,13 +13,18 @@ from service import grading
 
 def synthetic(params: grading.Params, n: int) -> list[calibrate.Sample]:
     rng = random.Random(1)  # noqa: S311  # repeatable test data
-    out = []
+    out: list[calibrate.Sample] = []
     for _ in range(n):
         wps, wp = [55.0], 55.0
         for _ in range(60):
             wp = max(1.0, min(99.0, wp + rng.gauss(0, 6)))
             wps.append(wp)
-        s: calibrate.Sample = {"wps": wps, "white_first": True, "moves": [30, 30]}
+        s: calibrate.Sample = {
+            "wps": wps,
+            "white_first": True,
+            "moves": [30, 30],
+            "account": f"p{len(out) % 4}",
+        }
         white, black = grading.side_accuracies(wps, True, params)
         assert white is not None and black is not None
         s.update(white_acc=white, black_acc=black)
@@ -38,3 +43,19 @@ def test_fit_recovers_known_constants() -> None:
     acc_mae, rating_mae = calibrate.errors(samples, found, rating)
     assert acc_mae < 0.1
     assert abs(rating["r1"] - 1) < 0.01 and abs(rating["r2"] - 4) < 0.1 and rating_mae < 30
+
+
+def test_bands_weigh_the_same_and_each_player_is_left_out() -> None:
+    assert [calibrate.band(r) for r in (500, 800, 1999, 2800, 3300)] == [
+        "under 800",
+        "800-1199",
+        "1600-1999",
+        "2800+",
+        "2800+",
+    ]
+    w = calibrate.weights_of(["a", "a", "a", "b"])
+    assert abs(w[0] * 3 - w[3]) < 1e-9 and abs(w.mean() - 1) < 1e-9
+    truth = grading.Params(a=110.0, b=0.06, c=-5.0, w=0.3)
+    checked = calibrate.cross_validate(synthetic(truth, 24))
+    assert checked["players"] == 4 and checked["accuracy_mae"] < 0.5
+    assert sum(b["sides"] for b in checked["bands"].values()) == 48
