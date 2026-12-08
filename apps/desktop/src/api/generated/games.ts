@@ -383,9 +383,9 @@ export interface components {
             pgn: string;
             /**
              * Format: uuid
-             * @description The database to file them in (a larger file is sent in parts); left out, the archive. 404 when it is not the owner's
+             * @description The database to file them in (a larger file is sent in parts); left out or null, the archive. 404 when it is not the owner's
              */
-            collection_id?: string;
+            collection_id?: string | null;
         };
         SaveResult: {
             saved: number;

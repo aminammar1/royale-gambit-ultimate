@@ -500,7 +500,7 @@ components:
       required: [pgn]
       properties:
         pgn: { type: string, minLength: 1, maxLength: 5242880, description: "One or many games, standard chess, up to 2,000" }
-        collection_id: { type: string, format: uuid, description: "The database to file them in (a larger file is sent in parts); left out, the archive. 404 when it is not the owner's" }
+        collection_id: { type: [string, "null"], format: uuid, description: "The database to file them in (a larger file is sent in parts); left out or null, the archive. 404 when it is not the owner's" }
     SaveResult:
       type: object
       required: [saved, duplicates, rejected, games]
