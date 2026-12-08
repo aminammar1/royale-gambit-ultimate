@@ -112,6 +112,7 @@ paths:
         - { name: source, in: query, schema: { $ref: "#/components/schemas/Source" } }
         - { name: speed, in: query, description: "How fast the game was played, read from its time control", schema: { $ref: "#/components/schemas/Speed" } }
         - { name: variant, in: query, description: "Only standard games, or only Chess960 games", schema: { type: string, enum: [standard, chess960] } }
+        - { name: reviewed, in: query, description: "Only the games reviewed (true) or not yet (false)", schema: { type: boolean } }
         - { name: from, in: query, description: "Played on or after (UTC date)", schema: { type: string, format: date } }
         - { name: to, in: query, description: "Played on or before (UTC date)", schema: { type: string, format: date } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
@@ -446,7 +447,7 @@ components:
           items: { $ref: "#/components/schemas/GameSummary" }
     GameSummary:
       type: object
-      required: [id, source, variant, white, black, result, ply_count, first_moves, created_at]
+      required: [id, source, variant, white, black, result, ply_count, first_moves, review, created_at]
       properties:
         id: { type: string, format: uuid }
         source: { $ref: "#/components/schemas/Source" }
@@ -470,6 +471,16 @@ components:
         opening: { type: [string, "null"] }
         ply_count: { type: integer, minimum: 0 }
         first_moves: { type: string, description: "The first moves in SAN, numbered, for a card: `1. e4 e5 2. Nf3 Nc6 3. Bb5 a6`" }
+        review:
+          description: "The game's review, from review.completed (the review service); null until it is reviewed"
+          oneOf:
+            - type: object
+              required: [id, white_accuracy, black_accuracy]
+              properties:
+                id: { type: string, format: uuid }
+                white_accuracy: { type: [number, "null"] }
+                black_accuracy: { type: [number, "null"] }
+            - { type: "null" }
         created_at: { type: string, format: date-time }
     Game:
       allOf:

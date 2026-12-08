@@ -27,6 +27,7 @@ import (
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/otbindex"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/outbox"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/players"
+	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/reviews"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/sites"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/store"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/telemetry"
@@ -149,6 +150,13 @@ func run() error {
 			errc <- fmt.Errorf("import worker: %w", mq.Consume(ctx, importer.Queue, importer.Event, 1, worker.Handle))
 		}()
 	}
+
+	running.Add(1)
+	go func() {
+		defer running.Done()
+		filer := &reviews.Handler{Store: db, Log: log}
+		errc <- fmt.Errorf("review consumer: %w", mq.Consume(ctx, reviews.Queue, reviews.Event, 10, filer.Handle))
+	}()
 
 	srv := &http.Server{
 		Addr: ":" + cfg.Port,

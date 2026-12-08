@@ -855,3 +855,37 @@ func TestDashedDatesAreReadForOldGames(t *testing.T) {
 		t.Errorf("%d dated, want 1", dated)
 	}
 }
+
+func TestAReviewIsFiledOnItsGame(t *testing.T) {
+	ctx := context.Background()
+	owner := uuid.Must(uuid.NewV7())
+	res, err := db.SaveGames(ctx, owner, "pgn", nil, games(t,
+		pgnOf("A", "B", "1-0", "2025.01.01", "1. e4 e5"), pgnOf("A", "C", "0-1", "2025.01.02", "1. d4 d5")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reviewed, other := res.Saved[0].ID, res.Saved[1].ID
+	white := 84.4
+	r := store.Review{ID: uuid.Must(uuid.NewV7()), WhiteAccuracy: &white}
+	for range 2 { // the same event twice changes nothing
+		if ok, err := db.SetReview(ctx, owner, reviewed, r); !ok || err != nil {
+			t.Fatalf("set: %v %v", ok, err)
+		}
+	}
+	if ok, _ := db.SetReview(ctx, uuid.Must(uuid.NewV7()), other, r); ok {
+		t.Fatal("another owner's game was filed")
+	}
+	g, err := db.Get(ctx, owner, reviewed)
+	if err != nil || g.Review == nil || g.Review.ID != r.ID || *g.Review.WhiteAccuracy != 84.4 || g.Review.BlackAccuracy != nil {
+		t.Fatalf("get %+v %v", g.Review, err)
+	}
+	for want, ids := range map[bool][]uuid.UUID{true: {reviewed}, false: {other}} {
+		list, _, err := db.Search(ctx, owner, store.Filter{Reviewed: &want})
+		if err != nil || len(list) != 1 || list[0].ID != ids[0] {
+			t.Fatalf("reviewed=%v: %v %v", want, list, err)
+		}
+	}
+	if list, _, _ := db.Search(ctx, owner, store.Filter{}); len(list) != 2 || (list[0].Review == nil) == (list[1].Review == nil) {
+		t.Fatalf("both, one reviewed: %+v", list)
+	}
+}
