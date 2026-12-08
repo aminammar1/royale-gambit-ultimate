@@ -75,12 +75,7 @@ def summarize(rows: Sequence[dict[str, Any]], names: Sequence[str], recent: int)
                 "name": name,
                 "games": len(group),
                 "accuracy": mean_of(group)["accuracy"],
-                "score": round(
-                    statistics.fmean(
-                        [g["points"] for g in group if g["points"] is not None] or [0]
-                    ),
-                    3,
-                ),
+                "score": _mean([g["points"] for g in group], 3),
             }
             for (eco, name), group in by_opening
         ],

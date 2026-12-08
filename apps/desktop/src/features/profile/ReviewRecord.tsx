@@ -290,7 +290,7 @@ export function ReviewRecord({ names, unreviewed }: { names: readonly string[]; 
                         </td>
                         <td className="numeric py-1.5 text-right">{o.games}</td>
                         <td className="numeric py-1.5 text-right">{acc(o.accuracy)}</td>
-                        <td className="numeric py-1.5 text-right">{percent(o.score)}</td>
+                        <td className="numeric py-1.5 text-right">{o.score === null ? "—" : percent(o.score)}</td>
                       </tr>
                     ))}
                   </tbody>

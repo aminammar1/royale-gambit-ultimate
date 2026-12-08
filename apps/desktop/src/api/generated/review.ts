@@ -276,8 +276,8 @@ export interface components {
                 name: string;
                 games: number;
                 accuracy: number | null;
-                /** @description Points per game: 1 a win, ½ a draw */
-                score: number;
+                /** @description Points per game: 1 a win, ½ a draw; null when no game has a result */
+                score: number | null;
             }[];
             /** @description The newest games first (by when played, else when reviewed) */
             recent: {
