@@ -1,6 +1,6 @@
 {
- "description": "The accuracy constants the review service uses (docs/ENGINE.md, docs/review/game-review-method.md), fitted by services/review/scripts/calibrate.py to the reference accuracies of 127 archived rated games, ratings 842 to 3071. `fit` says how close they came on the games held out. The game-rating line is left out (null) until it fits: on these games it was 622 points off.",
- "method": "caps-fit-v1",
+ "description": "The accuracy and game-rating constants the review service uses (docs/ENGINE.md, docs/review/game-review-method.md), fitted by services/review/scripts/calibrate.py to the reference accuracies of archived rated games. The game rating is the opponent's rating moved by the accuracy gap. `fit` says on how many games and how close they came on the games held out.",
+ "method": "caps-fit-v2",
  "depth": 18,
  "multipv": 2,
  "accuracy": {
@@ -9,7 +9,11 @@
   "c": 24.099243528165967,
   "w": 1.644805670620195e-07
  },
- "rating": null,
+ "rating": {
+  "r0": 19.78,
+  "r1": 0.99,
+  "r2": 3.78
+ },
  "fit": {
   "date": "2026-12-08",
   "games": 127,
@@ -20,6 +24,6 @@
    842,
    3071
   ],
-  "game_rating_mae_rejected": 622
+  "game_rating_mae": 77
  }
 }

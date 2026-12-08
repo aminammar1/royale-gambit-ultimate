@@ -92,12 +92,35 @@ def test_keys(game: dict[str, Any]) -> None:
 
 
 def test_game_rating() -> None:
-    rating = {"r0": 400.0, "r1": 20.0, "r2": 0.0}
-    assert grading.game_rating(80.0, 30, rating) == 2000
-    assert grading.game_rating(0.0, 30, rating) == 400
-    assert grading.game_rating(1000.0, 30, rating) == 3200  # kept to 100..3200
-    assert grading.game_rating(81.3, 30, rating) == 2050  # nearest 50
-    assert grading.game_rating(80.0, 30, None) is None
+    rating = {"r0": 20.0, "r1": 1.0, "r2": 4.0}
+    assert grading.game_rating(80.0, 70.0, 1500, rating) == 1550  # 1500 + 20 + 40 = 1560 → 1550
+    assert grading.game_rating(60.0, 90.0, 1500, rating) == 1400  # 1500 + 20 - 120 = 1400
+    assert grading.game_rating(100.0, 0.0, 3000, rating) == 3200  # kept to 100..3200
+    assert grading.game_rating(80.0, 70.0, None, rating) is None  # no opponent's rating, none
+    assert grading.game_rating(80.0, None, 1500, rating) is None
+    assert grading.game_rating(80.0, 70.0, 1500, None) is None
+
+
+def test_phase() -> None:
+    board = chess.Board()
+    assert grading.phase(board) == "opening"
+    board.set_fen("r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 4 11")
+    assert grading.phase(board) == "middlegame"  # past move 10
+    board.set_fen("4k3/8/8/8/8/8/8/R2QK1NR w - - 0 5")  # 4 pieces: an endgame however early
+    assert grading.phase(board) == "endgame"
+    board.set_fen("r3k2r/8/8/8/8/8/8/R2QKBNR w - - 0 6")  # 7 pieces, at most 10: middlegame
+    assert grading.phase(board) == "middlegame"
+
+
+def test_opening_and_phases_in_the_summary() -> None:
+    fen = chess.STARTING_FEN
+    moves = ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5"]
+    known = [[grading.Line({"cp": 30}, ["e2e4"])] for _ in range(len(moves) + 1)]
+    plies = grading.grade(fen, moves, known, LICHESS)
+    assert {p.phase for p in plies} == {"opening"}
+    summary = grading.summarize(fen, plies, known, LICHESS, None, elos=(1500, 1600))
+    assert summary.opening is not None and summary.opening["name"].startswith("Ruy Lopez")
+    assert summary.white.phases["opening"] == 100.0 and summary.white.phases["endgame"] is None
 
 
 def test_data_copies_match_contracts() -> None:

@@ -29,6 +29,7 @@ KEY = frozenset({"brilliant", "great", "miss", "mistake", "blunder"})
 # How bad a class is, for "the worse of" two.
 SEVERITY = {"best": 0, "excellent": 1, "good": 2, "inaccuracy": 3, "mistake": 4, "blunder": 5}
 VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}
+PHASES = ("opening", "middlegame", "endgame")
 
 type Score = dict[str, int]
 
@@ -63,6 +64,7 @@ class Ply:
     san: str
     uci: str
     cls: str
+    phase: str
     eval_before: Score
     eval_after: Score
     wp_before: float
@@ -78,6 +80,7 @@ class Side:
     accuracy: float | None = None
     game_rating: int | None = None
     counts: dict[str, int] = field(default_factory=dict)
+    phases: dict[str, float | None] = field(default_factory=lambda: dict.fromkeys(PHASES))
 
 
 @dataclass
@@ -85,6 +88,7 @@ class Summary:
     white: Side
     black: Side
     key_moments: list[int]
+    opening: dict[str, str] | None = None
 
 
 @cache
@@ -100,19 +104,45 @@ def calibration() -> Calibration:
 
 
 @cache
-def book() -> frozenset[str]:
-    """Every position of the lichess chess-openings table (contracts/fixtures/openings), by EPD."""
-    keys: set[str] = set()
+def openings() -> dict[str, dict[str, str] | None]:
+    """Every position of the lichess chess-openings table (contracts/fixtures/openings), by EPD:
+    the opening whose line ends there, or None for a position only passed through."""
+    named: dict[str, dict[str, str] | None] = {}
     for tsv in sorted((DATA / "openings").glob("*.tsv")):
         for row in tsv.read_text().splitlines()[1:]:
-            line = chess.pgn.read_game(io.StringIO(row.split("\t")[2]))
+            eco, name, pgn = row.split("\t")[:3]
+            line = chess.pgn.read_game(io.StringIO(pgn))
             if line is None:
                 continue
             board = line.board()
             for move in line.mainline_moves():
                 board.push(move)
-                keys.add(board.epd())
-    return frozenset(keys)
+                named.setdefault(board.epd(), None)
+            named[board.epd()] = {"eco": eco, "name": name}
+    return named
+
+
+def opening_of(start_fen: str, moves: list[str]) -> dict[str, str] | None:
+    """The opening of the deepest named position the game reaches in its first 40 moves."""
+    table, board, found = openings(), chess.Board(start_fen), None
+    for uci in moves[:80]:
+        board.push(chess.Move.from_uci(uci))
+        found = table.get(board.epd()) or found
+    return found
+
+
+def phase(board: chess.Board) -> str:
+    """The game's phase before a move (docs/ENGINE.md): the endgame once 6 or fewer queens,
+    rooks, bishops and knights are left; the opening for the first 10 moves while more than 10
+    are; the middlegame between."""
+    pieces = sum(
+        len(board.pieces(kind, color))
+        for kind in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN)
+        for color in chess.COLORS
+    )
+    if pieces <= 6:
+        return "endgame"
+    return "opening" if board.fullmove_number <= 10 and pieces > 10 else "middlegame"
 
 
 def game_key(start_fen: str, moves: list[str]) -> str:
@@ -182,10 +212,22 @@ def side_accuracies(
     return out[0], out[1]
 
 
-def game_rating(accuracy: float | None, moves: int, rating: dict[str, float] | None) -> int | None:
-    if accuracy is None or rating is None or moves < 1:
+def game_rating(
+    accuracy: float | None,
+    opponent_accuracy: float | None,
+    opponent_rating: int | None,
+    rating: dict[str, float] | None,
+) -> int | None:
+    """How strongly a side played, as a rating (docs/ENGINE.md): the opponent's rating, moved
+    by the gap between the two accuracies. Accuracy alone says little of strength (a stronger
+    opponent makes the game harder), so without the opponent's rating there is none."""
+    if accuracy is None or opponent_accuracy is None or opponent_rating is None or rating is None:
         return None
-    value = rating["r0"] + rating["r1"] * accuracy + rating["r2"] * math.log(moves)
+    value = (
+        rating["r0"]
+        + rating["r1"] * opponent_rating
+        + rating["r2"] * (accuracy - opponent_accuracy)
+    )
     return int(max(100, min(3200, round(value / 50) * 50)))
 
 
@@ -290,7 +332,7 @@ def grade(
     """Every move whose positions before and after are both known, in order. `drawn`: the game
     ended in a draw, so a draw by claim at its last position counts."""
     board = chess.Board(start_fen)
-    table = book()
+    table = openings()
     plies: list[Ply] = []
     in_book = True
     prev: chess.Move | None = None
@@ -363,6 +405,7 @@ def grade(
                 san=san,
                 uci=move.uci(),
                 cls=cls,
+                phase=phase(board),
                 eval_before=before_score,
                 eval_after=after_score,
                 wp_before=round(wp_before, 2),
@@ -385,8 +428,12 @@ def summarize(
     params: Params,
     rating: dict[str, float] | None,
     drawn_at: int | None = None,
+    elos: tuple[int | None, int | None] = (None, None),
+    moves: list[str] | None = None,
 ) -> Summary:
-    """`drawn_at`: the game's last position, when the game ended in a draw (see `grade`)."""
+    """`drawn_at`: the game's last position, when the game ended in a draw (see `grade`).
+    `elos`: White's and Black's ratings, from the PGN. `moves`: the whole game, for its opening
+    (the graded plies' when left out)."""
     board = chess.Board(start_fen)
     wps = []
     for i in range(len(plies) + 1):
@@ -395,8 +442,23 @@ def summarize(
             board.push(chess.Move.from_uci(plies[i].uci))
     white_acc, black_acc = side_accuracies(wps, chess.Board(start_fen).turn, params)
     sides = []
-    for color, acc in (("w", white_acc), ("b", black_acc)):
+    for color, acc, other, other_elo in (
+        ("w", white_acc, black_acc, elos[1]),
+        ("b", black_acc, white_acc, elos[0]),
+    ):
         own = [p for p in plies if p.color == color]
         counts = Counter(p.cls for p in own)
-        sides.append(Side(acc, game_rating(acc, len(own), rating), {c: counts[c] for c in CLASSES}))
-    return Summary(sides[0], sides[1], [p.ply for p in plies if p.cls in KEY])
+        phases: dict[str, float | None] = {}
+        for name in PHASES:
+            accs = [p.accuracy for p in own if p.phase == name]
+            phases[name] = round(statistics.fmean(accs), 1) if accs else None
+        sides.append(
+            Side(
+                acc,
+                game_rating(acc, other, other_elo, rating),
+                {c: counts[c] for c in CLASSES},
+                phases,
+            )
+        )
+    opening = opening_of(start_fen, moves if moves is not None else [p.uci for p in plies])
+    return Summary(sides[0], sides[1], [p.ply for p in plies if p.cls in KEY], opening)

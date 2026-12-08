@@ -33,6 +33,7 @@ def ply_json(p: grading.Ply) -> dict[str, Any]:
         "san": p.san,
         "uci": p.uci,
         "class": p.cls,
+        "phase": p.phase,
         "eval_before": p.eval_before,
         "eval_after": p.eval_after,
         "wp_before": p.wp_before,
@@ -48,7 +49,12 @@ def summary_json(s: grading.Summary) -> dict[str, Any]:
         d["accuracy"] = None if x.accuracy is None else round(x.accuracy, 1)
         return d
 
-    return {"white": side(s.white), "black": side(s.black), "key_moments": s.key_moments}
+    return {
+        "white": side(s.white),
+        "black": side(s.black),
+        "key_moments": s.key_moments,
+        "opening": s.opening,
+    }
 
 
 def grade(row: dict[str, Any], positions: list[Any]) -> tuple[list[Any], dict[str, Any]]:
@@ -63,8 +69,25 @@ def grade(row: dict[str, Any], positions: list[Any]) -> tuple[list[Any], dict[st
         cal.accuracy,
         cal.rating,
         len(row["moves"]) if drawn else None,
+        (row.get("white_elo"), row.get("black_elo")),
+        row["moves"],
     )
     return [ply_json(p) for p in plies], summary_json(summary)
+
+
+async def current(engine: AsyncEngine, row: dict[str, Any]) -> dict[str, Any]:
+    """A finished review as the current method computes it: computed again from the engine lines
+    it kept, and saved, when an older method computed it (contracts/openapi/review.yaml)."""
+    method = grading.calibration().method
+    if row["status"] != "done" or row["method"] == method:
+        return row
+    if "positions" not in row:
+        full = await store.get(engine, row["id"])
+        if full is None:
+            return row
+        row = full
+    plies, summary = grade(row, row["positions"])
+    return await store.regraded(engine, row["id"], method, plies, summary) or row
 
 
 async def analyse(client: httpx2.AsyncClient, fen: str, moves: list[list[str]]) -> list[Any]:

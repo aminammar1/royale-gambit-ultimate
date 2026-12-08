@@ -23,7 +23,9 @@ def synthetic(params: grading.Params, n: int) -> list[calibrate.Sample]:
         white, black = grading.side_accuracies(wps, True, params)
         assert white is not None and black is not None
         s.update(white_acc=white, black_acc=black)
-        s.update(white_rating=round(300 + 20 * white), black_rating=round(300 + 20 * black))
+        # Each side's rating is the other's moved 4 points a point of accuracy gap.
+        black_rating = rng.randrange(800, 2400)
+        s.update(white_rating=round(black_rating + 4 * (white - black)), black_rating=black_rating)
         out.append(s)
     return out
 
@@ -35,4 +37,4 @@ def test_fit_recovers_known_constants() -> None:
     rating = calibrate.fit_rating(samples, found)
     acc_mae, rating_mae = calibrate.errors(samples, found, rating)
     assert acc_mae < 0.1
-    assert abs(rating["r1"] - 20) < 1 and rating_mae < 30
+    assert abs(rating["r1"] - 1) < 0.01 and abs(rating["r2"] - 4) < 0.1 and rating_mae < 30

@@ -2,28 +2,81 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://royale-gambit.dev/contracts/events/review.completed.schema.json",
   "title": "review.completed",
-  "description": "`data` of the event review publishes once a review is done (not when it failed or was cancelled). Consumers (games, coach) fetch the plies from review if they need them.",
+  "description": "`data` of the event review publishes once a review is done (not when it failed or was cancelled). Consumers (games, coach) fetch the plies from review if they need them. Published again, naming the game, when a finished review is asked again with a Library game it did not name.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["review_id", "user_id", "key", "method", "white", "black", "completed_at"],
+  "required": [
+    "review_id",
+    "user_id",
+    "key",
+    "method",
+    "white",
+    "black",
+    "completed_at"
+  ],
   "properties": {
-    "review_id": { "type": "string", "format": "uuid" },
-    "user_id": { "type": "string", "format": "uuid", "description": "The owner, the JWT `sub`" },
-    "key": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The game's key (contracts/openapi/review.yaml)" },
-    "method": { "type": "string" },
-    "white": { "$ref": "#/$defs/side" },
-    "black": { "$ref": "#/$defs/side" },
-    "completed_at": { "type": "string", "format": "date-time" }
+    "review_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The owner, the JWT `sub`"
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The game's key (contracts/openapi/review.yaml)"
+    },
+    "method": {
+      "type": "string"
+    },
+    "white": {
+      "$ref": "#/$defs/side"
+    },
+    "black": {
+      "$ref": "#/$defs/side"
+    },
+    "completed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "game_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The owner's Library game reviewed (games), when the review named one"
+    }
   },
   "$defs": {
     "side": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["accuracy", "game_rating", "counts"],
+      "required": [
+        "accuracy",
+        "game_rating",
+        "counts"
+      ],
       "properties": {
-        "accuracy": { "type": ["number", "null"] },
-        "game_rating": { "type": ["integer", "null"] },
-        "counts": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } }
+        "accuracy": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "game_rating": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       }
     }
   }

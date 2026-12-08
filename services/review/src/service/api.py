@@ -4,8 +4,10 @@ import asyncio
 import io
 import json
 import logging
+import re
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 import chess
@@ -15,7 +17,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from service import grading, store
+from service import grading, stats, store, worker
 from service.auth import Owner
 from service.problems import Problem, problem
 
@@ -31,6 +33,7 @@ router = APIRouter()
 class NewReview(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     pgn: Annotated[str, Field(min_length=1, max_length=100_000)]
+    game_id: Annotated[uuid.UUID | None, Field(strict=False)] = None
 
 
 def _engine(request: Request) -> AsyncEngine:
@@ -41,6 +44,37 @@ def _engine(request: Request) -> AsyncEngine:
 def _name(value: str | None) -> str:
     # Postgres text cannot hold NUL; names are short.
     return (value or "?").replace("\x00", "")[:100] or "?"
+
+
+def _elo(value: str | None) -> int | None:
+    return int(value) if value and value.isdigit() and 0 < int(value) < 4000 else None
+
+
+def speed_of(time_control: str | None) -> str | None:
+    """Lichess's speed for a PGN TimeControl ("600+5"; "1/86400" is days a move)."""
+    if not time_control:
+        return None
+    if re.fullmatch(r"1/\d+", time_control):
+        return "correspondence"
+    found = re.fullmatch(r"(\d+)(?:\+(\d+))?", time_control)
+    if found is None:
+        return None
+    length = int(found[1]) + 40 * int(found[2] or 0)
+    if length < 180:
+        return "bullet"
+    if length < 480:
+        return "blitz"
+    return "rapid" if length < 1500 else "classical"
+
+
+def played_at(headers: chess.pgn.Headers) -> datetime | None:
+    """UTCDate and UTCTime, else Date at noon; None when the date is not whole."""
+    day = headers.get("UTCDate") or headers.get("Date") or ""
+    time = headers.get("UTCTime", "12:00:00") if headers.get("UTCDate") else "12:00:00"
+    try:
+        return datetime.strptime(f"{day} {time}", "%Y.%m.%d %H:%M:%S").replace(tzinfo=UTC)
+    except ValueError:
+        return None
 
 
 def parse(pgn: str) -> dict[str, Any]:
@@ -73,6 +107,10 @@ def parse(pgn: str) -> dict[str, Any]:
         "white": _name(game.headers.get("White")),
         "black": _name(game.headers.get("Black")),
         "result": result if result in RESULTS else "*",
+        "white_elo": _elo(game.headers.get("WhiteElo")),
+        "black_elo": _elo(game.headers.get("BlackElo")),
+        "speed": speed_of(game.headers.get("TimeControl")),
+        "played_at": played_at(game.headers),
     }
 
 
@@ -82,8 +120,13 @@ def review_json(row: dict[str, Any]) -> dict[str, Any]:
         "key": row["key"],
         "status": row["status"],
         "start_fen": row["start_fen"],
+        "game_id": None if row["game_id"] is None else str(row["game_id"]),
         "white": row["white"],
         "black": row["black"],
+        "white_elo": row["white_elo"],
+        "black_elo": row["black_elo"],
+        "speed": row["speed"],
+        "played_at": None if row["played_at"] is None else row["played_at"].isoformat(),
         "result": row["result"],
         "depth": row["depth"],
         "method": row["method"],
@@ -100,9 +143,10 @@ def review_json(row: dict[str, Any]) -> dict[str, Any]:
 
 @router.post("/v1/reviews", response_model=None)
 async def create_review(body: NewReview, owner: Owner, request: Request) -> JSONResponse:
-    game = parse(body.pgn)
+    game = {**parse(body.pgn), "game_id": body.game_id}
     cal = grading.calibration()
     row, queued = await store.create(_engine(request), owner, game, cal.method, cal.depth)
+    row = await worker.current(_engine(request), row)
     status = 202 if queued else 200
     headers = {"Location": f"/v1/reviews/{row['id']}"} if queued else None
     return JSONResponse(review_json(row), status_code=status, headers=headers)
@@ -114,7 +158,11 @@ async def list_reviews(
     request: Request,
     keys: Annotated[str, Query(pattern=r"^[0-9a-f]{64}(,[0-9a-f]{64}){0,99}$")],
 ) -> dict[str, Any]:
-    rows = await store.finished(_engine(request), owner, keys.split(","))
+    engine = _engine(request)
+    rows = [
+        await worker.current(engine, r)
+        for r in await store.finished(engine, owner, keys.split(","))
+    ]
     return {
         "reviews": [
             {
@@ -129,11 +177,26 @@ async def list_reviews(
     }
 
 
+@router.get("/v1/reviews/stats")
+async def review_stats(
+    owner: Owner,
+    request: Request,
+    names: Annotated[str, Query(min_length=1, max_length=2000)],
+    recent: Annotated[int, Query(ge=0, le=200)] = 50,
+) -> dict[str, Any]:
+    wanted = [n.strip() for n in names.split(",") if n.strip()]
+    if not 1 <= len(wanted) <= 20:
+        raise Problem(400, "invalid-request", "names: 1 to 20 names, comma-separated")
+    engine = _engine(request)
+    rows = [await worker.current(engine, r) for r in await store.of_player(engine, owner, wanted)]
+    return stats.summarize(rows, wanted, recent)
+
+
 async def _own(request: Request, owner: uuid.UUID, review_id: uuid.UUID) -> dict[str, Any]:
     row = await store.owned(_engine(request), owner, review_id)
     if row is None:
         raise HTTPException(404, "no review with this id")
-    return row
+    return await worker.current(_engine(request), row)
 
 
 def _event(name: str, data: Any) -> bytes:
@@ -173,6 +236,7 @@ async def _poll(request: Request, row: dict[str, Any]) -> AsyncIterator[bytes]:
             idle = 0.0
         sent = len(plies)
         if row["status"] not in store.LIVE:
+            row = await worker.current(engine, row)
             yield _event("done", review_json(row))
             return
         await asyncio.sleep(poll)

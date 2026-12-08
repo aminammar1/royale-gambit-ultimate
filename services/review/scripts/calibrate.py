@@ -19,7 +19,6 @@ import argparse
 import asyncio
 import io
 import json
-import math
 import random
 import sys
 from datetime import UTC, date, datetime
@@ -66,14 +65,17 @@ def fit_accuracy(samples: list[Sample]) -> grading.Params:
 
 
 def rating_rows(samples: list[Sample], p: grading.Params) -> tuple[np.ndarray, np.ndarray]:
+    """Per side: 1, the opponent's rating, the accuracy gap; and the side's own rating."""
     rows, ratings = [], []
     for s in samples:
-        for acc, moves, rating in zip(
-            accuracies(s, p), s["moves"], (s["white_rating"], s["black_rating"]), strict=True
+        white, black = accuracies(s, p)
+        for acc, other, own, opponent in (
+            (white, black, s["white_rating"], s["black_rating"]),
+            (black, white, s["black_rating"], s["white_rating"]),
         ):
-            if acc is not None and moves > 0:
-                rows.append([1.0, acc, math.log(moves)])
-                ratings.append(float(rating))
+            if acc is not None and other is not None:
+                rows.append([1.0, float(opponent), acc - other])
+                ratings.append(float(own))
     return np.array(rows), np.array(ratings)
 
 
@@ -89,7 +91,7 @@ def errors(
     """Mean absolute error of the accuracies and of the game ratings."""
     acc = float(np.mean(np.abs(residuals(np.array([p.a, p.b, p.c, p.w]), samples))))
     x, y = rating_rows(samples, p)
-    guess = [grading.game_rating(row[1], round(math.exp(row[2])), rating) or 0 for row in x]
+    guess = [grading.game_rating(row[2], 0.0, round(row[1]), rating) or 0 for row in x]
     return acc, float(np.mean(np.abs(np.array(guess) - y)))
 
 
@@ -196,7 +198,7 @@ def main() -> None:
             "fitted by services/review/scripts/calibrate.py to the accuracies Chess.com's public "
             "API gives archived games. `fit` says on how many and how close they came."
         ),
-        "method": "caps-fit-v1",
+        "method": "caps-fit-v2",
         "depth": cal.depth,
         "multipv": cal.multipv,
         "accuracy": {"a": params.a, "b": params.b, "c": params.c, "w": params.w},

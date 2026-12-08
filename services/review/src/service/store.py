@@ -17,9 +17,14 @@ LIVE = ("queued", "running")
 
 def empty_summary() -> dict[str, Any]:
     def side() -> dict[str, Any]:
-        return {"accuracy": None, "game_rating": None, "counts": dict.fromkeys(grading.CLASSES, 0)}
+        return {
+            "accuracy": None,
+            "game_rating": None,
+            "counts": dict.fromkeys(grading.CLASSES, 0),
+            "phases": dict.fromkeys(grading.PHASES),
+        }
 
-    return {"white": side(), "black": side(), "key_moments": []}
+    return {"white": side(), "black": side(), "key_moments": [], "opening": None}
 
 
 async def add_event(conn: AsyncConnection, kind: str, data: dict[str, Any]) -> None:
@@ -56,8 +61,10 @@ async def create(
             await conn.execute(
                 text(
                     "INSERT INTO reviews (id, user_id, key, start_fen, moves, white, black, result,"
-                    " status, method, depth, summary) VALUES (:id, :user, :key, :fen, :moves,"
-                    " :white, :black, :result, 'queued', :method, :depth, CAST(:summary AS jsonb))"
+                    " white_elo, black_elo, speed, played_at, game_id, status, method, depth,"
+                    " summary) VALUES (:id, :user, :key, :fen, :moves, :white, :black, :result,"
+                    " :white_elo, :black_elo, :speed, :played_at, :game_id, 'queued', :method,"
+                    " :depth, CAST(:summary AS jsonb))"
                     " ON CONFLICT (user_id, key) DO NOTHING RETURNING *"
                 ),
                 {
@@ -76,22 +83,55 @@ async def create(
         row = (
             await conn.execute(
                 text(
-                    "UPDATE reviews SET status = 'queued', error = NULL, updated_at = now()"
+                    "UPDATE reviews SET status = 'queued', error = NULL, updated_at = now(),"
+                    " game_id = COALESCE(game_id, CAST(:game_id AS uuid))"
                     " WHERE user_id = :user AND key = :key AND status IN ('failed', 'cancelled')"
                     " RETURNING *"
                 ),
-                {"user": owner, "key": game["key"]},
+                {"user": owner, "key": game["key"], "game_id": game["game_id"]},
             )
         ).first()
         if row is not None:
             await add_event(conn, "review.requested", _requested(row.id, owner))
             return dict(row._mapping), True
+        # Left as it is, but for what this PGN tells that the first did not: a rating the game
+        # rating needs (the review is then computed again, `stale`), the speed, the date, the
+        # Library game (a finished review then says so again in review.completed).
+        named = (
+            await conn.execute(
+                text(
+                    "SELECT game_id IS NULL AND CAST(:game_id AS uuid) IS NOT NULL"
+                    " FROM reviews WHERE user_id = :user AND key = :key"
+                ),
+                {"user": owner, "key": game["key"], "game_id": game["game_id"]},
+            )
+        ).scalar()
         row = (
             await conn.execute(
-                text("SELECT * FROM reviews WHERE user_id = :user AND key = :key"),
-                {"user": owner, "key": game["key"]},
+                text(
+                    "UPDATE reviews SET method = CASE"
+                    " WHEN (white_elo IS NULL AND CAST(:white_elo AS int) IS NOT NULL)"
+                    " OR (black_elo IS NULL AND CAST(:black_elo AS int) IS NOT NULL)"
+                    " THEN 'stale' ELSE method END,"
+                    " white_elo = COALESCE(white_elo, CAST(:white_elo AS int)),"
+                    " black_elo = COALESCE(black_elo, CAST(:black_elo AS int)),"
+                    " speed = COALESCE(speed, CAST(:speed AS text)),"
+                    " played_at = COALESCE(played_at, CAST(:played_at AS timestamptz)),"
+                    " game_id = COALESCE(game_id, CAST(:game_id AS uuid))"
+                    " WHERE user_id = :user AND key = :key RETURNING *"
+                ),
+                {
+                    "user": owner,
+                    "key": game["key"],
+                    **{
+                        k: game[k]
+                        for k in ("white_elo", "black_elo", "speed", "played_at", "game_id")
+                    },
+                },
             )
         ).one()
+        if named and row.status == "done":
+            await add_event(conn, "review.completed", completed(dict(row._mapping), row.summary))
         return dict(row._mapping), False
 
 
@@ -116,12 +156,53 @@ async def finished(
     async with engine.connect() as conn:
         rows = await conn.execute(
             text(
-                "SELECT id, key, method, summary FROM reviews"
+                "SELECT id, key, status, method, summary FROM reviews"
                 " WHERE user_id = :user AND key = ANY(:keys) AND status = 'done'"
             ),
             {"user": owner, "keys": list(keys)},
         )
         return [dict(r._mapping) for r in rows]
+
+
+async def of_player(
+    engine: AsyncEngine, owner: uuid.UUID, names: Sequence[str]
+) -> list[dict[str, Any]]:
+    """The owner's finished reviews of games where one of `names` sat at a side (case ignored),
+    without the engine lines."""
+    async with engine.connect() as conn:
+        rows = await conn.execute(
+            text(
+                "SELECT id, key, status, white, black, result, white_elo, black_elo, speed,"
+                " played_at, created_at, method, summary FROM reviews"
+                " WHERE user_id = :user AND status = 'done'"
+                " AND (lower(white) = ANY(:names) OR lower(black) = ANY(:names))"
+            ),
+            {"user": owner, "names": [n.lower() for n in names]},
+        )
+        return [dict(r._mapping) for r in rows]
+
+
+async def regraded(
+    engine: AsyncEngine, review_id: uuid.UUID, method: str, plies: list[Any], summary: Any
+) -> dict[str, Any] | None:
+    """Saves a finished review computed again by the current method."""
+    async with engine.begin() as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "UPDATE reviews SET method = :method, plies = CAST(:plies AS jsonb),"
+                    " summary = CAST(:summary AS jsonb), updated_at = now()"
+                    " WHERE id = :id AND status = 'done' RETURNING *"
+                ),
+                {
+                    "id": review_id,
+                    "method": method,
+                    "plies": json.dumps(plies),
+                    "summary": json.dumps(summary),
+                },
+            )
+        ).first()
+    return None if row is None else dict(row._mapping)
 
 
 async def cancel(engine: AsyncEngine, review_id: uuid.UUID) -> None:
@@ -163,10 +244,11 @@ async def progress(
             text(
                 "UPDATE reviews SET positions = CAST(:positions AS jsonb),"
                 " plies = CAST(:plies AS jsonb), summary = CAST(:summary AS jsonb),"
-                " updated_at = now() WHERE id = :id AND status = 'running'"
+                " method = :method, updated_at = now() WHERE id = :id AND status = 'running'"
             ),
             {
                 "id": review_id,
+                "method": grading.calibration().method,
                 "positions": json.dumps(positions),
                 "plies": json.dumps(plies),
                 "summary": json.dumps(summary),
@@ -185,19 +267,28 @@ async def finish(engine: AsyncEngine, row: dict[str, Any], summary: dict[str, An
             {"id": row["id"]},
         )
         if result.rowcount == 1:
-            await add_event(
-                conn,
-                "review.completed",
-                {
-                    "review_id": str(row["id"]),
-                    "user_id": str(row["user_id"]),
-                    "key": row["key"],
-                    "method": row["method"],
-                    "white": summary["white"],
-                    "black": summary["black"],
-                    "completed_at": datetime.now(UTC).isoformat(),
-                },
-            )
+            await add_event(conn, "review.completed", completed(row, summary))
+
+
+def _event_side(side: dict[str, Any]) -> dict[str, Any]:
+    return {k: side[k] for k in ("accuracy", "game_rating", "counts")}
+
+
+def completed(row: dict[str, Any], summary: dict[str, Any]) -> dict[str, Any]:
+    """review.completed's data (contracts/events/review.completed.schema.json)."""
+    data = {
+        "review_id": str(row["id"]),
+        "user_id": str(row["user_id"]),
+        "key": row["key"],
+        "method": row["method"],
+        # The sides keep the event's first shape.
+        "white": _event_side(summary["white"]),
+        "black": _event_side(summary["black"]),
+        "completed_at": datetime.now(UTC).isoformat(),
+    }
+    if row.get("game_id") is not None:
+        data["game_id"] = str(row["game_id"])
+    return data
 
 
 async def fail(engine: AsyncEngine, review_id: uuid.UUID, error: str) -> None:

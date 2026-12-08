@@ -113,7 +113,7 @@ def test_review_fills_in_live_then_reopens(stack: tuple[TestClient, Analysis, Se
     assert r.status_code == 202, r.text
     review = r.json()
     assert r.headers["location"] == f"/v1/reviews/{review['id']}"
-    assert review["total_plies"] == 7 and review["method"] == "caps-fit-v1"
+    assert review["total_plies"] == 7 and review["method"] == grading.calibration().method
 
     events = follow(client, review["id"], owner)
     plies = [data for name, data in events if name == "ply"]
@@ -252,31 +252,131 @@ def test_a_broken_stream_ends_with_an_error_event(
 
 def test_completed_event_published_once(stack: tuple[TestClient, Analysis, Settings]) -> None:
     client, _, settings = stack
-    c, owner = case("greek-gift"), uuid.uuid4()
+    c, owner, game_id = case("greek-gift"), uuid.uuid4(), str(uuid.uuid4())
 
     async def listen() -> list[Any]:
         conn = await aio_pika.connect(settings.rabbitmq_url)
         channel = await conn.channel()
         q = await channel.declare_queue(exclusive=True)
         await q.bind("rg.events", "review.completed")
+
+        async def take(review_id: str) -> list[Any]:
+            got: list[Any] = []
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                msg = await q.get(fail=False)
+                if msg is None:
+                    await asyncio.sleep(0.1)
+                    continue
+                await msg.ack()
+                event = json.loads(msg.body)
+                if event["data"]["review_id"] == review_id:
+                    got.append(event)
+                    deadline = min(deadline, time.monotonic() + 1.5)  # and no second copy
+            return got
+
         review = client.post("/v1/reviews", json={"pgn": pgn(c)}, headers=auth(owner)).json()
-        got: list[Any] = []
-        deadline = time.monotonic() + 15
-        while time.monotonic() < deadline:
-            msg = await q.get(fail=False)
-            if msg is None:
-                await asyncio.sleep(0.1)
-                continue
-            await msg.ack()
-            event = json.loads(msg.body)
-            if event["data"]["review_id"] == review["id"]:
-                got.append(event)
-                deadline = min(deadline, time.monotonic() + 1.5)  # and no second copy
+        got = await take(review["id"])
+        # Asked again from the Library: the finished review names the game, once.
+        named = {"pgn": pgn(c), "game_id": game_id}
+        assert client.post("/v1/reviews", json=named, headers=auth(owner)).status_code == 200
+        assert client.post("/v1/reviews", json=named, headers=auth(owner)).status_code == 200
+        got += await take(review["id"])
         await conn.close()
         return got
 
     events = asyncio.run(listen())
-    assert len(events) == 1
+    assert len(events) == 2
     data = events[0]["data"]
     assert data["user_id"] == str(owner) and data["white"]["counts"]["brilliant"] == 1
+    assert "game_id" not in data and set(data["white"]) == {"accuracy", "game_rating", "counts"}
+    assert events[1]["data"]["game_id"] == game_id
     assert len(events[0]["trace_id"]) == 32
+
+
+@pytest.mark.parametrize(
+    ("tc", "speed"),
+    [
+        ("60+0", "bullet"),
+        ("120+1", "bullet"),
+        ("180+0", "blitz"),
+        ("300+3", "blitz"),
+        ("600+0", "rapid"),
+        ("900+10", "rapid"),
+        ("1800+0", "classical"),
+        ("1/86400", "correspondence"),
+        ("-", None),
+        (None, None),
+    ],
+)
+def test_speed_of_a_time_control(tc: str | None, speed: str | None) -> None:
+    assert api.speed_of(tc) == speed
+
+
+def test_stats_sum_up_the_players_games(stack: tuple[TestClient, Analysis, Settings]) -> None:
+    client, _, _ = stack
+    c, owner = case("scholars-mate"), uuid.uuid4()
+    tags = (
+        '[White "Me"]\n[Black "Them"]\n[Result "1-0"]\n[WhiteElo "1500"]\n[BlackElo "1480"]\n'
+        '[TimeControl "300+0"]\n[UTCDate "2026.12.01"]\n[UTCTime "18:30:00"]\n\n'
+    )
+    review = client.post(
+        "/v1/reviews", json={"pgn": tags + " ".join(c["sans"]) + " 1-0"}, headers=auth(owner)
+    ).json()
+    assert review["white_elo"] == 1500 and review["speed"] == "blitz"
+    assert review["played_at"] == "2026-12-01T18:30:00+00:00" and review["game_id"] is None
+    done = wait_status(client, review["id"], owner, "done")
+    white = done["summary"]["white"]
+    assert white["game_rating"] is not None and white["phases"]["opening"] is not None
+    assert {p["phase"] for p in done["plies"]} == {"opening"}
+    assert done["summary"]["opening"] is not None
+
+    stats = client.get("/v1/reviews/stats?names=me,nobody", headers=auth(owner)).json()
+    assert stats["games"] == 1 and stats["white"] == {"games": 1, "accuracy": white["accuracy"]}
+    assert stats["black"]["games"] == 0 and set(stats["speeds"]) == {"blitz"}
+    assert stats["recent"][0]["color"] == "w" and stats["recent"][0]["opponent"] == "Them"
+    assert stats["openings"][0]["score"] == 1.0
+    assert stats["counts"] == white["counts"]
+    # Seen from Black's side.
+    theirs = client.get("/v1/reviews/stats?names=THEM", headers=auth(owner)).json()
+    assert theirs["recent"][0]["color"] == "b" and theirs["openings"][0]["score"] == 0.0
+    # Another owner's stats hold none of it; names are needed.
+    other = client.get("/v1/reviews/stats?names=me", headers=auth(uuid.uuid4())).json()
+    assert other["games"] == 0 and other["accuracy"] is None
+    assert client.get("/v1/reviews/stats?names=,", headers=auth(owner)).status_code == 400
+
+
+def test_an_older_method_is_computed_again(
+    stack: tuple[TestClient, Analysis, Settings],
+) -> None:
+    client, _, settings = stack
+    c, owner = case("scholars-mate"), uuid.uuid4()
+    review = client.post("/v1/reviews", json={"pgn": pgn(c)}, headers=auth(owner)).json()
+    done = wait_status(client, review["id"], owner, "done")
+    assert done["summary"]["white"]["game_rating"] is None  # no ratings in this PGN
+
+    async def age() -> None:
+        engine = make_engine(settings.database_url)
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "UPDATE reviews SET method = 'caps-fit-v1', plies = '[]',"
+                    " summary = summary #- '{white,phases}' WHERE id = :id"
+                ),
+                {"id": uuid.UUID(review["id"])},
+            )
+        await engine.dispose()
+
+    asyncio.run(age())
+    again = client.get(f"/v1/reviews/{review['id']}", headers=auth(owner)).json()
+    assert again["method"] == grading.calibration().method
+    assert again["plies"] == done["plies"] and again["summary"] == done["summary"]
+
+    # The same game with ratings: kept, and computed again with them.
+    rated = '[White "W"]\n[Black "B"]\n[WhiteElo "1200"]\n[BlackElo "1300"]\n\n'
+    body = client.post(
+        "/v1/reviews", json={"pgn": rated + " ".join(c["sans"]) + " *"}, headers=auth(owner)
+    )
+    assert body.status_code == 200 and body.json()["id"] == review["id"]
+    assert body.json()["black_elo"] == 1300
+    assert body.json()["summary"]["white"]["game_rating"] is not None
