@@ -9,6 +9,7 @@ import { Portrait } from "../../ui/Portrait";
 import { Kicker } from "../../ui/Kicker";
 import { DailyPuzzle, useDailyPuzzle } from "../puzzles/DailyPuzzle";
 import { dayMonth, printedResult, useOpenGame } from "../profile/ProfilePage";
+import { AccuracyPair } from "../review/AccuracyPair";
 import { useAccuracies } from "../review/useAccuracies";
 import { useMyGames } from "../profile/myGames";
 import { useAccountSyncOnOpen } from "../profile/sync";
@@ -166,21 +167,19 @@ export function HomePage() {
                       {printedResult(g.result)}
                     </td>
                     <td className="py-3 pl-4 text-right align-top whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => void openReview(g)}
-                        className="label text-ink underline-offset-4 hover:underline"
-                        title={accuracies.get(g.key) ? "Accuracy, White · Black: open the review" : "Review the game"}
-                      >
-                        {accuracies.get(g.key) ? (
-                          <span className="numeric">
-                            {accuracies.get(g.key)?.white?.toFixed(1) ?? "—"} ·{" "}
-                            {accuracies.get(g.key)?.black?.toFixed(1) ?? "—"}
-                          </span>
-                        ) : (
-                          "Review"
-                        )}
-                      </button>
+                      {(() => {
+                        const acc = accuracies.get(g.key);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => void openReview(g)}
+                            className={acc ? "hover:underline" : "label text-ink underline-offset-4 hover:underline"}
+                            title={acc ? undefined : "Review the game"}
+                          >
+                            {acc ? <AccuracyPair accuracies={acc} side={g.side} /> : "Review"}
+                          </button>
+                        );
+                      })()}
                     </td>
                   </tr>
                 ))}

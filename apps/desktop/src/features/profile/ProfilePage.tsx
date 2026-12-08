@@ -1,3 +1,4 @@
+import { AccuracyPair } from "../review/AccuracyPair";
 import { useAccuracies } from "../review/useAccuracies";
 import { X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -809,22 +810,24 @@ export function ProfilePage() {
                       <span className="sr-only">{g.outcome}, </span>
                       <span className={g.outcome === "win" ? "font-semibold" : ""}>{printedResult(g.result)}</span>
                     </td>
-                    <td className="py-3 pl-6 text-right">
-                      <button
-                        type="button"
-                        className="label text-ink underline underline-offset-4"
-                        onClick={() => void open(g)}
-                        aria-label={`Review the game against ${g.opponent}, ${dayMonth(g.playedAt)}`}
-                      >
-                        {accuracies.get(g.key) ? (
-                          <span className="numeric no-underline" title="Accuracy, White · Black">
-                            {accuracies.get(g.key)?.white?.toFixed(1) ?? "—"} ·{" "}
-                            {accuracies.get(g.key)?.black?.toFixed(1) ?? "—"}
-                          </span>
-                        ) : (
-                          "Review"
-                        )}
-                      </button>
+                    <td className="py-3 pl-6 text-right whitespace-nowrap">
+                      {(() => {
+                        const acc = accuracies.get(g.key);
+                        return (
+                          <button
+                            type="button"
+                            className={
+                              acc ? "align-middle hover:underline" : "label text-ink underline underline-offset-4"
+                            }
+                            onClick={() => void open(g)}
+                            aria-label={
+                              acc ? undefined : `Review the game against ${g.opponent}, ${dayMonth(g.playedAt)}`
+                            }
+                          >
+                            {acc ? <AccuracyPair accuracies={acc} side={g.side} /> : "Review"}
+                          </button>
+                        );
+                      })()}
                     </td>
                   </tr>
                 ))}
