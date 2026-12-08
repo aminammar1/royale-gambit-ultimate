@@ -19,6 +19,10 @@ export type AccountRatings = components["schemas"]["AccountRatings"];
 /** What an import takes besides the account: its years and its newest how many games. */
 export type ImportOptions = { from_year?: number; to_year?: number; max_games?: number };
 export type Speed = components["schemas"]["Speed"];
+/** A database: games kept apart from the archive. */
+export type Collection = components["schemas"]["Collection"];
+/** The archive's drawers counted. */
+export type Shelves = components["schemas"]["Shelves"];
 /** A rating pool: a speed, or Chess960, rated apart whatever its clock. */
 export type RatingPool = components["schemas"]["RatingPool"];
 export type Sort = "newest" | "oldest" | "rating" | "longest" | "shortest";
@@ -37,6 +41,8 @@ export type Search = {
   reviewed?: boolean;
   from?: string;
   to?: string;
+  /** A database's games; the archive's when left out. */
+  collection?: string;
   /** Newest first when left out. */
   sort?: Sort;
   limit?: number;
@@ -59,6 +65,7 @@ export function searchQuery(s: Search): string {
   add("source", s.source);
   add("speed", s.speed);
   add("variant", s.variant);
+  add("collection", s.collection);
   add("reviewed", s.reviewed === undefined ? undefined : String(s.reviewed));
   add("from", s.from);
   add("to", s.to);
@@ -83,7 +90,18 @@ export function createGamesApi(api: ApiClient) {
     search: (s: Search) => api.get<GamePage>(`/v1/games${searchQuery(s)}`),
     get: (id: string) => api.get<Game>(`/v1/games/${encodeURIComponent(id)}`),
     /** Saves one or many games from PGN; bad ones come back in `rejected`. */
-    save: (pgn: string) => api.post<SaveResult>("/v1/games", { pgn }),
+    save: (pgn: string, collection?: string) =>
+      api.post<SaveResult>("/v1/games", collection ? { pgn, collection_id: collection } : { pgn }),
+    /** The archive's drawers: the player's own games (`names`) by source and opening, the players. */
+    shelves: (names: readonly string[]) =>
+      api.get<Shelves>(`/v1/games/shelves?names=${encodeURIComponent(names.slice(0, 20).join(","))}`),
+    collections: async () => (await api.get<{ collections: Collection[] }>("/v1/collections")).collections,
+    createCollection: (name: string) => api.post<Collection>("/v1/collections", { name }),
+    renameCollection: (id: string, name: string) =>
+      api.patch<Collection>(`/v1/collections/${encodeURIComponent(id)}`, { name }),
+    /** Deletes a database and its games; how many games went. */
+    removeCollection: async (id: string) =>
+      (await api.del<{ deleted: number }>(`/v1/collections/${encodeURIComponent(id)}`))?.deleted ?? 0,
     stats: (player: string) => api.get<PlayerStats>(`/v1/games/stats?player=${encodeURIComponent(player)}`),
     /** How many games the archive holds, and the space they take on the server. */
     storage: () => api.get<Storage>("/v1/games/storage"),
