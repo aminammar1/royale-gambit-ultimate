@@ -3,8 +3,8 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-const { summaries } = vi.hoisted(() => ({ summaries: vi.fn() }));
-vi.mock("../../api", () => ({ review: { summaries } }));
+const { summaries, create, get } = vi.hoisted(() => ({ summaries: vi.fn(), create: vi.fn(), get: vi.fn() }));
+vi.mock("../../api", () => ({ review: { summaries, create }, games: { get } }));
 
 import { gameKey } from "../../api/review";
 import { useSession } from "../../api/auth/session";
@@ -46,6 +46,26 @@ describe("useAccuracies", () => {
     await waitFor(() => expect(result.current.get("b")).toEqual({ white: 90, black: null }));
     expect(result.current.get("c")).toBeUndefined();
     expect(summaries).not.toHaveBeenCalled(); // a guest asks nobody
+  });
+
+  it("shows the review the account filed on an imported game, from any computer", () => {
+    const list = [{ ...game("a", { id: "lib-2" }), review: { white: 77.1, black: 68.9 } }];
+    const { result } = renderHook(() => useAccuracies(list));
+    expect(result.current.get("a")).toEqual({ white: 77.1, black: 68.9 });
+  });
+
+  it("files on the account a Library game reviewed only on this computer, once", async () => {
+    useSession.setState({ status: "signedIn" });
+    useSettings.setState({ reviewed: { "game:lib-3": { id: "r3", white: 80, black: 70 } } });
+    get.mockResolvedValue({ pgn: '[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n1. e4 e5 1-0' });
+    create.mockResolvedValue({});
+    const list = [game("a", { id: "lib-3" }), { ...game("b", { id: "lib-4" }), review: { white: 1, black: 2 } }];
+    const { rerender } = renderHook(() => useAccuracies(list));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0][1]).toBe("lib-3");
+    expect(create.mock.calls[0][0]).toContain("1. e4 e5");
+    rerender();
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it("asks the server, signed in, for the games whose moves are at hand", async () => {

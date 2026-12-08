@@ -29,7 +29,8 @@ export const useBulkReview = create<BulkState>(() => ({ waiting: {}, asked: 0, f
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-async function pgnOf(g: MyGame): Promise<string | undefined> {
+/** The game's moves as the review service takes them; none for a game it cannot review. */
+export async function pgnOf(g: MyGame): Promise<string | undefined> {
   const text = "pgn" in g.open ? g.open.pgn : (await games.get(g.open.id)).pgn;
   const result = load(text);
   if (!result.ok || result.game.variant === "chess960" || result.game.plies.length === 0) return undefined;
