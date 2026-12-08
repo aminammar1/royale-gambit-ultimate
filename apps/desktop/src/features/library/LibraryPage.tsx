@@ -691,6 +691,8 @@ function DatabaseCard({
       setError(err.kind === "problem" && err.status === 409 ? "You already have a database of that name." : say(err));
     }
   }
+  // One height for every action, whichever component draws it.
+  const act = "inline-flex h-9 items-center";
   const field =
     "rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1.5 font-body text-[length:var(--text-md)] text-ink focus:border-ink focus:outline-none";
   return (
@@ -728,12 +730,12 @@ function DatabaseCard({
             value={naming}
             onChange={(e) => setNaming(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && setNaming(undefined)}
-            className={`min-w-0 flex-1 ${field}`}
+            className={`h-9 min-w-0 flex-1 ${field}`}
           />
-          <Button type="submit" variant="primary" className="py-1.5">
+          <Button type="submit" variant="primary" className={act}>
             Save
           </Button>
-          <Button type="button" variant="ghost" className="py-1.5" onClick={() => setNaming(undefined)}>
+          <Button type="button" variant="ghost" className={act} onClick={() => setNaming(undefined)}>
             Cancel
           </Button>
         </form>
@@ -750,10 +752,10 @@ function DatabaseCard({
               if (picked) void imports.readFile(picked, into);
             }}
           />
-          <Button variant="primary" className="py-1.5" disabled={imports.busy} onClick={() => file.current?.click()}>
+          <Button variant="primary" className={act} disabled={imports.busy} onClick={() => file.current?.click()}>
             Add a PGN file
           </Button>
-          <Button className="py-1.5" onClick={() => setNaming(database.name)}>
+          <Button className={act} onClick={() => setNaming(database.name)}>
             Rename
           </Button>
           <ConfirmButton
@@ -764,7 +766,7 @@ function DatabaseCard({
                 ? `Delete ${database.games.toLocaleString("en-GB")} games too? Click again`
                 : "Delete it? Click again"
             }
-            className="label border border-ink-2 px-4 py-1.5 text-[length:var(--text-sm)] text-ink hover:border-ink"
+            className={`label ${act} border border-ink-2 px-4 text-[length:var(--text-sm)] text-ink hover:border-ink [&>span]:text-[length:var(--text-sm)]`}
           >
             Delete database
           </ConfirmButton>
