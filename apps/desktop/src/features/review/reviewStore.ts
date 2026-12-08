@@ -43,7 +43,7 @@ async function follow(): Promise<void> {
   following = mine;
   useReview.setState({ error: undefined });
   try {
-    let r = await reviews.create(pgn);
+    let r = await reviews.create(pgn, gameId);
     if (mine.signal.aborted) return;
     useReview.setState({ review: r });
     for await (const e of reviews.follow(r.id, mine.signal)) {
@@ -59,6 +59,14 @@ async function follow(): Promise<void> {
   }
 }
 
+const RESULTS = new Set(["1-0", "0-1", "1/2-1/2"]);
+
+/** The game as reviewed: its headers kept, its result too (a resigned game is not unfinished). */
+export function reviewPgn(game: Game): string {
+  const said = game.headers.Result;
+  return toPgn(game, said && RESULTS.has(said) ? (said as "1-0" | "0-1" | "1/2-1/2") : undefined);
+}
+
 export const reviewActions = {
   /** Opens a game for review; the same game again keeps the review on show. Returns why not. */
   open(text: string, gameId?: string): string | undefined {
@@ -66,7 +74,7 @@ export const reviewActions = {
     if (!result.ok) return result.error;
     if (result.game.variant === "chess960") return "Chess960 games are not reviewed yet.";
     if (result.game.plies.length === 0) return "This game has no moves to review.";
-    const pgn = toPgn(result.game);
+    const pgn = reviewPgn(result.game);
     const now = useReview.getState();
     if (now.pgn === pgn && !now.error) return undefined;
     // Replaced, not merged: nothing of the last game stays.

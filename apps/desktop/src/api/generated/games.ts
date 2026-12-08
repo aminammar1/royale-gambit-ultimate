@@ -372,6 +372,13 @@ export interface components {
             ply_count: number;
             /** @description The first moves in SAN, numbered, for a card: `1. e4 e5 2. Nf3 Nc6 3. Bb5 a6` */
             first_moves: string;
+            /** @description The game's review, from review.completed (the review service); null until it is reviewed */
+            review: {
+                /** Format: uuid */
+                id: string;
+                white_accuracy: number | null;
+                black_accuracy: number | null;
+            } | null;
             /** Format: date-time */
             created_at: string;
         };
@@ -671,6 +678,8 @@ export interface operations {
                 speed?: components["schemas"]["Speed"];
                 /** @description Only standard games, or only Chess960 games */
                 variant?: "standard" | "chess960";
+                /** @description Only the games reviewed (true) or not yet (false) */
+                reviewed?: boolean;
                 /** @description Played on or after (UTC date) */
                 from?: string;
                 /** @description Played on or before (UTC date) */

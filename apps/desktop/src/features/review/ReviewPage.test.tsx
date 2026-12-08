@@ -26,6 +26,7 @@ const ply = (n: number, cls: ReviewPly["class"]): ReviewPly => ({
   san: ["e4", "e5", "Qh5", "Nc6"][n - 1],
   uci: ["e2e4", "e7e5", "d1h5", "b8c6"][n - 1],
   class: cls,
+  phase: "opening",
   eval_before: { cp: 20 },
   eval_after: { cp: -80 },
   wp_before: 52,
@@ -37,6 +38,7 @@ const side = (accuracy: number | null): ReviewSide => ({
   accuracy,
   game_rating: null,
   counts: accuracy ? { book: 1, mistake: 1 } : {},
+  phases: { opening: accuracy, middlegame: null, endgame: null },
 });
 const queued: Review = {
   id: "r1",
@@ -45,13 +47,18 @@ const queued: Review = {
   start_fen: START,
   white: "Morphy",
   black: "Allies",
+  game_id: null,
+  white_elo: null,
+  black_elo: null,
+  speed: null,
+  played_at: null,
   result: "*",
   depth: 18,
   method: "lichess-v1",
   done_plies: 0,
   total_plies: 4,
   plies: [],
-  summary: { white: side(null), black: side(null), key_moments: [] },
+  summary: { white: side(null), black: side(null), key_moments: [], opening: null },
   created_at: "2026-12-07T00:00:00Z",
 };
 const done: Review = {
@@ -59,7 +66,7 @@ const done: Review = {
   status: "done",
   done_plies: 4,
   plies: [ply(1, "book"), ply(2, "book"), ply(3, "mistake"), ply(4, "best")],
-  summary: { white: side(84.4), black: side(75.8), key_moments: [3] },
+  summary: { white: side(84.4), black: side(75.8), key_moments: [3], opening: null },
 };
 
 async function* events(list: ReviewEvent[], then?: unknown): AsyncGenerator<ReviewEvent> {
@@ -107,7 +114,7 @@ describe("the Review page", () => {
     renderReview();
     expect((await screen.findAllByText("84.4")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("75.8").length).toBeGreaterThan(0);
-    expect(create).toHaveBeenCalledWith(expect.stringContaining("1. e4 e5 2. Qh5 Nc6"));
+    expect(create).toHaveBeenCalledWith(expect.stringContaining("1. e4 e5 2. Qh5 Nc6"), undefined);
     // The key moment goes to the move: its class, and the best move instead.
     fireEvent.click(screen.getByRole("button", { name: /2\. Qh5/ }));
     expect(screen.getByText(/2\. Qh5 is a mistake/)).toBeTruthy();
@@ -138,7 +145,7 @@ describe("the Review page", () => {
     });
     fireEvent.change(screen.getByLabelText(/The moves played from it/), { target: { value: "e4 Kd7" } });
     fireEvent.click(screen.getByRole("button", { name: "Review these moves" }));
-    expect(create).toHaveBeenCalledWith(expect.stringContaining('[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]'));
+    expect(create).toHaveBeenCalledWith(expect.stringContaining('[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]'), undefined);
     expect(useReview.getState().game?.plies.map((p) => p.san)).toEqual(["e4", "Kd7"]);
   });
 

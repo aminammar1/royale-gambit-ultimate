@@ -8,6 +8,7 @@ const ply = (n: number, cls: ReviewPly["class"] = "best"): ReviewPly => ({
   san: `m${n}`,
   uci: "e2e4",
   class: cls,
+  phase: "opening",
   eval_before: { cp: 0 },
   eval_after: { cp: 0 },
   wp_before: 50,
@@ -16,7 +17,12 @@ const ply = (n: number, cls: ReviewPly["class"] = "best"): ReviewPly => ({
   best: { uci: "e2e4", san: "e4", score: { cp: 0 } },
 });
 
-const side = { accuracy: null, game_rating: null, counts: {} };
+const side = {
+  accuracy: null,
+  game_rating: null,
+  counts: {},
+  phases: { opening: null, middlegame: null, endgame: null },
+};
 const empty: Review = {
   id: "r",
   key: "k",
@@ -24,13 +30,18 @@ const empty: Review = {
   start_fen: "start",
   white: "W",
   black: "B",
+  game_id: null,
+  white_elo: null,
+  black_elo: null,
+  speed: null,
+  played_at: null,
   result: "*",
   depth: 18,
   method: "lichess-v1",
   done_plies: 0,
   total_plies: 3,
   plies: [],
-  summary: { white: side, black: side, key_moments: [] },
+  summary: { white: side, black: side, key_moments: [], opening: null },
   created_at: "2026-12-07T00:00:00Z",
 };
 

@@ -1,7 +1,7 @@
 import { AccuracyPair } from "../review/AccuracyPair";
 import { useAccuracies } from "../review/useAccuracies";
 import { X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { puzzles, type HistoryPoint, type RatingPool } from "../../api";
 import { useSession } from "../../api/auth/session";
@@ -20,7 +20,9 @@ import { useIdentities } from "../account/identities";
 import { accountRows, SITE_NAMES, useAccountRatings, type AccountRow, type SpeedRow } from "./accounts";
 import { ActivityGrid, MonthBars, WdlBar, WdlKey } from "./charts";
 import { bestWin, favouriteOpening, useMyGames, type MyGame, type Source } from "./myGames";
+import { Figure, Head } from "./parts";
 import { RatingChart } from "./RatingChart";
+import { ReviewRecord } from "./ReviewRecord";
 import {
   activity,
   ALL,
@@ -71,39 +73,6 @@ const SOURCE_NAMES: Record<Source, string> = {
 
 const sideName = (s: "w" | "b") => (s === "w" ? "White" : "Black");
 const plural = (n: number, word: string) => `${n.toLocaleString("en-GB")} ${word}${n === 1 ? "" : "s"}`;
-
-/** A section's head: a serif title on a rule, a note at the right. */
-function Head({
-  id,
-  title,
-  aside,
-  double = false,
-}: {
-  id: string;
-  title: string;
-  aside?: ReactNode;
-  double?: boolean;
-}) {
-  return (
-    <div className={`flex items-baseline justify-between gap-4 pb-2 ${double ? "border-b-2" : "border-b"} border-ink`}>
-      <h2 id={id} className="font-masthead text-[length:var(--text-2xl)] font-bold">
-        {title}
-      </h2>
-      {aside ? <span className="numeric text-right text-[length:var(--text-sm)] text-ink-2">{aside}</span> : null}
-    </div>
-  );
-}
-
-/** One big figure with its caption, for the "By the numbers" strip. */
-function Figure({ label, value, note }: { label: string; value: string; note?: string }) {
-  return (
-    <div className="border-l border-rule px-5 py-1 first:border-l-0 first:pl-0">
-      <dt className="label text-[length:var(--text-xs)] text-ink-2">{label}</dt>
-      <dd className="numeric mt-1 text-[2rem] leading-tight">{value}</dd>
-      {note ? <dd className="mt-0.5 font-body text-[length:var(--text-sm)] text-ink-2">{note}</dd> : null}
-    </div>
-  );
-}
 
 /** Every account's ratings apart, the site's own; a click shows a line on the chart. */
 function RatingsTable({
@@ -253,6 +222,12 @@ export function ProfilePage() {
   const mine = useMyGames();
   const open = useOpenGame("/review");
   const accuracies = useAccuracies(mine.list);
+  // The player's names as their games give them: the card's, and each account's.
+  const ownNames = useMemo(
+    () => [...new Set([card?.username, ...mine.list.map((g) => g.account)].filter((n): n is string => !!n))],
+    [card?.username, mine.list],
+  );
+  const unreviewed = useMemo(() => mine.list.filter((g) => !accuracies.get(g.key)), [mine.list, accuracies]);
   const [history, setHistory] = useState<HistoryPoint[]>();
   const [filter, setFilter] = useState<Filter>(ALL);
   const [chart, setChart] = useState<{ key: string; speed?: RatingPool } | "puzzles">();
@@ -752,6 +727,8 @@ export function ProfilePage() {
               </div>
             </section>
           </div>
+
+          <ReviewRecord names={ownNames} unreviewed={unreviewed} />
 
           <section aria-labelledby="results" className="py-4">
             <Head

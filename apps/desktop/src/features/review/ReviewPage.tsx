@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { games } from "../../api";
 import { describeError, toApiError } from "../../api/problem";
-import type { Review, ReviewPly, ReviewSide } from "../../api/review";
+import type { Review, ReviewPhase, ReviewPly, ReviewSide } from "../../api/review";
 import { useEdition } from "../../app/edition";
 import { editionDate } from "../../app/editionDate";
 import { playBoardSound, soundFor } from "../../audio/boardSounds";
@@ -206,7 +206,12 @@ export function ReviewPage() {
       <div className="grid grid-cols-[minmax(0,1fr)_26rem] gap-x-8 py-6 max-[1279px]:grid-cols-[minmax(0,1fr)_21rem] max-[1279px]:gap-x-6">
         <section aria-label="Board" className="min-w-0">
           <div className="mx-auto w-full max-w-[min(100%,calc(100vh-19rem))]">
-            <Plate name={names[top]} side={review?.summary[top === "w" ? "white" : "black"]} color={top} />
+            <Plate
+              name={names[top]}
+              elo={review?.[top === "w" ? "white_elo" : "black_elo"]}
+              side={review?.summary[top === "w" ? "white" : "black"]}
+              color={top}
+            />
             <div className="flex items-stretch gap-3">
               <EvalBar score={barScore} depth={review?.depth} flipped={flipped} />
               <div className="relative min-w-0 flex-1">
@@ -228,7 +233,12 @@ export function ReviewPage() {
                 {moment && last ? <SquareStamp square={last.to} flipped={flipped} cls={moment.class} /> : null}
               </div>
             </div>
-            <Plate name={names[bottom]} side={review?.summary[bottom === "w" ? "white" : "black"]} color={bottom} />
+            <Plate
+              name={names[bottom]}
+              elo={review?.[bottom === "w" ? "white_elo" : "black_elo"]}
+              side={review?.summary[bottom === "w" ? "white" : "black"]}
+              color={bottom}
+            />
             <div className="mt-3 flex items-center gap-2">
               <button
                 type="button"
@@ -361,7 +371,7 @@ export function ReviewPage() {
 }
 
 /** A player's name over or under the board, with their accuracy once known. */
-function Plate({ name, side, color }: { name: string; side?: ReviewSide; color: "w" | "b" }) {
+function Plate({ name, elo, side, color }: { name: string; elo?: number | null; side?: ReviewSide; color: "w" | "b" }) {
   return (
     <div className="flex items-center justify-between py-2">
       <span className="flex min-w-0 items-center gap-2 font-body text-[length:var(--text-md)] font-semibold text-ink">
@@ -370,6 +380,7 @@ function Plate({ name, side, color }: { name: string; side?: ReviewSide; color: 
           className={`size-3.5 shrink-0 rounded-[2px] border border-ink-2 ${color === "w" ? "bg-[var(--board-light)]" : "bg-[var(--board-dark)]"}`}
         />
         <span className="truncate">{name}</span>
+        {elo ? <span className="numeric font-normal text-ink-2">({elo})</span> : null}
       </span>
       {side?.accuracy !== null && side?.accuracy !== undefined ? (
         <span className="numeric text-[length:var(--text-md)] text-ink-2">{side.accuracy.toFixed(1)}</span>
@@ -428,8 +439,15 @@ function Report({
     return <p className="font-body text-[length:var(--text-md)] text-ink-2 italic">Sending the game to the engine…</p>;
   const { white, black } = review.summary;
   const rated = white.game_rating !== null || black.game_rating !== null;
+  const opening = review.summary.opening;
   return (
     <div aria-live="polite">
+      {opening ? (
+        <p className="mb-3 font-body text-[length:var(--text-md)] text-ink">
+          <span className="label mr-2 text-ink-2">{opening.eco}</span>
+          {opening.name}
+        </p>
+      ) : null}
       <table className="w-full table-fixed text-[length:var(--text-md)]">
         <caption className="sr-only">Accuracy and the moves of each class, White and Black</caption>
         <colgroup>
@@ -489,24 +507,36 @@ function Report({
               </tr>
             );
           })}
-          {rated ? (
-            <tr className="border-t border-rule">
-              <th
-                scope="row"
-                className="py-3 text-left font-body font-normal text-ink"
-                title="An estimate from one game's accuracy and length"
-              >
-                Game rating
+          <tr className="border-t border-rule">
+            <th
+              scope="row"
+              className="py-3 text-left font-body font-normal text-ink"
+              title={
+                rated
+                  ? "How strongly each side played, as a rating: the opponent's rating moved by the gap between the two accuracies"
+                  : "Needs the players' ratings in the game (WhiteElo and BlackElo)"
+              }
+            >
+              Game rating
+            </th>
+            <td className="py-3 text-center">
+              <Score value={white.game_rating?.toString()} light />
+            </td>
+            <td />
+            <td className="py-3 text-center">
+              <Score value={black.game_rating?.toString()} />
+            </td>
+          </tr>
+          {PHASE_ORDER.map((phase) => (
+            <tr key={phase} className="text-ink">
+              <th scope="row" className="py-1 text-left font-body font-normal">
+                {PHASE_NAMES[phase]}
               </th>
-              <td className="py-3 text-center">
-                <Score value={white.game_rating?.toString()} light />
-              </td>
+              <td className="numeric text-center font-bold">{white.phases[phase]?.toFixed(1) ?? "—"}</td>
               <td />
-              <td className="py-3 text-center">
-                <Score value={black.game_rating?.toString()} />
-              </td>
+              <td className="numeric text-center font-bold">{black.phases[phase]?.toFixed(1) ?? "—"}</td>
             </tr>
-          ) : null}
+          ))}
         </tbody>
       </table>
       <p className="mt-1 font-body text-[length:var(--text-xs)] text-ink-2">Engine depth {review.depth}.</p>
@@ -522,6 +552,9 @@ function Report({
     </div>
   );
 }
+
+const PHASE_ORDER = ["opening", "middlegame", "endgame"] as const;
+const PHASE_NAMES: Record<ReviewPhase, string> = { opening: "Opening", middlegame: "Middlegame", endgame: "Endgame" };
 
 /** A score in a box: White's light, Black's dark, as the players' colours. */
 function Score({ value, light = false }: { value?: string; light?: boolean }) {

@@ -12,6 +12,8 @@ export type ReviewClass = components["schemas"]["Class"];
 export type ReviewSide = components["schemas"]["Side"];
 export type ReviewSummary = components["schemas"]["ReviewSummary"];
 export type ReviewProgress = components["schemas"]["Progress"];
+export type ReviewStats = components["schemas"]["Stats"];
+export type ReviewPhase = components["schemas"]["Phase"];
 
 export type ReviewEvent =
   | { event: "ply"; ply: ReviewPly }
@@ -31,8 +33,10 @@ export async function gameKey(startFen: string, ucis: readonly string[]): Promis
 export function createReviewApi(request: Request) {
   const json = async <T>(path: string, options?: RequestOptions) => (await (await request(path, options)).json()) as T;
   return {
-    /** Queues the review of one game (or finds the one there): 202 or 200, the review either way. */
-    create: (pgn: string) => json<Review>("/v1/reviews", { method: "POST", json: JSON.stringify({ pgn }) }),
+    /** Queues the review of one game (or finds the one there): 202 or 200, the review either way.
+     * `gameId`: its Library id, so the Library files the review on it. */
+    create: (pgn: string, gameId?: string) =>
+      json<Review>("/v1/reviews", { method: "POST", json: JSON.stringify({ pgn, game_id: gameId }) }),
     get: (id: string) => json<Review>(`/v1/reviews/${encodeURIComponent(id)}`),
     cancel: async (id: string) => {
       await request(`/v1/reviews/${encodeURIComponent(id)}/job`, { method: "DELETE" });
@@ -42,6 +46,9 @@ export function createReviewApi(request: Request) {
       keys.length === 0
         ? []
         : (await json<{ reviews: ReviewSummary[] }>(`/v1/reviews?keys=${keys.slice(0, 100).join(",")}`)).reviews,
+    /** The player's reviewed games summed up; `names`: their names in their games. */
+    stats: (names: readonly string[], recent = 50) =>
+      json<ReviewStats>(`/v1/reviews/stats?names=${encodeURIComponent(names.slice(0, 20).join(","))}&recent=${recent}`),
     /** The review's events, from what is known already to `done`. Abort `signal` to stop following. */
     async *follow(id: string, signal?: AbortSignal): AsyncGenerator<ReviewEvent> {
       const response = await request(`/v1/reviews/${encodeURIComponent(id)}`, { accept: "text/event-stream", signal });

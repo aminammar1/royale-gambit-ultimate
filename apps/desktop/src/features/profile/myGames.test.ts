@@ -26,6 +26,7 @@ const imported = (over: Partial<GameSummary>): GameSummary => ({
   id: "0193f5c4-0000-7000-8000-000000000001",
   source: "chesscom",
   variant: "standard",
+  review: null,
   white: "kingside_tal",
   black: "Hikaru",
   white_elo: 1540,

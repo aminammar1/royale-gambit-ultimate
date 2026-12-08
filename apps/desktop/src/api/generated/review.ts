@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/reviews/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["reviewStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/reviews/{id}": {
         parameters: {
             query?: never;
@@ -102,6 +118,11 @@ export interface components {
         NewReview: {
             /** @description One game; side lines and comments are ignored */
             pgn: string;
+            /**
+             * Format: uuid
+             * @description The game's id in the owner's Library (games), when it comes from there: review.completed names it, so the Library shows the accuracies
+             */
+            game_id?: string;
         };
         /** @description White's view. Exactly one of `cp` or `mate`. */
         Score: {
@@ -112,6 +133,27 @@ export interface components {
         };
         /** @enum {string} */
         Class: "brilliant" | "great" | "best" | "excellent" | "good" | "book" | "forced" | "inaccuracy" | "mistake" | "miss" | "blunder";
+        /**
+         * @description Endgame once at most 6 queens, rooks, bishops and knights are left on the board; opening for the first 10 moves before that, while more than 10 are left; middlegame between (docs/ENGINE.md)
+         * @enum {string}
+         */
+        Phase: "opening" | "middlegame" | "endgame";
+        /** @description The mean accuracy of the side's moves in each phase; null for a phase it did not play */
+        Phases: {
+            opening: number | null;
+            middlegame: number | null;
+            endgame: number | null;
+        };
+        /** @description The deepest position of the opening table the game reached */
+        Opening: {
+            eco: string;
+            name: string;
+        };
+        /**
+         * @description From the PGN's TimeControl, as Lichess reads it (estimated length base + 40 × increment): bullet under 3 minutes, blitz under 8, rapid under 25, classical from 25; correspondence for days a move; null without one
+         * @enum {string|null}
+         */
+        Speed: "bullet" | "blitz" | "rapid" | "classical" | "correspondence" | null;
         Ply: {
             /** @description 1 is White's first move (or Black's, from a position with Black to move) */
             ply: number;
@@ -120,6 +162,7 @@ export interface components {
             san: string;
             uci: string;
             class: components["schemas"]["Class"];
+            phase: components["schemas"]["Phase"];
             eval_before: components["schemas"]["Score"];
             eval_after: components["schemas"]["Score"];
             /** @description The mover's win% before the move (engine's best line) */
@@ -137,14 +180,16 @@ export interface components {
         Side: {
             /** @description One decimal; null before the side's first move */
             accuracy: number | null;
-            /** @description An estimate (docs/ENGINE.md); null until the service is calibrated */
+            /** @description How strongly the side played, as a rating (docs/ENGINE.md): from the opponent's rating and the gap between the two accuracies; null when the PGN gives no rating for the opponent */
             game_rating: number | null;
+            phases: components["schemas"]["Phases"];
             /** @description Moves of each class */
             counts: {
                 [key: string]: number;
             };
         };
         Summary: {
+            opening: components["schemas"]["Opening"] | null;
             white: components["schemas"]["Side"];
             black: components["schemas"]["Side"];
             /** @description Plies worth a look */
@@ -166,13 +211,27 @@ export interface components {
             /** @description Why a review failed */
             error?: string;
             start_fen: string;
+            /**
+             * Format: uuid
+             * @description The Library game reviewed
+             */
+            game_id: string | null;
             /** @description The White tag */
             white: string;
             black: string;
+            /** @description The WhiteElo tag */
+            white_elo: number | null;
+            black_elo: number | null;
+            speed: components["schemas"]["Speed"];
+            /**
+             * Format: date-time
+             * @description From the UTCDate and UTCTime tags, else Date; null without one
+             */
+            played_at: string | null;
             /** @enum {string} */
             result: "1-0" | "0-1" | "1/2-1/2" | "*";
             depth: number;
-            /** @description How accuracy was computed: lichess-v1 or caps-fit-v1 */
+            /** @description How the numbers were computed: caps-fit-v2 (docs/ENGINE.md) */
             method: string;
             done_plies: number;
             total_plies: number;
@@ -188,6 +247,58 @@ export interface components {
             white: components["schemas"]["Side"];
             black: components["schemas"]["Side"];
             method: string;
+        };
+        Mean: {
+            games: number;
+            /** @description The mean of the player's accuracies in these games */
+            accuracy: number | null;
+        };
+        Stats: {
+            /** @description Finished reviews of the player's games */
+            games: number;
+            accuracy: number | null;
+            /** @description The mean of the player's game ratings */
+            game_rating: number | null;
+            white: components["schemas"]["Mean"];
+            black: components["schemas"]["Mean"];
+            /** @description By speed, the speeds played only */
+            speeds: {
+                [key: string]: components["schemas"]["Mean"];
+            };
+            phases: components["schemas"]["Phases"];
+            /** @description The player's moves of each class, over all the games */
+            counts: {
+                [key: string]: number;
+            };
+            /** @description The openings played, most played first (up to 20) */
+            openings: {
+                eco: string;
+                name: string;
+                games: number;
+                accuracy: number | null;
+                /** @description Points per game: 1 a win, ½ a draw */
+                score: number;
+            }[];
+            /** @description The newest games first (by when played, else when reviewed) */
+            recent: {
+                /** Format: uuid */
+                id: string;
+                key: string;
+                /** @enum {string} */
+                color: "w" | "b";
+                opponent: string;
+                /** @enum {string} */
+                result: "1-0" | "0-1" | "1/2-1/2" | "*";
+                accuracy: number | null;
+                opponent_accuracy: number | null;
+                game_rating: number | null;
+                speed: components["schemas"]["Speed"];
+                /** Format: date-time */
+                played_at: string | null;
+                counts: {
+                    [key: string]: number;
+                };
+            }[];
         };
     };
     responses: {
@@ -319,6 +430,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Review"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+        };
+    };
+    reviewStats: {
+        parameters: {
+            query: {
+                /** @description The player's names in their games (usernames, the card's name), 1 to 20, comma-separated */
+                names: string;
+                /** @description How many of the newest games to give one by one (default 50) */
+                recent?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The player's reviewed games summed up */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stats"];
                 };
             };
             400: components["responses"]["Problem"];

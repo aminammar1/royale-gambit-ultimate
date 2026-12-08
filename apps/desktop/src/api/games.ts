@@ -33,6 +33,8 @@ export type Search = {
   source?: GameSummary["source"];
   speed?: Speed;
   variant?: GameSummary["variant"];
+  /** Only the games reviewed, or only those not yet. */
+  reviewed?: boolean;
   from?: string;
   to?: string;
   /** Newest first when left out. */
@@ -57,6 +59,7 @@ export function searchQuery(s: Search): string {
   add("source", s.source);
   add("speed", s.speed);
   add("variant", s.variant);
+  add("reviewed", s.reviewed === undefined ? undefined : String(s.reviewed));
   add("from", s.from);
   add("to", s.to);
   if (s.sort !== "newest") add("sort", s.sort);
