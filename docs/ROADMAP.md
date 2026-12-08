@@ -119,6 +119,13 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - **Library:** `games` consumes `review.completed`; cards show both accuracies, and a Review filter keeps the reviewed or the unreviewed.
 - **Fixes:** older reviews are computed again by the current method when read; a resigned game keeps its result; the accuracies in Home's and Profile's game rows no longer break the row.
 - **Still left:** "train on puzzles from these mistakes" (not scheduled), offline review with the local engine (M3), Chess960 review, and a guest's reviews outliving the guest token.
+*Next tries to improve the review (Amine, 2026-12-08; each measured with `calibrate.py` on the cached searches, before and after, as `docs/review/game-review-method.md` §6.5 says):*
+1. **More players where the fit is thin:** 1600–1999 has 18 sides, under 1200 is the least accurate (about 8 points). Add club players there and refit; a refit of the cached games (`data/raw/review-calibration-cache.json`, outside git) takes about 20 minutes, new games about 3.5 a minute of engine time.
+2. **A win% curve that depends on the players' ratings:** a +2 position is easier to convert at 2400 than at 800. Likely the largest gain left for both accuracy and the classes.
+3. **Engine depth and lines:** measure the error at depth 20–22 and with 3 lines (Great would see past the second-best move); keep the cheapest setting that helps.
+4. **Brilliant's "left to be taken" test:** a full exchange evaluation on the square instead of attackers and defenders.
+5. **Time use:** read the `%clk` comments of imported games and show time per move and time trouble beside the classes.
+6. **Live accuracy on Analysis** (scheduled after M3, above) and **offline review** on the local engine (M3), the grading checked against the golden cases.
 
 ## M6: `puzzles` service and Puzzles page
 - Go service from the template; `scripts/build-puzzles` imports a balanced Lichess subset (I download `lichess_db_puzzle.csv.zst` into `data/raw/`); endpoints next, attempt, daily; Glicko-lite rating; event `puzzle.attempted`.
