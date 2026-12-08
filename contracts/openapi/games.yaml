@@ -99,6 +99,7 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/SaveResult" } } }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
     get:
       operationId: searchGames
@@ -186,6 +187,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
   /v1/collections/{id}:
     patch:
       operationId: renameCollection
@@ -203,6 +205,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
     delete:
       operationId: deleteCollection
       summary: Delete a database and its games
@@ -689,14 +692,15 @@ components:
       properties:
         archive: { type: integer, minimum: 0, description: "Games in the archive (no database)" }
         mine:
-          type: object
-          description: "The player's own games (`names`) by source; none when no name is given"
-          required: [lichess, chesscom, otb, pgn]
-          properties:
-            lichess: { type: integer, minimum: 0 }
-            chesscom: { type: integer, minimum: 0 }
-            otb: { type: integer, minimum: 0 }
-            pgn: { type: integer, minimum: 0 }
+          type: array
+          description: "The player's own games (`names`) by source and name, as the newest game writes the name; empty when no name is given"
+          items:
+            type: object
+            required: [source, name, games]
+            properties:
+              source: { $ref: "#/components/schemas/Source" }
+              name: { type: string }
+              games: { type: integer, minimum: 1 }
         players:
           type: array
           description: "The players with the most games in the archive, the owner's own names left out (up to 40)"

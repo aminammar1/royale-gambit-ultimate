@@ -182,6 +182,17 @@ func (s *Store) SaveGames(ctx context.Context, owner uuid.UUID, source string, j
 func (s *Store) save(ctx context.Context, owner uuid.UUID, source string, jobID, collection *uuid.UUID, games []*pgn.Game) (SaveResult, error) {
 	var res SaveResult
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// The database stays until these games are in: its deletion waits on this lock.
+		if collection != nil {
+			var mine bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM collections WHERE owner_id = $1 AND id = $2 FOR KEY SHARE)`,
+				owner, *collection).Scan(&mine); err != nil {
+				return err
+			}
+			if !mine {
+				return ErrNotFound
+			}
+		}
 		for _, g := range games {
 			id := uuid.Must(uuid.NewV7())
 			row := tx.QueryRow(ctx, `

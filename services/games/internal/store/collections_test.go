@@ -65,7 +65,7 @@ func TestDatabasesKeepTheirGamesApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sh.Archive != 2 || sh.Mine["pgn"] != 1 || sh.Mine["lichess"] != 0 {
+	if sh.Archive != 2 || len(sh.Mine) != 1 || sh.Mine[0] != (store.MineCount{Source: "pgn", Name: "Amine", Games: 1}) {
 		t.Fatalf("shelves: %+v", sh)
 	}
 	for _, p := range sh.Players {

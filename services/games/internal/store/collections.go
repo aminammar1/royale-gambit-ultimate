@@ -74,33 +74,54 @@ func (s *Store) RenameCollection(ctx context.Context, owner, id uuid.UUID, name 
 }
 
 // DeleteCollection deletes one of owner's databases with its games (each batch with its
-// games.deleted event, as any deletion); it answers how many games went.
+// games.deleted event, as any deletion); it answers how many games went. The database goes once
+// none of its games is left, its row locked so no save can file one meanwhile.
 func (s *Store) DeleteCollection(ctx context.Context, owner, id uuid.UUID) (int, error) {
 	if _, err := s.Collection(ctx, owner, id); err != nil {
 		return 0, err
 	}
-	n, err := s.deleteWhere(ctx, owner, `collection_id = $2`, id)
-	if err != nil {
-		return n, err
+	total := 0
+	for {
+		n, err := s.deleteWhere(ctx, owner, `collection_id = $2`, id)
+		total += n
+		if err != nil {
+			return total, err
+		}
+		left := false
+		err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SELECT 1 FROM collections WHERE owner_id = $1 AND id = $2 FOR UPDATE`, owner, id); err != nil {
+				return err
+			}
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM games WHERE collection_id = $1)`, id).Scan(&left); err != nil || left {
+				return err
+			}
+			_, err := tx.Exec(ctx, `DELETE FROM collections WHERE owner_id = $1 AND id = $2`, owner, id)
+			return err
+		})
+		if err != nil || !left {
+			return total, err
+		}
 	}
-	_, err = s.pool.Exec(ctx, `DELETE FROM collections WHERE owner_id = $1 AND id = $2`, owner, id)
-	return n, err
 }
 
 // SaveInto files games in one of owner's databases (source pgn); ErrNotFound when it is not theirs.
 func (s *Store) SaveInto(ctx context.Context, owner, collection uuid.UUID, games []*pgn.Game) (SaveResult, error) {
-	if _, err := s.Collection(ctx, owner, collection); err != nil {
-		return SaveResult{}, err
-	}
 	return s.save(ctx, owner, "pgn", nil, &collection, games)
 }
 
 // Shelves counts the archive's drawers (contract: Shelves).
 type Shelves struct {
-	Archive  int            `json:"archive"`
-	Mine     map[string]int `json:"mine"`
-	Players  []ShelfCount   `json:"players"`
-	Openings []ShelfCount   `json:"openings"`
+	Archive  int          `json:"archive"`
+	Mine     []MineCount  `json:"mine"`
+	Players  []ShelfCount `json:"players"`
+	Openings []ShelfCount `json:"openings"`
+}
+
+// MineCount is how many of the owner's own games one of their names has from one source.
+type MineCount struct {
+	Source string `json:"source"`
+	Name   string `json:"name"`
+	Games  int    `json:"games"`
 }
 
 // ShelfCount is a drawer's name and its games.
@@ -112,7 +133,7 @@ type ShelfCount struct {
 // Shelves counts owner's archive: their own games (names, case ignored) by source and by opening
 // family, and the players with the most games, their own names left out.
 func (s *Store) Shelves(ctx context.Context, owner uuid.UUID, names []string) (Shelves, error) {
-	sh := Shelves{Mine: map[string]int{"lichess": 0, "chesscom": 0, "otb": 0, "pgn": 0}}
+	sh := Shelves{Mine: []MineCount{}}
 	lower := make([]string, len(names))
 	for i, n := range names {
 		lower[i] = strings.ToLower(n)
@@ -134,12 +155,14 @@ func (s *Store) Shelves(ctx context.Context, owner uuid.UUID, names []string) (S
 		return list, err
 	}
 	if len(names) > 0 {
-		bySource, err := counts(`SELECT source, count(*) `+archive+mine+` GROUP BY source`, owner, lower)
+		const theirs = `CASE WHEN lower(white) = ANY($2) THEN white ELSE black END`
+		rows, err := s.pool.Query(ctx, `SELECT source, (array_agg(`+theirs+` ORDER BY sort_at DESC))[1], count(*) `+
+			archive+mine+` GROUP BY source, lower(`+theirs+`) ORDER BY count(*) DESC`, owner, lower)
 		if err != nil {
 			return sh, err
 		}
-		for _, c := range bySource {
-			sh.Mine[c.Name] = c.Games
+		if sh.Mine, err = pgx.CollectRows(rows, pgx.RowToStructByPos[MineCount]); err != nil {
+			return sh, err
 		}
 	}
 	var err error
