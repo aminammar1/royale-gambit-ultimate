@@ -72,8 +72,8 @@ export function formatClock(ms: number): string {
 
 export type Category = "Bullet" | "Blitz" | "Rapid" | "Classical" | "Untimed";
 
-/** The kind of game a time control makes, by its estimated length (base + 40 increments), as
- *  Lichess counts it: under 3 minutes bullet, under 8 blitz, under 25 rapid. */
+/** The kind of game a time control makes, by its estimated length (base + 40 increments):
+ *  under 3 minutes bullet, under 8 blitz, under 25 rapid. */
 export function categoryOf(tc: TimeControl | null): Category {
   if (!tc) return "Untimed";
   const seconds = tc.minutes * 60 + 40 * tc.increment;

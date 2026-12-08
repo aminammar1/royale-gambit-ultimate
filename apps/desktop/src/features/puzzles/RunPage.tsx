@@ -44,7 +44,7 @@ type Step = "opening" | "yours" | "reply" | "missed";
 /**
  * A run (Storm or Rush): a ladder of puzzles rising in rating, played back to back. Unrated; the
  * app checks the moves with the same rules as the service, then files the score when signed in.
- * As on Lichess, nothing covers the board: the first puzzle is set up at once and the first move
+ * Nothing covers the board: the first puzzle is set up at once and the first move
  * starts the clock; the rules and the results read in the side column.
  */
 export function RunPage({ mode }: { mode: RunMode }) {

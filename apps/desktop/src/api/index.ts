@@ -5,6 +5,7 @@ import { createApiClient } from "./client";
 import { createExplorerApi } from "./explorer";
 import { createGamesApi } from "./games";
 import { createPuzzlesApi } from "./puzzles";
+import { createReviewApi } from "./review";
 import type { components } from "./generated/auth-profile";
 
 export type Identity = components["schemas"]["Identity"];
@@ -26,6 +27,9 @@ export const analysis = createAnalysisClient({
   sessionToken: () => useSession.getState().account?.accessToken,
   renewSession: renewAccessToken,
 });
+
+/** Game review; a guest gets a guest token, as for the engine. */
+export const review = createReviewApi(analysis.request);
 
 /** The ways into the signed-in account, oldest first (contract: listMyIdentities). */
 export const listIdentities = () => api.get<Identity[]>("/v1/auth/identities");

@@ -25,12 +25,12 @@ jobs:
         with:
           # One filter per service folder; add a line when a service is created.
           filters: |
-            python: ['services/_templates/python/**']
             auth-profile: ['services/auth-profile/**', 'contracts/openapi/auth-profile.yaml', 'contracts/events/**']
             gateway: ['services/gateway/**']
             analysis: ['services/analysis/**', 'contracts/openapi/analysis.yaml', 'contracts/fixtures/uci/**', 'contracts/fixtures/pgn/**']
             games: ['services/games/**', 'contracts/openapi/games.yaml', 'contracts/events/**', 'contracts/fixtures/pgn/**']
             puzzles: ['services/puzzles/**', 'contracts/openapi/puzzles.yaml', 'contracts/events/**', 'contracts/fixtures/puzzles/**']
+            review: ['services/review/**', 'contracts/openapi/review.yaml', 'contracts/events/**', 'contracts/fixtures/review/**', 'contracts/fixtures/openings/**']
             infra: ['infra/**', 'contracts/**', 'Makefile', 'scripts/**', '.github/workflows/**']
       - id: list
         run: echo "services=$(jq -c 'map(select(. != "infra"))' <<< '${{ steps.filter.outputs.changes }}')" >> "$GITHUB_OUTPUT"
@@ -48,11 +48,7 @@ jobs:
       - name: Checks inside the service toolchain image (ADR-18)
         run: make check-svc S=${{ matrix.service }}
       - name: Build the runtime image
-        # Real services live in services/<name>; the language templates in services/_templates/<name>.
-        run: |
-          dir=services/${{ matrix.service }}
-          [ -d "$dir" ] || dir=services/_templates/${{ matrix.service }}
-          docker build -t rg/${{ matrix.service }}:ci "$dir"
+        run: docker build -t rg/${{ matrix.service }}:ci services/${{ matrix.service }}
 
   smoke:
     needs: [changes, check]

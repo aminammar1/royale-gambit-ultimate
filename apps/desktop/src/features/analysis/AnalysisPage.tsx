@@ -1,6 +1,6 @@
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { explorer, games, type EngineLine, type ExplorerDb, type TopGame } from "../../api";
 import { describeError, toApiError } from "../../api/problem";
 import { loadOpenings, openingAt, positionKey, type OpeningTable } from "../../chess/openings";
@@ -32,6 +32,9 @@ import { ThemedBoard, landingMs, type BoardArrow, type MoveGesture } from "../bo
 import { EngineColumn, linesOf } from "./EngineColumn";
 import { ExplorerPanel } from "./ExplorerPanel";
 import { ScoreSheet } from "./ScoreSheet";
+import { SquareStamp } from "../review/ClassStamp";
+import { classColour } from "../review/reviewState";
+import { useReviewMarks } from "../review/useReviewMarks";
 import { useServerAnalysis } from "./useServerAnalysis";
 
 /** The depth from which a search's lines move the eval bar; below the smallest depth on offer. */
@@ -52,6 +55,7 @@ const typing = (target: EventTarget | null) =>
  */
 export function AnalysisPage() {
   const edition = useEdition();
+  const navigate = useNavigate();
   const [game, setGame] = useState<Game>(() => newGame());
   const [cursor, setCursor] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -96,6 +100,9 @@ export function AnalysisPage() {
   const barLine = settled ?? (engine.status === "thinking" ? held : undefined);
   if (barLine !== held) setHeld(barLine);
   const last = cursor > 0 ? game.plies[cursor - 1] : undefined;
+  // A reviewed game shows its review's classes: on the score sheet, and on the move's squares.
+  const marks = useReviewMarks(game);
+  const mark = cursor > 0 ? marks[cursor - 1] : undefined;
   const check = inCheck(fen) ? kingSquare(fen, sideToMove(fen)) : undefined;
   const over =
     ended === "checkmate"
@@ -270,15 +277,18 @@ export function AnalysisPage() {
   // A game just finished in Play, handed over whole (its PGN): opened at its last move, once per
   // hand-over (each is its own navigation), while rendering, as React does for state from props.
   const location = useLocation();
-  const handed = (location.state as { pgn?: unknown } | null)?.pgn;
+  const handedState = location.state as { pgn?: unknown; ply?: unknown } | null;
+  const handed = handedState?.pgn;
   const [openedKey, setOpenedKey] = useState<string>();
   if (typeof handed === "string" && openedKey !== location.key) {
     setOpenedKey(location.key);
     const result = load(handed);
     if (result.ok) {
       const h = result.game.headers;
+      const ply = handedState?.ply;
       setGame(result.game);
-      setCursor(result.game.plies.length);
+      // At the move the Review page was on, or else at the end.
+      setCursor(typeof ply === "number" ? Math.min(ply, result.game.plies.length) : result.game.plies.length);
       setFiledAs(h.White && h.Black ? `${h.White} – ${h.Black}` : undefined);
     } else setSetupError(`This game could not be opened: ${result.error}`);
   }
@@ -359,6 +369,13 @@ export function AnalysisPage() {
             <Button variant="ghost" onClick={() => setFlipped((v) => !v)} aria-keyshortcuts="F">
               Flip
             </Button>
+            <Button
+              disabled={game.plies.length === 0 || is960}
+              title={is960 ? "Chess960 games are not reviewed yet" : "Each move graded, each side's accuracy"}
+              onClick={() => navigate("/review", { state: { pgn: toPgn(game) } })}
+            >
+              {marks.some(Boolean) ? "Open the review" : "Review"}
+            </Button>
           </>
         }
       />
@@ -385,7 +402,7 @@ export function AnalysisPage() {
               ) : null}
             </div>
           ) : null}
-          <ScoreSheet game={game} cursor={cursor} onGo={go} />
+          <ScoreSheet game={game} cursor={cursor} onGo={go} marks={marks} />
           <div className="mt-4 grid grid-cols-2 gap-2" aria-label="Export">
             <Button onClick={() => void copy("FEN")} title="The position on the board, to paste anywhere">
               {copyLabel("FEN")}
@@ -437,12 +454,13 @@ export function AnalysisPage() {
               flipped={flipped}
               result={result}
             />
-            <div className="min-w-0 flex-1">
+            <div className="relative min-w-0 flex-1">
               <ThemedBoard
                 fen={fen}
                 orientation={flipped ? "black" : "white"}
                 onMove={(from, to, gesture) => tryMove(from, to, undefined, gesture)}
                 lastMove={last ? { from: last.from, to: last.to } : undefined}
+                lastMoveColour={mark ? classColour(mark) : undefined}
                 check={check}
                 selected={selected}
                 targets={targets}
@@ -454,6 +472,7 @@ export function AnalysisPage() {
                 }
                 label={`Board, ${sideToMove(fen) === "w" ? "White" : "Black"} to move${check ? ", in check" : ""}`}
               />
+              {mark && last ? <SquareStamp square={last.to} flipped={flipped} cls={mark} /> : null}
             </div>
           </div>
 

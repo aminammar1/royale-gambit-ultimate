@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://royale-gambit.dev/contracts/events/review.requested.schema.json",
+  "title": "review.requested",
+  "description": "`data` of the event review publishes when a review is queued (POST /v1/reviews). The review service's own worker consumes it: a review is a long job, so it travels as an event (ADR-11).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["review_id", "user_id", "requested_at"],
+  "properties": {
+    "review_id": { "type": "string", "format": "uuid", "description": "UUIDv7 of the review" },
+    "user_id": { "type": "string", "format": "uuid", "description": "The owner, the JWT `sub`" },
+    "requested_at": { "type": "string", "format": "date-time" }
+  }
+}

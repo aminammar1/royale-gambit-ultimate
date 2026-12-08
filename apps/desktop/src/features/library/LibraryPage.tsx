@@ -78,6 +78,12 @@ const VARIANTS: readonly (readonly [GameSummary["variant"] | "", string])[] = [
   ["chess960", "Chess960"],
 ];
 
+const REVIEWED: readonly (readonly ["" | "yes" | "no", string])[] = [
+  ["", "Any"],
+  ["yes", "Reviewed"],
+  ["no", "Not yet"],
+];
+
 const SORTS: readonly (readonly [Sort, string])[] = [
   ["newest", "Newest first"],
   ["oldest", "Oldest first"],
@@ -179,6 +185,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   const [source, setSource] = useState<GameSummary["source"] | "">("");
   const [speed, setSpeed] = useState<Speed | "">("");
   const [variant, setVariant] = useState<GameSummary["variant"] | "">("");
+  const [reviewed, setReviewed] = useState<"" | "yes" | "no">("");
   const [sort, setSort] = useState<Sort>("newest");
   const [when, setWhen] = useState<When>("");
   const [fromDay, setFromDay] = useState("");
@@ -202,6 +209,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     source: source || undefined,
     speed: speed || undefined,
     variant: variant || undefined,
+    reviewed: reviewed ? reviewed === "yes" : undefined,
     ...(when === "dates"
       ? { from: fromDay || undefined, to: toDay || undefined }
       : when
@@ -217,6 +225,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     source !== "" ||
     speed !== "" ||
     variant !== "" ||
+    reviewed !== "" ||
     when !== "" ||
     sort !== "newest";
   function clearFilters() {
@@ -226,6 +235,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     setSource("");
     setSpeed("");
     setVariant("");
+    setReviewed("");
     setWhen("");
     setFromDay("");
     setToDay("");
@@ -400,6 +410,7 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
           ) : null}
           <Pick label="Source" value={source} options={SOURCES} onChange={setSource} />
           <Pick label="Variant" value={variant} options={VARIANTS} onChange={setVariant} />
+          <Pick label="Review" value={reviewed} options={REVIEWED} onChange={setReviewed} />
           <Pick label="Played" value={when} options={WHEN} onChange={setWhen} />
           {when === "dates" ? (
             <span className="flex items-center gap-2">
@@ -571,6 +582,13 @@ function IndexCard({
 }) {
   const ruled = "border-b border-rule px-5 py-2";
   const side = player ? sideOf(g, player) : undefined;
+  // Filed by games from review.completed; a review done here before that, from this computer.
+  const local = useSettings((s) => s.reviewed[`game:${g.id}`]);
+  const accuracy = g.review
+    ? { white: g.review.white_accuracy, black: g.review.black_accuracy }
+    : local
+      ? { white: local.white, black: local.black }
+      : undefined;
   return (
     <div
       className={`group relative transition-opacity duration-200 ${removing ? "pointer-events-none opacity-50" : ""}`}
@@ -584,7 +602,10 @@ function IndexCard({
       >
         {/* White and Black each on a line of their own with their points, as chess sites list
             games, so a long name never hides the other; a player's own line is the quieter one. */}
-        <div title={`${g.white} – ${g.black}`} className="px-5 pt-3 pb-2.5 font-label text-[length:var(--text-md)] leading-snug">
+        <div
+          title={`${g.white} – ${g.black}`}
+          className="px-5 pt-3 pb-2.5 font-label text-[length:var(--text-md)] leading-snug"
+        >
           {(
             [
               ["White", g.white, 0],
@@ -620,6 +641,16 @@ function IndexCard({
         </p>
         <p className={`${ruled} h-9 font-mono text-[length:var(--text-sm)] text-ink-2 tabular-nums`}>
           {side ? side.ratings : ratingsLabel(g)}
+        </p>
+        <p className={`${ruled} h-9 font-mono text-[length:var(--text-sm)] tabular-nums`}>
+          {accuracy ? (
+            <span className="text-ink" title="Accuracy, White · Black">
+              <span className="label mr-2 text-ink-2">Accuracy</span>
+              {accuracy.white?.toFixed(1) ?? "—"} · {accuracy.black?.toFixed(1) ?? "—"}
+            </span>
+          ) : (
+            <span className="label text-ink-2">Not reviewed</span>
+          )}
         </p>
         <div className="flex justify-center py-3">
           <span aria-hidden className="size-3.5 rounded-full border border-ink-2" />

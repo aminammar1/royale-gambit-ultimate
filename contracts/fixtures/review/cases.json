@@ -1,0 +1,961 @@
+{
+ "description": "Golden review cases (docs/ENGINE.md, Review). Each gives the engine's lines for every position (White's view, the first line first; no lines when the side to move is mated or stalemated) and what the review must give with method default-v1: each move's class and accuracy (2 decimals) and each side's accuracy (2 decimals, null without a move). Classes were decided by hand from the rules; the numbers come from an independent copy of the accuracy formulas checked against accuracy-parity.json.",
+ "cases": [
+  {
+   "name": "scholars-mate",
+   "note": "Book while the table knows the position (3. Bc4 included); 3...Nf6?? walks into mate; mate in one is Best, not Great: the second line still wins (wp_second > 50).",
+   "start_fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "moves": [
+    "e2e4",
+    "e7e5",
+    "d1h5",
+    "b8c6",
+    "f1c4",
+    "g8f6",
+    "h5f7"
+   ],
+   "sans": [
+    "e4",
+    "e5",
+    "Qh5",
+    "Nc6",
+    "Bc4",
+    "Nf6",
+    "Qxf7#"
+   ],
+   "positions": [
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 20
+       },
+       "pv": [
+        "e2e4"
+       ]
+      },
+      {
+       "score": {
+        "cp": 18
+       },
+       "pv": [
+        "d2d4"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 25
+       },
+       "pv": [
+        "e7e5"
+       ]
+      },
+      {
+       "score": {
+        "cp": 30
+       },
+       "pv": [
+        "c7c5"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 20
+       },
+       "pv": [
+        "g1f3"
+       ]
+      },
+      {
+       "score": {
+        "cp": 15
+       },
+       "pv": [
+        "b1c3"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": -20
+       },
+       "pv": [
+        "b8c6"
+       ]
+      },
+      {
+       "score": {
+        "cp": 0
+       },
+       "pv": [
+        "d7d6"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": -15
+       },
+       "pv": [
+        "f1c4"
+       ]
+      },
+      {
+       "score": {
+        "cp": -20
+       },
+       "pv": [
+        "b1c3"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": -10
+       },
+       "pv": [
+        "g7g6",
+        "h5f3",
+        "g8f6"
+       ]
+      },
+      {
+       "score": {
+        "cp": -5
+       },
+       "pv": [
+        "d8e7"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "mate": 1
+       },
+       "pv": [
+        "h5f7"
+       ]
+      },
+      {
+       "score": {
+        "cp": 300
+       },
+       "pv": [
+        "c4f7"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": []
+    }
+   ],
+   "expect": {
+    "classes": [
+     "book",
+     "book",
+     "book",
+     "book",
+     "book",
+     "blunder",
+     "best"
+    ],
+    "accuracy": [
+     100.0,
+     100.0,
+     85.72,
+     98.95,
+     100.0,
+     10.34,
+     100.0
+    ],
+    "white": 94.07,
+    "black": 21.43,
+    "key_moments": [
+     6
+    ]
+   }
+  },
+  {
+   "name": "book-guard-and-miss",
+   "note": "Every position up to 9. Re1 is in the table, but 8...a6 loses 13.5 (no Book past a loss of 10) and ends the Book run, so 9. Re1, which gives back 10.7 right after Black's mistake, is a Miss. 11...Be6 loses 6.8: Inaccuracy, not a key moment.",
+   "start_fen": "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 1 5",
+   "moves": [
+    "e1g1",
+    "d7d6",
+    "c2c3",
+    "a7a6",
+    "f1e1",
+    "c8g4",
+    "h2h3",
+    "g4e6"
+   ],
+   "sans": [
+    "O-O",
+    "d6",
+    "c3",
+    "a6",
+    "Re1",
+    "Bg4",
+    "h3",
+    "Be6"
+   ],
+   "positions": [
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 30
+       },
+       "pv": [
+        "e1g1"
+       ]
+      },
+      {
+       "score": {
+        "cp": 25
+       },
+       "pv": [
+        "c2c3"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 30
+       },
+       "pv": [
+        "e8g8"
+       ]
+      },
+      {
+       "score": {
+        "cp": 35
+       },
+       "pv": [
+        "d7d6"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 40
+       },
+       "pv": [
+        "a2a4"
+       ]
+      },
+      {
+       "score": {
+        "cp": 35
+       },
+       "pv": [
+        "c2c3"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 0
+       },
+       "pv": [
+        "c8g4"
+       ]
+      },
+      {
+       "score": {
+        "cp": 10
+       },
+       "pv": [
+        "e8g8"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 150
+       },
+       "pv": [
+        "d3d4"
+       ]
+      },
+      {
+       "score": {
+        "cp": 120
+       },
+       "pv": [
+        "b2b4"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 30
+       },
+       "pv": [
+        "c8g4"
+       ]
+      },
+      {
+       "score": {
+        "cp": 40
+       },
+       "pv": [
+        "e8g8"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 25
+       },
+       "pv": [
+        "h2h3"
+       ]
+      },
+      {
+       "score": {
+        "cp": 20
+       },
+       "pv": [
+        "b1d2"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 25
+       },
+       "pv": [
+        "g4h5"
+       ]
+      },
+      {
+       "score": {
+        "cp": 60
+       },
+       "pv": [
+        "g4f3"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 100
+       },
+       "pv": [
+        "c4e6"
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "classes": [
+     "book",
+     "book",
+     "book",
+     "mistake",
+     "miss",
+     "best",
+     "best",
+     "inaccuracy"
+    ],
+    "accuracy": [
+     100.0,
+     96.96,
+     85.74,
+     55.23,
+     62.55,
+     100.0,
+     100.0,
+     74.55
+    ],
+    "white": 78.14,
+    "black": 71.09,
+    "key_moments": [
+     4,
+     5
+    ]
+   }
+  },
+  {
+   "name": "recaptures-and-great",
+   "note": "Black to move first. 20...Bxc3 is an even trade, not a sacrifice (the bishop is won back for a knight). 21. bxc3 and 22. Rxd1 are the only good moves but recaptures on the square just taken on, so Best; 21...Qxd1 is the only good move and takes on d1, where nothing was just taken: Great.",
+   "start_fen": "3q1rk1/5ppp/8/8/1b6/2N5/1P3PPP/3Q1RK1 b - - 0 20",
+   "moves": [
+    "b4c3",
+    "b2c3",
+    "d8d1",
+    "f1d1"
+   ],
+   "sans": [
+    "Bxc3",
+    "bxc3",
+    "Qxd1",
+    "Rxd1"
+   ],
+   "positions": [
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 0
+       },
+       "pv": [
+        "b4c3",
+        "b2c3"
+       ]
+      },
+      {
+       "score": {
+        "cp": 50
+       },
+       "pv": [
+        "d8d4"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 0
+       },
+       "pv": [
+        "b2c3",
+        "d8d1"
+       ]
+      },
+      {
+       "score": {
+        "cp": -200
+       },
+       "pv": [
+        "d1d8"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 0
+       },
+       "pv": [
+        "d8d1",
+        "f1d1"
+       ]
+      },
+      {
+       "score": {
+        "cp": 300
+       },
+       "pv": [
+        "d8e7"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 0
+       },
+       "pv": [
+        "f1d1"
+       ]
+      },
+      {
+       "score": {
+        "cp": -900
+       },
+       "pv": [
+        "g1h1"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 0
+       },
+       "pv": [
+        "f8d8"
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "classes": [
+     "best",
+     "best",
+     "great",
+     "best"
+    ],
+    "accuracy": [
+     100.0,
+     100.0,
+     100.0,
+     100.0
+    ],
+    "white": 100.0,
+    "black": 100.0,
+    "key_moments": [
+     3
+    ]
+   }
+  },
+  {
+   "name": "greek-gift",
+   "note": "8. Bxh7+ gives a bishop for a pawn (balance -2 after Kxh7 Ng5+ Kg8 Qh5) and keeps White better while 8. O-O would only be +0.40: Brilliant. 8...Kxh7 is the only good move but a recapture: Best.",
+   "start_fen": "rnbq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 0 7",
+   "moves": [
+    "d3h7",
+    "g8h7"
+   ],
+   "sans": [
+    "Bxh7+",
+    "Kxh7"
+   ],
+   "positions": [
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 150
+       },
+       "pv": [
+        "d3h7",
+        "g8h7",
+        "f3g5",
+        "h7g8",
+        "d1h5"
+       ]
+      },
+      {
+       "score": {
+        "cp": 40
+       },
+       "pv": [
+        "e1g1"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 150
+       },
+       "pv": [
+        "g8h7",
+        "f3g5",
+        "h7g8",
+        "d1h5"
+       ]
+      },
+      {
+       "score": {
+        "cp": 400
+       },
+       "pv": [
+        "g8h8"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 150
+       },
+       "pv": [
+        "f3g5",
+        "h7g8",
+        "d1h5"
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "classes": [
+     "brilliant",
+     "best"
+    ],
+    "accuracy": [
+     100.0,
+     100.0
+    ],
+    "white": 100.0,
+    "black": 100.0,
+    "key_moments": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "greek-gift-already-winning",
+   "note": "The same sacrifice when White was winning anyway (second line +7.00, 92.9%): Best, not Brilliant.",
+   "start_fen": "rnbq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 0 7",
+   "moves": [
+    "d3h7",
+    "g8h7"
+   ],
+   "sans": [
+    "Bxh7+",
+    "Kxh7"
+   ],
+   "positions": [
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 900
+       },
+       "pv": [
+        "d3h7",
+        "g8h7",
+        "f3g5",
+        "h7g8",
+        "d1h5"
+       ]
+      },
+      {
+       "score": {
+        "cp": 700
+       },
+       "pv": [
+        "e1g1"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 900
+       },
+       "pv": [
+        "g8h7",
+        "f3g5",
+        "h7g8",
+        "d1h5"
+       ]
+      },
+      {
+       "score": {
+        "cp": 1200
+       },
+       "pv": [
+        "g8h8"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 900
+       },
+       "pv": [
+        "f3g5",
+        "h7g8",
+        "d1h5"
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "classes": [
+     "best",
+     "best"
+    ],
+    "accuracy": [
+     100.0,
+     100.0
+    ],
+    "white": 100.0,
+    "black": 100.0,
+    "key_moments": []
+   }
+  },
+  {
+   "name": "forced-and-missed-mate",
+   "note": "1. Nb1 is the only legal move: Forced. 1...Ra2 misses Rxb1#; Black is still +8.00 (a loss of 2.5 would be Good) but a lost mate from +7.00 up is at least a Mistake.",
+   "start_fen": "6k1/5ppp/8/8/8/N7/5PPP/r5K1 w - - 0 1",
+   "moves": [
+    "a3b1",
+    "a1a2"
+   ],
+   "sans": [
+    "Nb1",
+    "Ra2"
+   ],
+   "positions": [
+    {
+     "lines": [
+      {
+       "score": {
+        "mate": -1
+       },
+       "pv": [
+        "a3b1",
+        "a1b1"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "mate": -1
+       },
+       "pv": [
+        "a1b1"
+       ]
+      },
+      {
+       "score": {
+        "cp": -800
+       },
+       "pv": [
+        "a1a2"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": -800
+       },
+       "pv": [
+        "b1c3"
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "classes": [
+     "forced",
+     "mistake"
+    ],
+    "accuracy": [
+     100.0,
+     90.2
+    ],
+    "white": 100.0,
+    "black": 90.2,
+    "key_moments": [
+     2
+    ]
+   }
+  },
+  {
+   "name": "declined-sacrifice",
+   "note": "Legal's trap: 5. Nxe5 leaves the queen to Bxd1, and taking it loses to Bxf7+ Ke7 Nd5#. The engine's line declines (5...dxe5 6. Qxg4), so its line never shows the queen given; the queen left to be taken by a cheaper piece is the sacrifice: Brilliant. 5...dxe5 takes back on e5: Best.",
+   "start_fen": "rn1qkbnr/ppp2p1p/3p2p1/4p3/2B1P1b1/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 5",
+   "moves": [
+    "f3e5",
+    "d6e5"
+   ],
+   "sans": [
+    "Nxe5",
+    "dxe5"
+   ],
+   "positions": [
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 160
+       },
+       "pv": [
+        "f3e5",
+        "d6e5",
+        "d1g4"
+       ]
+      },
+      {
+       "score": {
+        "cp": 60
+       },
+       "pv": [
+        "e1g1"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 160
+       },
+       "pv": [
+        "d6e5",
+        "d1g4"
+       ]
+      },
+      {
+       "score": {
+        "mate": 3
+       },
+       "pv": [
+        "g4d1",
+        "c4f7",
+        "e8e7",
+        "c3d5"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 160
+       },
+       "pv": [
+        "d1g4"
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "classes": [
+     "brilliant",
+     "best"
+    ],
+    "accuracy": [
+     100.0,
+     100.0
+    ],
+    "white": 100.0,
+    "black": 100.0,
+    "key_moments": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "king-move-leaves-a-piece",
+   "note": "1. Kf1 leaves the knight on d3 to the rook, but a king move is never a sacrifice: the only good move, Great, not Brilliant.",
+   "start_fen": "3r2k1/8/8/8/8/3N4/4K3/8 w - - 0 1",
+   "moves": [
+    "e2f1"
+   ],
+   "sans": [
+    "Kf1"
+   ],
+   "positions": [
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 300
+       },
+       "pv": [
+        "e2f1"
+       ]
+      },
+      {
+       "score": {
+        "cp": 0
+       },
+       "pv": [
+        "e2e3"
+       ]
+      }
+     ]
+    },
+    {
+     "lines": [
+      {
+       "score": {
+        "cp": 300
+       },
+       "pv": [
+        "g8f7"
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "classes": [
+     "great"
+    ],
+    "accuracy": [
+     100.0
+    ],
+    "white": 100.0,
+    "black": null,
+    "key_moments": [
+     1
+    ]
+   }
+  }
+ ]
+}

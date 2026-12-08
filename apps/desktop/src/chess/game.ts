@@ -328,7 +328,7 @@ export function drawReason(game: Game, cursor: number): DrawReason | undefined {
   return undefined;
 }
 
-/** Whether `side` could still mate in `fen` by any series of moves (Lichess's rule): when the
+/** Whether `side` could still mate in `fen` by any series of moves: when the
  *  other side's flag falls, that side wins only if it could. */
 export function canMate(fen: string, side: "w" | "b"): boolean {
   const setup = parseFen(fen);

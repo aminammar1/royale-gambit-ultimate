@@ -25,7 +25,7 @@ One section per service. The diagram for each is in `docs/diagrams/NN-<name>.md`
 ## Working checklist for any service
 ### New service (only in the milestone that needs it)
 1. Write `contracts/openapi/<name>.yaml` (paths under `/v1/`, problem+json errors) and any `contracts/events/*.schema.json`. Get Amine's OK on the contract if it is big.
-2. Python: copy `services/_templates/python` to `services/<name>`. Go: copy `services/analysis`, the reference Go service, and drop `internal/engine`, `internal/pool`, `internal/uci` and the Stockfish stage of its Dockerfile. Rename; keep the health, logging, tracing, error and Docker setup untouched. There are no Go or Java templates any more (ADR-12): `analysis` and `auth-profile` are the references for their languages.
+2. Python: copy `services/review`, the reference Python service, and drop its review code (`grading.py`, `stats.py`, `worker.py`, `scripts/`, `data/`, its routes and tables, keeping one example). Go: copy `services/analysis`, the reference Go service, and drop `internal/engine`, `internal/pool`, `internal/uci` and the Stockfish stage of its Dockerfile. Rename; keep the health, logging, tracing, error and Docker setup untouched. There are no templates any more (ADR-12): `analysis`, `review` and `auth-profile` are the references for their languages.
 3. Add it to `infra/compose/docker-compose.yml` with a health check, its own database in `infra/db/`, and a gateway route.
 4. Add `S=<name>` to `make check-svc`; add its path filter to CI.
 5. Write the README (one screen: run, env vars, test).
@@ -89,7 +89,7 @@ Share a library between services (copy the template instead) · call another ser
 **The games database and the explorer.** Go + Gin (Postgres, RabbitMQ; Redis from M12). Port 8085. Milestone: M8, M12.
 - **Does:** Save, search and delete each player's games (PGN + indexed fields), import by username from Chess.com and Lichess, or a FIDE player's over-the-board games from the index of Lichess's broadcast database and its broadcasts since (worker, at most 2,000 an import, standard chess), dedupe by game hash (the site's id, else players + day + moves), ECO tagging from the CC0 lichess-org/chess-openings table; explorer stats per EPD (M12); FIDE player search and players' pictures, proxied and cached (`/v1/players`).
 - **Owns:** games, import_jobs, outbox, processed_events; position_stats (M12)
-- **Events:** in: `import.requested` (its own worker's queue `games.import-requested`, three retries then `.dead`), `review.completed` (from M5) · out: `game.saved`, `game.imported`, `import.requested`, `games.deleted`
+- **Events:** in: `import.requested` (its own worker's queue `games.import-requested`, three retries then `.dead`), `review.completed` (queue `games.review-completed`: a review naming one of the owner's games files its accuracies on it, `GameSummary.review`) · out: `game.saved`, `game.imported`, `import.requested`, `games.deleted`
 - **Calls / depends on:** Chess.com API, Lichess API (public, User-Agent names the project's page, one fetch at a time per site, at most 3 live imports a player, a stalled import ended after 15 minutes); auth-profile's JWKS to read `sub`; lichess's opening explorer (masters without a token, the lichess database with the player's own Lichess token from auth-profile's `/internal` route, shared secret, never through the gateway, ADR-19); Redis for explorer answers
 - **Tests that matter:** PGN edge cases (`*` results, comments, illegal moves, variants, the library's panics), import dedupe, rate-limit handling, the full import through Postgres and RabbitMQ, events against their schemas; stats query performance on a large fixture and cache fallback (M12).
 
@@ -111,10 +111,10 @@ Share a library between services (copy the template instead) · call another ser
 
 ## review
 **Post-game review.** FastAPI (Python 3.14, Postgres). Milestone: M5.
-- **Does:** Create review job from PGN or game id, analyze every position through `analysis`, win probability, classification, accuracy, key moments, progress over SSE, cancel.
-- **Owns:** reviews, review_jobs
-- **Events:** in: `review.requested` · out: `review.completed`
-- **Calls / depends on:** analysis; games (from M8, to load a game by id)
+- **Does:** Create review job from PGN (with the Library game's id when it comes from there), analyze every position through `analysis`, win probability, classification, accuracy, game rating, phases, key moments, progress over SSE, cancel; a player's reviews summed up (`GET /v1/reviews/stats`).
+- **Owns:** reviews, outbox
+- **Events:** in: `review.requested` · out: `review.completed` (with `game_id` when the review names a Library game)
+- **Calls / depends on:** analysis (the client sends the PGN, so review never calls games)
 - **Tests that matter:** Win%/accuracy/classification against hand-computed golden files in `contracts/fixtures/review/`, cancel leaves no running work, job retry and idempotency.
 
 ## coach

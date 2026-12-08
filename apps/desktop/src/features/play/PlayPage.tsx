@@ -329,6 +329,8 @@ function GameView() {
 
   // The finished game on the Analysis page, at its last move, as chess sites offer after a game.
   const analyze = () => navigate("/analyze", { state: { pgn: gamePgn(usePlay.getState()) } });
+  // Or its review: each move graded, each side's accuracy (M5).
+  const reviewGame = () => navigate("/review", { state: { pgn: gamePgn(usePlay.getState()) } });
 
   const takeBack = () => {
     const ply = s.game.plies.at(-1);
@@ -485,8 +487,11 @@ function GameView() {
             ) : null}
             {s.ending ? (
               <>
-                <Button variant="primary" className="flex h-12 items-center justify-center gap-2" onClick={analyze}>
-                  <ChartLine aria-hidden size={16} weight="fill" /> Analyze the game
+                <Button variant="primary" className="flex h-12 items-center justify-center gap-2" onClick={reviewGame}>
+                  <ChartLine aria-hidden size={16} weight="fill" /> Review the game
+                </Button>
+                <Button className="h-12" onClick={analyze}>
+                  Analyze the game
                 </Button>
                 <div className="grid grid-cols-2 gap-2">
                   <Button className="h-12" onClick={localGame.rematch}>

@@ -101,9 +101,17 @@ type Summary struct {
 	Opening     *string    `json:"opening"`
 	PlyCount    int        `json:"ply_count"`
 	FirstMoves  string     `json:"first_moves"`
+	Review      *Review    `json:"review"`
 	CreatedAt   time.Time  `json:"created_at"`
 	sortAt      time.Time
 	rating      *int
+}
+
+// Review is a game's review as review.completed gave it (contract: GameSummary.review).
+type Review struct {
+	ID            uuid.UUID `json:"id"`
+	WhiteAccuracy *float64  `json:"white_accuracy"`
+	BlackAccuracy *float64  `json:"black_accuracy"`
 }
 
 // Game is one game with its PGN (contract: Game).
@@ -113,16 +121,41 @@ type Game struct {
 }
 
 const summaryCols = `id, source, site_url, white, black, white_elo, black_elo, result, played_at, event,
-	time_control, speed, eco, opening, ply_count, first_moves, created_at, sort_at, rating, variant`
+	time_control, speed, eco, opening, ply_count, first_moves, created_at, sort_at, rating, variant,
+	review_id, white_accuracy, black_accuracy`
 
 func scanSummary(row pgx.Row, extra ...any) (Summary, error) {
 	var g Summary
+	var review Review
+	var reviewID *uuid.UUID
 	dst := append([]any{&g.ID, &g.Source, &g.SiteURL, &g.White, &g.Black, &g.WhiteElo, &g.BlackElo, &g.Result,
 		&g.PlayedAt, &g.Event, &g.TimeControl, &g.Speed, &g.ECO, &g.Opening, &g.PlyCount, &g.FirstMoves, &g.CreatedAt,
-		&g.sortAt, &g.rating, &g.Variant},
+		&g.sortAt, &g.rating, &g.Variant, &reviewID, &review.WhiteAccuracy, &review.BlackAccuracy},
 		extra...)
 	err := row.Scan(dst...)
+	if reviewID != nil {
+		review.ID = *reviewID
+		g.Review = &review
+	}
 	return g, err
+}
+
+// SetReview files a review on one of owner's games, from review.completed event `event`, once:
+// the event and the change are written together, so the same event again (at-least-once)
+// changes nothing. False when the event was handled already or owner has no such game.
+func (s *Store) SetReview(ctx context.Context, event, owner, game uuid.UUID, r Review) (bool, error) {
+	filed := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `INSERT INTO processed_events (id) VALUES ($1) ON CONFLICT DO NOTHING`, event)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		tag, err = tx.Exec(ctx, `UPDATE games SET review_id = $3, white_accuracy = $4, black_accuracy = $5
+			WHERE owner_id = $1 AND id = $2`, owner, game, r.ID, r.WhiteAccuracy, r.BlackAccuracy)
+		filed = tag.RowsAffected() == 1
+		return err
+	})
+	return filed, err
 }
 
 func nullable(s string) *string {
@@ -387,8 +420,10 @@ type Filter struct {
 	Source  string
 	Speed   string // bullet, blitz, rapid, classical or correspondence
 	Variant string // standard or chess960
-	From    *time.Time
-	To      *time.Time // a day, inclusive
+	// Reviewed keeps only the games reviewed (true) or not yet (false); nil keeps both.
+	Reviewed *bool
+	From     *time.Time
+	To       *time.Time // a day, inclusive
 	// Sort is newest (when empty), oldest, rating, longest or shortest.
 	Sort   string
 	Limit  int
@@ -579,6 +614,13 @@ func filterQuery(owner uuid.UUID, f Filter) *query {
 	}
 	if f.Variant != "" {
 		*where = append(*where, "variant = "+arg(f.Variant))
+	}
+	if f.Reviewed != nil {
+		if *f.Reviewed {
+			*where = append(*where, "review_id IS NOT NULL")
+		} else {
+			*where = append(*where, "review_id IS NULL")
+		}
 	}
 	return q
 }

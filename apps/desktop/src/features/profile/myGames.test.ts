@@ -26,6 +26,7 @@ const imported = (over: Partial<GameSummary>): GameSummary => ({
   id: "0193f5c4-0000-7000-8000-000000000001",
   source: "chesscom",
   variant: "standard",
+  review: null,
   white: "kingside_tal",
   black: "Hikaru",
   white_elo: 1540,
@@ -62,7 +63,7 @@ describe("the player's own games", () => {
       outcome: "loss",
       open: { id: imported({}).id },
     });
-    // Rated apart whatever its clock, as Lichess does, and with no standard opening.
+    // Rated apart whatever its clock, and with no standard opening.
     expect(
       fromImported(imported({ variant: "chess960", speed: "blitz", eco: "A00", opening: "Polish" }), ["kingside_tal"]),
     ).toMatchObject({ speed: "chess960", eco: undefined, opening: undefined });
@@ -90,9 +91,9 @@ describe("the player's own games", () => {
     expect(favouriteOpening([])).toBeUndefined();
   });
 
-  it("reads speed as Lichess does: base plus 40 increments", () => {
+  it("reads speed as base plus 40 increments", () => {
     expect(speedOf("60+0")).toBe("bullet");
-    expect(speedOf("120+1")).toBe("bullet"); // 160 s: 2+1 is bullet on Lichess
+    expect(speedOf("120+1")).toBe("bullet"); // 160 s: 2+1 is bullet
     expect(speedOf("180+0")).toBe("blitz");
     expect(speedOf("300+3")).toBe("blitz"); // 420 s
     expect(speedOf("600+0")).toBe("rapid");

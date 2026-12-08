@@ -29,7 +29,7 @@ export type MyGame = {
   eco?: string;
   opening?: string;
   source: Source;
-  /** The rating pool: the speed, or Chess960 whatever its clock (as Lichess rates it). */
+  /** The rating pool: the speed, or Chess960 whatever its clock (rated apart). */
   speed?: RatingPool;
   /** Full moves played. */
   moves: number;
@@ -39,6 +39,8 @@ export type MyGame = {
   lastMove?: string;
   /** How Analysis opens it: the PGN handed over, or the Library's id. */
   open: { pgn: string } | { id: string };
+  /** Both accuracies of the review the account filed on an imported game (games service). */
+  review?: { white: number | null; black: number | null };
 };
 
 export type Tally = { wins: number; draws: number; losses: number };
@@ -58,7 +60,7 @@ export const moveLabel = (sans: readonly string[]): string | undefined => {
 };
 
 /**
- * The speed of a time control ("600+5"), as Lichess and the games service read it: base plus 40
+ * The speed of a time control ("600+5"), as the games service reads it: base plus 40
  * increments, bullet under 3 minutes, blitz under 8, rapid under 25. Untimed ("-") has none.
  */
 export function speedOf(timeControl: string): Speed | undefined {
@@ -126,6 +128,7 @@ export function fromImported(s: GameSummary, names: readonly string[]): MyGame |
     moves: Math.ceil(s.ply_count / 2),
     account: side === "w" ? s.white : s.black,
     open: { id: s.id },
+    review: s.review ? { white: s.review.white_accuracy, black: s.review.black_accuracy } : undefined,
   };
 }
 

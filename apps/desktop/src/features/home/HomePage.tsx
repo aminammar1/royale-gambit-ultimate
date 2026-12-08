@@ -9,6 +9,8 @@ import { Portrait } from "../../ui/Portrait";
 import { Kicker } from "../../ui/Kicker";
 import { DailyPuzzle, useDailyPuzzle } from "../puzzles/DailyPuzzle";
 import { dayMonth, printedResult, useOpenGame } from "../profile/ProfilePage";
+import { AccuracyPair } from "../review/AccuracyPair";
+import { useAccuracies } from "../review/useAccuracies";
 import { useMyGames } from "../profile/myGames";
 import { useAccountSyncOnOpen } from "../profile/sync";
 import { Masthead } from "../../ui/Masthead";
@@ -59,6 +61,8 @@ export function HomePage() {
   const mine = useMyGames();
   useAccountSyncOnOpen(mine.list, mine.loading);
   const open = useOpenGame();
+  const openReview = useOpenGame("/review");
+  const accuracies = useAccuracies(mine.list.slice(0, 5));
   return (
     <>
       <Masthead
@@ -138,6 +142,7 @@ export function HomePage() {
                   <th className="py-3 font-medium">Date</th>
                   <th className="py-3 font-medium">Opponent · Opening</th>
                   <th className="py-3 text-right font-medium">Res.</th>
+                  <th className="py-3 pl-4 text-right font-medium">Review</th>
                 </tr>
               </thead>
               <tbody>
@@ -161,11 +166,26 @@ export function HomePage() {
                       <span className="sr-only">{g.outcome}, </span>
                       {printedResult(g.result)}
                     </td>
+                    <td className="py-3 pl-4 text-right align-top whitespace-nowrap">
+                      {(() => {
+                        const acc = accuracies.get(g.key);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => void openReview(g)}
+                            className={acc ? "hover:underline" : "label text-ink underline-offset-4 hover:underline"}
+                            title={acc ? undefined : "Review the game"}
+                          >
+                            {acc ? <AccuracyPair accuracies={acc} side={g.side} /> : "Review"}
+                          </button>
+                        );
+                      })()}
+                    </td>
                   </tr>
                 ))}
                 {!mine.loading && mine.list.length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="border-b border-rule py-6 font-body text-ink-2 italic">
+                    <td colSpan={4} className="border-b border-rule py-6 font-body text-ink-2 italic">
                       No games filed yet. Play a local game under your card’s name and it is filed here.
                     </td>
                   </tr>

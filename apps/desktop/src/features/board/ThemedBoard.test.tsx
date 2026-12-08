@@ -133,7 +133,7 @@ describe("the board", () => {
     expect(onSquare?.style.opacity).toBe("0");
   });
 
-  it("both squares of the last move light up at once, as the piece sets off (as on Lichess)", () => {
+  it("both squares of the last move light up at once, as the piece sets off", () => {
     const afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
     const { container, rerender } = render(
       <ThemedBoard fen={START_FEN} orientation="white" onMove={() => false} label="Board" />,

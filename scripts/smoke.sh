@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke test for the running stack: health, a real round trip, and a contract check
-# (Schemathesis) for the templates and every service. Used by `make smoke` and CI.
+# (Schemathesis) for every service. Used by `make smoke` and CI.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -26,17 +26,6 @@ check_metrics() {
 }
 
 json_field() { python3 -c "import json,sys; print(json.load(sys.stdin)[\"$1\"])"; }
-
-for port in 8102; do
-  base="http://localhost:$port"
-  echo "== template $base"
-  curl -fsS "$base/health/live" >/dev/null
-  curl -fsS "$base/health/ready" >/dev/null
-  id=$(curl -fsS -X POST -H 'Content-Type: application/json' -d '{"name":"smoke"}' "$base/v1/items" | json_field id)
-  curl -fsS "$base/v1/items/$id" >/dev/null
-  check_metrics "$base"
-  contract_check _template.yaml "$base"
-done
 
 base=http://localhost:8081
 echo "== auth-profile $base"
@@ -106,6 +95,21 @@ correct=$(curl -fsS -H "Authorization: Bearer $ptoken" -H 'Content-Type: applica
 [[ $correct == True || $correct == true ]] || { echo "   solving $pid along its line: correct '$correct', want true"; fail=1; }
 check_metrics "$base"
 contract_check puzzles.yaml "$base" --header "Authorization: Bearer $ptoken"
+
+base=http://localhost:8087
+echo "== review $base"
+curl -fsS "$base/health/ready" >/dev/null
+rtoken=$(curl -fsS -X POST http://localhost:8081/v1/auth/guest | json_field access_token)
+# The Opera Game again: queued, its first move graded live by the real engine, then cancelled.
+rid=$(curl -fsS -H "Authorization: Bearer $rtoken" -H 'Content-Type: application/json' -d "$opera" \
+  "$base/v1/reviews" | json_field id)
+first=$(curl -sSN --max-time 120 -H "Authorization: Bearer $rtoken" -H 'Accept: text/event-stream' \
+  "$base/v1/reviews/$rid" | grep -m1 '^event: ply' || true)
+[[ -n $first ]] || { echo "   no move of the Opera Game graded within 120 s"; fail=1; }
+status=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $rtoken" "$base/v1/reviews/$rid/job")
+[[ $status == 204 ]] || { echo "   cancelling the review: $status, want 204"; fail=1; }
+check_metrics "$base"
+contract_check review.yaml "$base" --header "Authorization: Bearer $rtoken"
 
 # The real path from the desktop app: everything through the gateway.
 gw=http://localhost:8080

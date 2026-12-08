@@ -27,16 +27,50 @@ PV moves are UCI (`e2e4`, `e7e8q`). Convert to SAN in the client by replaying th
 ## Win probability (Lichess-style)
 `win% = 50 + 50 * (2 / (1 + exp(-0.00368208 * cp)) - 1)`, with cp from the **mover's** perspective, clamped to ±1000. Mate counts as cp ±1000 (or win% 100/0).
 
-## Move classification (by win% the mover lost)
-`loss = win%_before(mover) - win%_after(mover)`
-- `loss >= 30` → blunder `??`; `>= 20` → mistake `?`; `>= 10` → inaccuracy `?!`.
-- Don't flag moves in already-decided positions (both before and after > 90% or < 10%) unless the result flips.
-- **Before M5:** compare these thresholds with lila's (`Advice.scala`, which I believe uses winning chances on a −1..1 scale, so about half of these percentage-point values). If they differ, either match lila or name the method in the result, like `harmonic-v1` below.
-- Missed mate: there was a mate for the mover before the move and none after → at least a mistake.
+## Review (the `review` service, M5)
+Each position of the game is searched at **depth 18, MultiPV 2** through `analysis` (scores come back from White's view; the review turns them to the mover's). Amine's choices (2026-12-07): Chess.com's classes and bands, an accuracy fitted to Chess.com's own numbers, and a review that fills in move by move while the engine works.
 
-## Accuracy
-Per move: `acc = 103.1668 * exp(-0.04354 * loss) - 3.1669`, clamped to [0, 100].
-Per side: Lichess combines a volatility-weighted mean with a harmonic mean. For the first version, use the harmonic mean of per-move accuracies and record `method: "harmonic-v1"` with the result. Check against the lila source (`AccuracyPercent.scala`, `WinPercent.scala`) before claiming parity.
+For a move, on the **mover's** win% scale (0 to 100):
+- `wp_before`: the top line of the position before the move. `wp_second`: its second line (none when there is one legal move).
+- `wp_after`: the top line of the position after the move. A mate score counts as ±1000 cp (as lila); a checkmated position as −1000 cp for the side to move, a stalemate or other draw by rule as 0, whatever the engine says (it does not see a repetition at the root). Threefold repetition and the fifty-move rule end a game only when claimed, so they count at the last position of a game drawn (`1/2-1/2`), never earlier.
+- `loss = max(0, wp_before − wp_after)`.
+
+### Classes, decided in this order
+1. **Forced**: the only legal move.
+2. **Book**: the position after the move is in the openings table (lichess chess-openings, `contracts/fixtures/openings/`), every earlier move was Book too, and it loses less than 10 (a trap in the table still counts against the player who falls into it).
+3. **Best**: the engine's first move, or `loss = 0`.
+4. Otherwise by `loss` (Chess.com's Classification V2 bands; their expected points times 100): ≤ 2 **Excellent**, ≤ 5 **Good**, < 10 **Inaccuracy**, < 20 **Mistake**, ≥ 20 **Blunder**.
+5. **Mates** (as lila's `MateAdvice`, taking the worse of this and the band): a mate for the mover lost (none after, or one against) is at least an Inaccuracy if the mover is still at +10.00 or more, a Mistake from +7.00, otherwise a Blunder; a mate against the mover created from a score is at least an Inaccuracy if the mover was at −10.00 or less, a Mistake from −7.00, otherwise a Blunder.
+6. **Miss**: the opponent's previous move was a Mistake or Blunder (or a Miss) and this move loses ≥ 10 of it back. A Blunder stays a Blunder when it leaves the mover below 50.
+7. **Great** (raises a Best or Excellent move): the only good move: `wp_before − wp_second ≥ 10` and `wp_second ≤ 50` (any other move leaves the mover worse), `wp_after ≥ 30`, and it is not a recapture on the square the opponent just took on.
+8. **Brilliant** (raises a Best or Excellent move, before Great): a sacrifice, `wp_after ≥ 50` and `wp_second < 90` (the mover was not winning anyway). Never a pawn or king move, castling or a promotion. A sacrifice is either of (amended 2026-12-08, Amine: a sacrifice the opponent should decline was never found):
+   - **accepted:** the engine's reply takes the moved piece at once, and over the move and the first 4 moves of the engine's line the mover's material balance (own minus the opponent's, P 1, N 3, B 3, R 5, Q 9) falls at least 2 below where it stood and is still that low at the end;
+   - **left to be taken:** the move is the engine's own (Best), `wp_before < 80` and `wp_after ≥ 55`, and after it a piece of the mover's (not a pawn) that did not hang before (the moved piece always counts) can be taken by a cheaper piece or for nothing, worth at least 2 more than what the move took.
+
+   On 64 of a 1500 player's rapid and blitz games this gives 5 Brilliant moves (Rxh5 gxh5 Bxh7+, Nxf7 Rxf7, a knight left to the king on h3…); without the guards it gave 21, half of them king moves, promotions and dead-drawn endgames.
+
+Lichess, for comparison, flags only ?! ? ?? at 5, 10 and 15 points (0.1, 0.2, 0.3 on its −1..1 scale, `Advice.scala`).
+
+### Accuracy (`method` in every result)
+- **Per move:** 100 when `wp_after ≥ wp_before`, otherwise `a · e^(−b · loss) + c`, kept to 0..100 (with the top line before the move, not the played move, as the reference).
+- **Per side:** `w · weighted + (1 − w) · harmonic` over that side's moves, as lila's `gameAccuracy` (`AccuracyPercent.scala`, `Maths.scala` in scalalib): the win% of every position from White's view, the start included, in windows of `clamp((positions − 1) / 10, 2, 8)` (integer division); the first `window − 2` windows are the first window again, then the sliding windows, so there is one per move; a window's weight is the population standard deviation of its win% kept to 0.5..12; `weighted = Σ acc·weight / Σ weight`; `harmonic = n / Σ 1 / max(1, acc)`.
+- Lichess's constants are `a = 103.1668100711649`, `b = 0.04354415386753951`, `c = −2.166924740191411` (its −3.1669 plus the +1 "uncertainty bonus"), `w = 0.5`: `method: "default-v1"`.
+- Chess.com's CAPS2 is not published, but its public API gives the accuracy of archived games. `services/review/scripts/calibrate.py` reviews such games and fits `a`, `b`, `c`, `w` to them; the result, with the number of games and the held-out error, is `contracts/fixtures/review/calibration.json`, which the service reads (`method: "fit-v2"`, which also names the game rating and phases below). Shown with one decimal, as Chess.com does. *Fitted 2026-12-08* on 828 rapid, blitz and daily games of 18 players rated 173 to 3483, from casual players to the world's best, each rating band weighing the same: `a = 89.84`, `b = 0.0899`, `c = 16.60`, `w = 0.21`. Measured on each player in turn left out of the fit, the error is 4.57 points per player per game (6.15 with Lichess's constants), from about 8 under 1200 to under 3 at 2800 and up. How the constants were found, the first attempt and the error by band: `docs/review/game-review-method.md` section 6.
+
+### Game rating
+How strongly a side played, as a rating. Accuracy alone says little of strength: on the calibration games it barely follows the players' ratings (correlation 0.14), because a stronger opponent makes the game harder, so a 1500 and a 2900 score alike against their own peers. The game rating therefore starts from the opponent's rating (from the PGN's `WhiteElo` and `BlackElo`) and moves it by the gap between the two accuracies: `rating = r0 + r1 · opponent's rating + r2 · (accuracy − opponent's accuracy)`, rounded to 50 and kept to 100..3200. `r0`, `r1`, `r2` are fitted on the calibration games (each side's rating at the time); `calibration.json` records them and the held-out error. With no rating for the opponent there is none, and the page says why. *Fitted 2026-12-08* on the same games: `r0 = 71.8`, `r1 = 0.959`, `r2 = 8.54`, 153 rating points off for a player left out of the fit (86 to 187 by band); `r1` fixed at 1 did no better, and a cap of 3500 did worse.
+
+### Phases
+Each move is in the opening, the middlegame or the endgame, by the board before it: the endgame once at most 6 queens, rooks, bishops and knights are left (both sides together, as Lichess's divider counts them); the opening for the first 10 moves while more than 10 are left; the middlegame between. A side's accuracy in a phase is the mean of its moves' accuracies there. The game's opening is the deepest position of the openings table it reaches in its first 40 moves.
+
+### Method and older reviews
+`method` names how a review's numbers were computed (`fit-v2`: the fitted accuracy, the game rating above, the phases). The engine lines of every position are kept, so a finished review computed by an older method is computed again the first time it is read, and all of a player's reviews agree.
+
+### A player's reviews summed up
+`GET /v1/reviews/stats` (the Profile) takes the player's names and sums up their finished reviews: the mean accuracy and game rating, by colour, by speed (from the PGN's `TimeControl`, as Lichess reads it) and by phase, the moves of each class, the openings with their accuracy and score, and the newest games one by one.
+
+### Key moments
+Every Brilliant, Great, Miss, Mistake and Blunder, in game order, with the best move (SAN), its score and the eval before and after. No written commentary: that is the coach (M17).
 
 ## Bots (`bots` service)
 `setoption name UCI_LimitStrength value true` + `setoption name UCI_Elo value <1320..3190>` (check the range on the actual binary via `uci` option output), or `Skill Level 0..20`. Use `go movetime` with small times and some randomness for low levels. The `bots` service sends these options to `analysis`; it does not run Stockfish itself.

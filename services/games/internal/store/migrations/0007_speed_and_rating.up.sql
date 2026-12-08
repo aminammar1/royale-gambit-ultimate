@@ -1,4 +1,4 @@
--- How fast a game was played, read from its time control as Lichess counts it: the estimated
+-- How fast a game was played, read from its time control: the estimated
 -- length is the base plus 40 increments; bullet under 3 minutes, blitz under 8, rapid under 25,
 -- classical from 25. A PGN control is in seconds (300+3), with the first period's for a FIDE one
 -- (40/5400+30:1800+30). Broadcasts write theirs for people ("15 mins + 10 sec increment",

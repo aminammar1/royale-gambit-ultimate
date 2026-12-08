@@ -18,7 +18,7 @@ const starterCounts = (): Map<string, number> => {
   return m;
 };
 
-/** Themes (Lichess's motifs): pick one and drill it, with the player's accuracy in each. */
+/** Themes (the puzzles' motifs): pick one and drill it, with the player's accuracy in each. */
 export function ThemesPage() {
   const edition = useEdition();
   const signedIn = useSession((s) => s.status === "signedIn");

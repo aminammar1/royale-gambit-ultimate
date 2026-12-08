@@ -314,6 +314,15 @@ func (s *server) searchGames(c *gin.Context) {
 		invalid(c, "eco is a code such as C95, or its first letters (C, C9)")
 		return
 	}
+	if q.Has("reviewed") {
+		v := q.Get("reviewed")
+		if v != "true" && v != "false" {
+			invalid(c, "reviewed must be true or false")
+			return
+		}
+		reviewed := v == "true"
+		f.Reviewed = &reviewed
+	}
 	for name, dst := range map[string]**time.Time{"from": &f.From, "to": &f.To} {
 		if q.Has(name) {
 			d, err := time.Parse(time.DateOnly, q.Get(name))

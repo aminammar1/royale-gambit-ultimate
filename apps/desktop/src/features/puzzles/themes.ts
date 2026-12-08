@@ -43,7 +43,7 @@ export function promptOf(themes: readonly string[], side: "w" | "b"): string {
   return `${who} to move and win.`;
 }
 
-/** Theme keys the Themes page offers, grouped as Lichess groups them. */
+/** Theme keys the Themes page offers, in groups. */
 export const THEME_GROUPS: ReadonlyArray<{ title: string; themes: readonly string[] }> = [
   {
     title: "Motifs",

@@ -15,7 +15,9 @@ describe("describeError", () => {
     expect(describeError(problem("invalid-position", { status: 400, detail: "move 1 (e2e5) is not legal" }))).toBe(
       "move 1 (e2e5) is not legal",
     );
-    expect(describeError(problem("blank", { status: 502, title: "Bad Gateway" }))).toBe("The server did not answer · try again soon");
+    expect(describeError(problem("blank", { status: 502, title: "Bad Gateway" }))).toBe(
+      "The server did not answer · try again soon",
+    );
   });
   it("counts down the tries left on a wrong code", () => {
     expect(describeError(problem("code-invalid", { attemptsLeft: 3 }))).toBe("That code is not right · 3 tries left");

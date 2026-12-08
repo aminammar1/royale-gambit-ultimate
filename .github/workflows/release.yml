@@ -21,6 +21,7 @@ jobs:
           - { name: analysis, dir: services/analysis }
           - { name: games, dir: services/games }
           - { name: puzzles, dir: services/puzzles }
+          - { name: review, dir: services/review }
     steps:
       - uses: actions/checkout@v5
       - uses: docker/login-action@v4

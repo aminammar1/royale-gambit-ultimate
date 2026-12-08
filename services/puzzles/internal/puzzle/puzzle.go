@@ -33,8 +33,8 @@ type Puzzle struct {
 var ErrBadMoves = errors.New("moves after the puzzle ended")
 
 // Check replays the player's moves against the puzzle's line and says whether they solved it. A
-// move that gives checkmate solves it at once, even if the line names another (Lichess does the
-// same); any other move off the line, or an illegal one, fails it. Fewer moves than the line
+// move that gives checkmate solves it at once, even if the line names another; any
+// other move off the line, or an illegal one, fails it. Fewer moves than the line
 // needs is not solved (the player stopped or saw the solution).
 func Check(p Puzzle, played []string) (bool, error) {
 	pos, err := position(p.FEN)

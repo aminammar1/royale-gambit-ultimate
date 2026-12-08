@@ -1,10 +1,10 @@
 # Royale Gambit Ultimate: root tasks. See CLAUDE.md and ADR-18.
 SHELL := /bin/bash
 COMPOSE := docker compose --env-file .env -f infra/compose/docker-compose.yml
-# Every service folder that has a Makefile: real services and the language templates.
-SERVICES := $(patsubst %/Makefile,%,$(wildcard services/*/Makefile services/_templates/*/Makefile))
-# S=<name> resolves to services/<name>, or services/_templates/<name> for the Python template (S=python).
-svc = $(firstword $(wildcard services/$(S) services/_templates/$(S)))
+# Every service folder that has a Makefile.
+SERVICES := $(patsubst %/Makefile,%,$(wildcard services/*/Makefile))
+# S=<name> is services/<name>.
+svc = $(wildcard services/$(S))
 
 .PHONY: help env infra up watch down logs check check-svc fmt-svc check-desktop smoke ps clean
 
@@ -95,8 +95,8 @@ clean:
 	-docker volume rm rg-cache
 	@df -h /
 
-## smoke          start infra, templates and services in Docker, check health and the contracts, then stop
-SMOKE = GAMES_LICHESS_URL=http://127.0.0.1:9 GAMES_BROADCAST_DB_URL= GAMES_CHESSCOM_URL=http://127.0.0.1:9 GAMES_EXPLORER_URL=http://127.0.0.1:9 $(COMPOSE) --profile templates --profile full
+## smoke          start infra and services in Docker, check health and the contracts, then stop
+SMOKE = GAMES_LICHESS_URL=http://127.0.0.1:9 GAMES_BROADCAST_DB_URL= GAMES_CHESSCOM_URL=http://127.0.0.1:9 GAMES_EXPLORER_URL=http://127.0.0.1:9 $(COMPOSE) --profile full
 smoke: .env
 	$(SMOKE) up -d --build --wait || { $(SMOKE) ps; $(SMOKE) logs --tail 40; $(SMOKE) down; exit 1; }
 	./scripts/smoke.sh; status=$$?; $(SMOKE) down; exit $$status
