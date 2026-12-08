@@ -193,7 +193,9 @@ export function useImport({
       let done = 0;
       setFiling({ done, total });
       for (const part of parts) {
-        setLine(`Filing ${picked.name} ${where}: ${done.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")} games…`);
+        setLine(
+          `Filing ${picked.name} ${where}: ${done.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")} games…`,
+        );
         const res = await games.save(part.text, into?.id);
         tally.saved += res.saved;
         tally.duplicates += res.duplicates;
@@ -383,13 +385,13 @@ export function ImportPanel({ imports, into }: { imports: Importing; into?: { id
       {busy && job && !finished(job) ? (
         <ProgressBar className="mt-4" value={importShare(job)} label="Import under way" />
       ) : null}
-      {imports.filing ? (
+      {imports.filing && !into ? (
         <ProgressBar className="mt-4" value={imports.filing.done / imports.filing.total} label="Filing the PGN file" />
       ) : null}
       <p className="mt-3 font-body text-[length:var(--text-md)] text-ink-2" role="status" aria-live="polite">
         {job
           ? progressLine(job)
-          : (line ??
+          : ((into && line?.includes(into.name) ? undefined : line) ??
             "Choose a Lichess or Chess.com account in the search box, or type a username here: yours, or an opponent's to prepare against them.")}
       </p>
       <input
@@ -403,14 +405,16 @@ export function ImportPanel({ imports, into }: { imports: Importing; into?: { id
           if (picked) void readFile(picked, into);
         }}
       />
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => file.current?.click()}
-        className="label mt-3 text-ink underline-offset-4 hover:underline disabled:opacity-50"
-      >
-        {into ? `Or file a PGN in ${into.name} →` : "Or file a PGN →"}
-      </button>
+      {into ? null : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => file.current?.click()}
+          className="label mt-3 text-ink underline-offset-4 hover:underline disabled:opacity-50"
+        >
+          Or file a PGN →
+        </button>
+      )}
     </section>
   );
 }
