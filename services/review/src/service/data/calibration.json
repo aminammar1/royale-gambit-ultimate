@@ -1,5 +1,5 @@
 {
- "description": "The accuracy and game-rating constants the review service uses (docs/ENGINE.md, docs/review/game-review-method.md), fitted by services/review/scripts/calibrate.py to the accuracies Chess.com's public API gives archived games, each rating band weighing the same. `fit` says how close they come for a player the fit never saw (each player left out in turn), overall and by band.",
+ "description": "The accuracy and game-rating constants the review service uses (docs/ENGINE.md, docs/review/game-review-method.md), fitted by services/review/scripts/calibrate.py to reference accuracies of archived games, each rating band weighing the same. `fit` says how close they come for a player the fit never saw (each player left out in turn), overall and by band.",
  "method": "caps-fit-v2",
  "depth": 18,
  "multipv": 2,

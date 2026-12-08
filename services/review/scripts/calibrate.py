@@ -1,12 +1,12 @@
-"""Fits the review's accuracy and game-rating constants to Chess.com's own numbers (docs/ENGINE.md).
+"""Fits the review's accuracy and game-rating constants to reference accuracies (docs/ENGINE.md).
 
-Chess.com does not publish CAPS2, but its public API gives the accuracy of archived games. This
-script reads the archives of the usernames given, keeps rated standard games that have accuracies,
-has `analysis` search every position as a review does (same depth and lines), then fits a, b, c
-and w of the accuracy formula and the game-rating line, each rating band weighing the same, and
-measures them on each player in turn left out of the fit (overall and by band). It writes the
-result over contracts/fixtures/review/calibration.json; copy that file to src/service/data/ (a
-test keeps the two equal) and commit both.
+The reference method is not published, but a public archive API gives the accuracy of archived
+games. This script reads the archives of the usernames given, keeps rated standard games that
+have accuracies, has `analysis` search every position as a review does (same depth and lines),
+then fits a, b, c and w of the accuracy formula and the game-rating line, each rating band
+weighing the same, and measures them on each player in turn left out of the fit (overall and by
+band). It writes the result over contracts/fixtures/review/calibration.json; copy that file to
+src/service/data/ (a test keeps the two equal) and commit both.
 
 Run it in the toolchain with the stack up (`make up`), from services/review:
 
@@ -40,7 +40,7 @@ USER_AGENT = (
     "royale-gambit-ultimate review calibration (github.com/aminammar1/royale-gambit-ultimate)"
 )
 
-type Sample = dict[str, Any]  # one game: wps, white_first, chess.com accuracies, ratings, moves
+type Sample = dict[str, Any]  # one game: wps, white_first, reference accuracies, ratings, moves
 
 
 def accuracies(sample: Sample, p: grading.Params) -> tuple[float | None, float | None]:
@@ -91,7 +91,7 @@ def residuals(
 
 
 def fit_accuracy(samples: list[Sample], weighted: bool = True) -> grading.Params:
-    """Least squares from lila's constants, each rating band weighing the same; a > 0, b > 0,
+    """Least squares from the default constants, each rating band weighing the same; a > 0, b > 0,
     w in [0, 1]."""
     start = [103.1668100711649, 0.04354415386753951, -2.166924740191411, 0.5]
     weights = weights_of(side_bands(samples)) if weighted else None
@@ -223,7 +223,7 @@ def sample_of(game: dict[str, Any], positions: list[Any]) -> Sample:
 
 
 async def archive_games(http: httpx2.AsyncClient, user: str, wanted: int) -> list[Any]:
-    """The newest rated standard games of `user` that Chess.com gave accuracies; no bullet,
+    """The newest rated standard games of `user` that the archive gave accuracies; no bullet,
     where the clock, not the moves, decides."""
     # Lower case: the API answers a name with capitals with a redirect.
     months = (
@@ -314,7 +314,7 @@ def report(samples: list[Sample]) -> dict[str, Any]:
         "description": (
             "The accuracy and game-rating constants the review service uses (docs/ENGINE.md, "
             "docs/review/game-review-method.md), fitted by services/review/scripts/calibrate.py "
-            "to the accuracies Chess.com's public API gives archived games, each rating band "
+            "to reference accuracies of archived games, each rating band "
             "weighing the same. `fit` says how close they come for a player the fit never saw "
             "(each player left out in turn), overall and by band."
         ),

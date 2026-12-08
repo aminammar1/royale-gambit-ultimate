@@ -27,7 +27,7 @@ export function barScore(score: Score): string {
 }
 
 /**
- * White's winning chances, 0 to 100, for the eval bar: the Lichess-style curve from ENGINE.md,
+ * White's winning chances, 0 to 100, for the eval bar: the win% curve from ENGINE.md,
  * with centipawns clamped to ±1000 and a mate counted as won or lost.
  */
 export function whiteWinPercent(score: Score): number {

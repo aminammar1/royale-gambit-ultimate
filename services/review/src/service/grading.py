@@ -105,7 +105,7 @@ def calibration() -> Calibration:
 
 @cache
 def openings() -> dict[str, dict[str, str] | None]:
-    """Every position of the lichess chess-openings table (contracts/fixtures/openings), by EPD:
+    """Every position of the chess-openings table (contracts/fixtures/openings), by EPD:
     the opening whose line ends there, or None for a position only passed through."""
     named: dict[str, dict[str, str] | None] = {}
     for tsv in sorted((DATA / "openings").glob("*.tsv")):
@@ -150,7 +150,7 @@ def game_key(start_fen: str, moves: list[str]) -> str:
 
 
 def win_pct(cp: int) -> float:
-    """Lichess's win% for a White-view centipawn score, kept to ±1000."""
+    """The win% for a White-view centipawn score, kept to ±1000."""
     cp = max(-CEILING, min(CEILING, cp))
     return 50 + 50 * (2 / (1 + math.exp(-0.00368208 * cp)) - 1)
 
@@ -179,7 +179,7 @@ def position_score(lines: list[Line], board: chess.Board, claimed: bool = False)
 
 
 def move_accuracy(before: float, after: float, p: Params) -> float:
-    """lila's AccuracyPercent.fromWinPercents, on the mover's win%."""
+    """A move's accuracy from the mover's win% before and after it."""
     if after >= before:
         return 100.0
     return max(0.0, min(100.0, p.a * math.exp(-p.b * (before - after)) + p.c))
@@ -188,7 +188,7 @@ def move_accuracy(before: float, after: float, p: Params) -> float:
 def side_accuracies(
     wps: list[float], white_first: bool, params: Params
 ) -> tuple[float | None, float | None]:
-    """lila's gameAccuracy: White-view win% of every position, the start included."""
+    """Each side's game accuracy from the White-view win% of every position, the start included."""
     if len(wps) < 2:
         return None, None
     size = max(2, min(8, (len(wps) - 1) // 10))
@@ -307,7 +307,7 @@ def _worse(a: str, b: str) -> str:
 
 
 def _mate_class(before: Score, after: Score, mated: bool, mover_white: bool) -> str | None:
-    """lila's MateAdvice on the mover's side: a mate lost, or a mate against created from a score.
+    """The mate advice on the mover's side: a mate lost, or a mate against created from a score.
     `mated`: the move gave mate (the mate kept)."""
     sign = 1 if mover_white else -1
     mate_before, mate_after = before.get("mate"), after.get("mate")

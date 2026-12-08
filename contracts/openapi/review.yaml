@@ -3,8 +3,8 @@ info:
   title: review
   version: 1.0.0
   description: |
-    Game review (M5): every move of a game classified as Chess.com does (Brilliant, Great, Best,
-    Excellent, Good, Book, Forced, Inaccuracy, Mistake, Miss, Blunder), each side's accuracy and a
+    Game review (M5): every move of a game classified (Brilliant, Great, Best, Excellent, Good,
+    Book, Forced, Inaccuracy, Mistake, Miss, Blunder), each side's accuracy and a
     game-rating estimate, and the key moments. The rules and formulas are in `docs/ENGINE.md`.
     Every route needs a bearer token (a guest's is fine); a review belongs to the token's `sub`
     and only its owner sees it.
@@ -210,7 +210,7 @@ components:
     Speed:
       type: ["string", "null"]
       enum: [bullet, blitz, rapid, classical, correspondence, null]
-      description: "From the PGN's TimeControl, as Lichess reads it (estimated length base + 40 × increment): bullet under 3 minutes, blitz under 8, rapid under 25, classical from 25; correspondence for days a move; null without one"
+      description: "From the PGN's TimeControl (estimated length base + 40 × increment): bullet under 3 minutes, blitz under 8, rapid under 25, classical from 25; correspondence for days a move; null without one"
     Ply:
       type: object
       required: [ply, color, san, uci, class, phase, eval_before, eval_after, wp_before, wp_after, accuracy, best]

@@ -802,7 +802,7 @@ func TestSpeedFromTimeControls(t *testing.T) {
 	if got, err := db.SpeedOf(ctx, nil, "lichess"); err != nil || got != nil {
 		t.Errorf("no time control: %v %v", got, err)
 	}
-	// Over the board a small base is minutes: 3+2 is blitz there, 15+0 an ultrabullet on Lichess.
+	// Over the board a small base is minutes: 3+2 is blitz there, not 3 seconds.
 	for _, c := range []struct{ tc, source, want string }{
 		{"3+2", "otb", "blitz"}, {"10+5", "otb", "rapid"}, {"90+30", "otb", "classical"},
 		{"60+1", "otb", "bullet"}, {"180+2", "otb", "blitz"}, {"600", "otb", "rapid"},

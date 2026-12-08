@@ -1,5 +1,5 @@
 {
- "description": "Golden review cases (docs/ENGINE.md, Review). Each gives the engine's lines for every position (White's view, the first line first; no lines when the side to move is mated or stalemated) and what the review must give with method lichess-v1: each move's class and accuracy (2 decimals) and each side's accuracy (2 decimals, null without a move). Classes were decided by hand from the rules; the numbers come from an independent copy of lila's formulas checked against lichess-accuracy.json.",
+ "description": "Golden review cases (docs/ENGINE.md, Review). Each gives the engine's lines for every position (White's view, the first line first; no lines when the side to move is mated or stalemated) and what the review must give with method lichess-v1: each move's class and accuracy (2 decimals) and each side's accuracy (2 decimals, null without a move). Classes were decided by hand from the rules; the numbers come from an independent copy of the accuracy formulas checked against lichess-accuracy.json.",
  "cases": [
   {
    "name": "scholars-mate",

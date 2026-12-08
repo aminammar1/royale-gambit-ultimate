@@ -51,7 +51,7 @@ def _elo(value: str | None) -> int | None:
 
 
 def speed_of(time_control: str | None) -> str | None:
-    """Lichess's speed for a PGN TimeControl ("600+5"; "1/86400" is days a move)."""
+    """The speed for a PGN TimeControl ("600+5"; "1/86400" is days a move)."""
     if not time_control:
         return None
     if re.fullmatch(r"1/\d+", time_control):

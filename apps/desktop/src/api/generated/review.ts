@@ -150,7 +150,7 @@ export interface components {
             name: string;
         };
         /**
-         * @description From the PGN's TimeControl, as Lichess reads it (estimated length base + 40 × increment): bullet under 3 minutes, blitz under 8, rapid under 25, classical from 25; correspondence for days a move; null without one
+         * @description From the PGN's TimeControl (estimated length base + 40 × increment): bullet under 3 minutes, blitz under 8, rapid under 25, classical from 25; correspondence for days a move; null without one
          * @enum {string|null}
          */
         Speed: "bullet" | "blitz" | "rapid" | "classical" | "correspondence" | null;

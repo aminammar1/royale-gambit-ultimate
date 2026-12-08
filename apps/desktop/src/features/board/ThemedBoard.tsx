@@ -33,7 +33,7 @@ const PROMOTION_PIECES = [
   ["b", "Bishop"],
 ] as const;
 
-// Ease in and out (Lichess's easeInOutCubic): the piece sets off, travels across the board and
+// Ease in and out (easeInOutCubic): the piece sets off, travels across the board and
 // settles. A front-loaded curve was most of the way there in the first frame, so the piece seemed
 // to jump, a picture swapped between squares (Amine, 2026-12-03).
 const GLIDE_EASE = "cubic-bezier(0.65, 0, 0.35, 1)";

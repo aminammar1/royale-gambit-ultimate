@@ -3,7 +3,7 @@ import { centre } from "./ArrowLayer";
 import { elbowOf, type Drawing } from "./drawings";
 
 // Each style: the line's width, the head's length, a paper casing round it or none, a dash or none;
-// `lichess` is drawn as Lichess draws its arrows: straight from the piece's centre (a knight's too),
+// `lichess` is the round style: straight from the piece's centre (a knight's too),
 // round-ended, a broad head, see-through.
 type Style = { width: number; head: number; casing: number; dash?: string; lichess?: boolean };
 const STYLE: Record<ArrowStyle, Style> = {
@@ -48,7 +48,7 @@ export function Arrow({
   const ey = to.y - uy * 0.12;
   const bx = ex - ux * head;
   const by = ey - uy * head;
-  // Lichess's head is twice the line's width either side; the others are narrower.
+  // The round style's head is twice the line's width either side; the others are narrower.
   const spread = lichess ? (width * 2) / head : 0.6;
   const px = -uy * head * spread;
   const py = ux * head * spread;

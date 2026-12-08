@@ -203,7 +203,7 @@ function Switch({
 }
 
 /**
- * The time control, as on Chess.com: one button saying what is chosen ("10 min (Rapid)"); pressed,
+ * The time control: one button saying what is chosen ("10 min (Rapid)"); pressed,
  * it opens every choice by kind in place, and a pick closes it.
  */
 function TimePicker({ value }: { value: TimeControl | null }) {
@@ -684,7 +684,7 @@ function stakesLine(setup: Setup, seats: Record<Side, Seat>): string {
 }
 
 /**
- * Play's first page, laid out as on Chess.com: the board with both players and their clocks, and
+ * Play's first page: the board with both players and their clocks, and
  * beside it (under it, in a narrow window) the time control, Start, the options and the players.
  */
 export function SetupPage() {

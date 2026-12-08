@@ -309,7 +309,7 @@ describe("draws the rules make on their own", () => {
   });
 });
 
-describe("who can still mate, for a flag that falls (Lichess's rule, from chessops)", () => {
+describe("who can still mate, for a flag that falls (chessops's rule)", () => {
   it("a king alone, or king and one minor against a bare king, cannot", () => {
     expect(canMate("8/8/8/8/8/8/8/K6k w - - 0 1", "w")).toBe(false);
     expect(canMate("8/8/8/8/8/8/1N6/K6k w - - 0 1", "w")).toBe(false);

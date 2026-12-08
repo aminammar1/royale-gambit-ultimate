@@ -3,8 +3,8 @@ import type { components } from "./generated/review";
 import type { ApiError } from "./problem";
 import { readEvents } from "./sse";
 
-// The review service (contracts/openapi/review.yaml): a game's moves classified as Chess.com
-// does, each side's accuracy and game rating, filled in move by move while the engine works.
+// The review service (contracts/openapi/review.yaml): a game's moves classified, each side's
+// accuracy and game rating, filled in move by move while the engine works.
 
 export type Review = components["schemas"]["Review"];
 export type ReviewPly = components["schemas"]["Ply"];

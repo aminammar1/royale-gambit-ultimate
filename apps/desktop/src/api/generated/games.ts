@@ -316,7 +316,7 @@ export interface components {
             trace_id?: string;
         };
         /**
-         * @description Lichess's speeds, from the time control's estimated length (base + 40 × increment): bullet under 3 minutes, blitz under 8, rapid under 25, classical from 25; correspondence for days a move
+         * @description The speed, from the time control's estimated length (base + 40 × increment): bullet under 3 minutes, blitz under 8, rapid under 25, classical from 25; correspondence for days a move
          * @enum {string}
          */
         Speed: "bullet" | "blitz" | "rapid" | "classical" | "correspondence";

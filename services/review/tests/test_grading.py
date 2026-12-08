@@ -27,7 +27,7 @@ def positions(case: dict[str, Any]) -> list[list[Line]]:
 
 
 @pytest.mark.parametrize("game", load("lichess-accuracy.json")["games"], ids=lambda g: g["id"])
-def test_lichess_accuracy_parity(game: dict[str, Any]) -> None:
+def test_accuracy_parity(game: dict[str, Any]) -> None:
     cps = [load("lichess-accuracy.json")["initial_cp"]]
     for e in game["evals"]:
         if "cp" in e:

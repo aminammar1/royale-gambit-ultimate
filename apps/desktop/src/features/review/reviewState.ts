@@ -15,7 +15,7 @@ export function applyEvent(review: Review, e: ReviewEvent): Review {
 
 export const LIVE = new Set<Review["status"]>(["queued", "running"]);
 
-/** Classes in the order Chess.com's summary lists them. */
+/** Classes in the order the summary lists them. */
 export const CLASS_ORDER: readonly ReviewClass[] = [
   "brilliant",
   "great",

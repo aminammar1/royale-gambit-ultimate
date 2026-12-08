@@ -9,7 +9,7 @@ const fileOf = (set: string, name: string) =>
 const NAMES = ["wK", "wQ", "wR", "wB", "wN", "wP", "bK", "bQ", "bR", "bB", "bN", "bP"] as const;
 
 /**
- * react-chessboard's own pieces (cburnett, "Lichess") with the theme's outline: on Newspaper a paper
+ * react-chessboard's own pieces (cburnett) with the theme's outline: on Newspaper a paper
  * line around every piece, so a black piece reads on a black square.
  */
 const cburnett: PieceRenderObject = Object.fromEntries(

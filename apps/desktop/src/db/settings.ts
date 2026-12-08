@@ -61,13 +61,13 @@ export const colourValue = (c: HighlightColour) =>
   c === "theme" ? "var(--board-highlight)" : c === "ink" ? "var(--board-ink)" : `var(--board-hl-${c})`;
 /**
  * How the player's own arrows (right button) are drawn: printed ink with a paper casing (the
- * newspaper's diagrams), as Lichess draws them, broad and flat, a thin line, or dashed.
+ * newspaper's diagrams), round and see-through, broad and flat, a thin line, or dashed.
  */
 export const ARROW_STYLES = ["printed", "lichess", "broad", "thin", "dashed"] as const;
 export type ArrowStyle = (typeof ARROW_STYLES)[number];
 export const ARROW_STYLE_NAMES: Record<ArrowStyle, string> = {
   printed: "Printed",
-  lichess: "Lichess",
+  lichess: "Round",
   broad: "Broad",
   thin: "Thin",
   dashed: "Dashed",

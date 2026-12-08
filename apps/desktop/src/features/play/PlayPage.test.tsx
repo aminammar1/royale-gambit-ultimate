@@ -158,7 +158,7 @@ describe("the setup page", () => {
     await act(async () => {});
     expect(screen.getByRole("list").textContent).toContain("Amine");
     expect((screen.getByRole("combobox", { name: "White player" }) as HTMLSelectElement).value).toBe("1");
-    // The time control opens as on Chess.com: one button, then every choice by kind.
+    // The time control opens from one button, then every choice by kind.
     fireEvent.click(screen.getByRole("button", { name: "Time control: 10 min (Rapid)" }));
     fireEvent.click(screen.getByRole("radio", { name: "3 | 2 (Blitz)" }));
     await waitFor(() => expect(screen.queryByRole("radiogroup", { name: "Time control" })).toBeNull());

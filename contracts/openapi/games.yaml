@@ -416,7 +416,7 @@ components:
     Speed:
       type: string
       enum: [bullet, blitz, rapid, classical, correspondence]
-      description: "Lichess's speeds, from the time control's estimated length (base + 40 × increment): bullet under 3 minutes, blitz under 8, rapid under 25, classical from 25; correspondence for days a move"
+      description: "The speed, from the time control's estimated length (base + 40 × increment): bullet under 3 minutes, blitz under 8, rapid under 25, classical from 25; correspondence for days a move"
     Source:
       type: string
       enum: [lichess, chesscom, otb, pgn]
