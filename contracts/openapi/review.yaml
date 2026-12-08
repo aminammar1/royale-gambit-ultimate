@@ -12,8 +12,8 @@ info:
     **Starting.** `POST /v1/reviews` takes one game as PGN (standard chess, 1 to 600 half-moves)
     and answers 202 with the review, `status: queued`. The same game reviewed again by the same
     owner (same `key`) answers 200 with the review already there; one that was cancelled or failed
-    starts again. A finished review asked again with a `game_id` it did not have publishes
-    `review.completed` again, naming the game.
+    starts again. A finished review asked again with a `game_id` other than its own (none, or the
+    same moves filed twice in the Library) publishes `review.completed` again, naming that game.
 
     **Live.** The review fills in from the first move: each position is searched (depth 18, two
     lines) in order, and each move is classified as soon as the positions before and after it are

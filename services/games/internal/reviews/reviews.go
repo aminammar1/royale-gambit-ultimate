@@ -22,11 +22,11 @@ const (
 
 // Filer files a review on an owner's game (store.Store).
 type Filer interface {
-	SetReview(ctx context.Context, owner, game uuid.UUID, r store.Review) (bool, error)
+	SetReview(ctx context.Context, event, owner, game uuid.UUID, r store.Review) (bool, error)
 }
 
-// Handler consumes review.completed. Filing is an overwrite with the same values, so the same
-// event twice (at-least-once) changes nothing; a review naming no game is not the Library's.
+// Handler consumes review.completed. Each event is filed once (its id kept with the change); a
+// review naming no game is not the Library's.
 type Handler struct {
 	Store Filer
 	Log   *slog.Logger
@@ -49,22 +49,22 @@ func (h *Handler) Handle(ctx context.Context, d amqp.Delivery) error {
 			Black    side       `json:"black"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(d.Body, &env); err != nil || env.Type != Event || env.Data.ReviewID == uuid.Nil ||
-		env.Data.UserID == uuid.Nil {
+	if err := json.Unmarshal(d.Body, &env); err != nil || env.Type != Event || env.ID == uuid.Nil ||
+		env.Data.ReviewID == uuid.Nil || env.Data.UserID == uuid.Nil {
 		h.Log.WarnContext(ctx, "not a review.completed", "message_id", d.MessageId)
 		return broker.ErrPermanent
 	}
 	if env.Data.GameID == nil {
 		return nil
 	}
-	filed, err := h.Store.SetReview(ctx, env.Data.UserID, *env.Data.GameID, store.Review{
+	filed, err := h.Store.SetReview(ctx, env.ID, env.Data.UserID, *env.Data.GameID, store.Review{
 		ID: env.Data.ReviewID, WhiteAccuracy: env.Data.White.Accuracy, BlackAccuracy: env.Data.Black.Accuracy,
 	})
 	if err != nil {
 		return err
 	}
 	if !filed {
-		h.Log.InfoContext(ctx, "review of a game not here", "review_id", env.Data.ReviewID)
+		h.Log.InfoContext(ctx, "review filed already, or of a game not here", "review_id", env.Data.ReviewID)
 	}
 	return nil
 }

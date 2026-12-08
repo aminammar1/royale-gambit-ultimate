@@ -867,16 +867,23 @@ func TestAReviewIsFiledOnItsGame(t *testing.T) {
 	reviewed, other := res.Saved[0].ID, res.Saved[1].ID
 	white := 84.4
 	r := store.Review{ID: uuid.Must(uuid.NewV7()), WhiteAccuracy: &white}
-	for range 2 { // the same event twice changes nothing
-		if ok, err := db.SetReview(ctx, owner, reviewed, r); !ok || err != nil {
-			t.Fatalf("set: %v %v", ok, err)
-		}
+	event := uuid.Must(uuid.NewV7())
+	if ok, err := db.SetReview(ctx, event, owner, reviewed, r); !ok || err != nil {
+		t.Fatalf("set: %v %v", ok, err)
 	}
-	if ok, _ := db.SetReview(ctx, uuid.Must(uuid.NewV7()), other, r); ok {
+	// The same event again changes nothing, even if a newer one was filed meanwhile.
+	newer := 90.0
+	if ok, _ := db.SetReview(ctx, uuid.Must(uuid.NewV7()), owner, reviewed, store.Review{ID: r.ID, WhiteAccuracy: &newer}); !ok {
+		t.Fatal("a newer event was not filed")
+	}
+	if ok, err := db.SetReview(ctx, event, owner, reviewed, r); ok || err != nil {
+		t.Fatalf("the same event again: %v %v", ok, err)
+	}
+	if ok, _ := db.SetReview(ctx, uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), other, r); ok {
 		t.Fatal("another owner's game was filed")
 	}
 	g, err := db.Get(ctx, owner, reviewed)
-	if err != nil || g.Review == nil || g.Review.ID != r.ID || *g.Review.WhiteAccuracy != 84.4 || g.Review.BlackAccuracy != nil {
+	if err != nil || g.Review == nil || g.Review.ID != r.ID || *g.Review.WhiteAccuracy != 90 || g.Review.BlackAccuracy != nil {
 		t.Fatalf("get %+v %v", g.Review, err)
 	}
 	for want, ids := range map[bool][]uuid.UUID{true: {reviewed}, false: {other}} {

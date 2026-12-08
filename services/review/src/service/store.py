@@ -96,14 +96,12 @@ async def create(
             return dict(row._mapping), True
         # Left as it is, but for what this PGN tells that the first did not: a rating the game
         # rating needs (the review is then computed again, `stale`), the speed, the date, the
-        # Library game (a finished review then says so again in review.completed).
+        # Library game. A finished review asked for another Library game (the same moves filed
+        # twice) says so in review.completed, naming that game; the review keeps its first.
         named = (
             await conn.execute(
-                text(
-                    "SELECT game_id IS NULL AND CAST(:game_id AS uuid) IS NOT NULL"
-                    " FROM reviews WHERE user_id = :user AND key = :key"
-                ),
-                {"user": owner, "key": game["key"], "game_id": game["game_id"]},
+                text("SELECT game_id FROM reviews WHERE user_id = :user AND key = :key"),
+                {"user": owner, "key": game["key"]},
             )
         ).scalar()
         row = (
@@ -130,8 +128,12 @@ async def create(
                 },
             )
         ).one()
-        if named and row.status == "done":
-            await add_event(conn, "review.completed", completed(dict(row._mapping), row.summary))
+        if row.status == "done" and game["game_id"] not in (None, named):
+            await add_event(
+                conn,
+                "review.completed",
+                completed(dict(row._mapping), row.summary, game["game_id"]),
+            )
         return dict(row._mapping), False
 
 
@@ -185,14 +187,15 @@ async def of_player(
 async def regraded(
     engine: AsyncEngine, review_id: uuid.UUID, method: str, plies: list[Any], summary: Any
 ) -> dict[str, Any] | None:
-    """Saves a finished review computed again by the current method."""
+    """Saves a review that is not running (done, failed, cancelled) computed again by the
+    current method."""
     async with engine.begin() as conn:
         row = (
             await conn.execute(
                 text(
                     "UPDATE reviews SET method = :method, plies = CAST(:plies AS jsonb),"
                     " summary = CAST(:summary AS jsonb), updated_at = now()"
-                    " WHERE id = :id AND status = 'done' RETURNING *"
+                    " WHERE id = :id AND status IN ('done', 'failed', 'cancelled') RETURNING *"
                 ),
                 {
                     "id": review_id,
@@ -244,7 +247,9 @@ async def progress(
             text(
                 "UPDATE reviews SET positions = CAST(:positions AS jsonb),"
                 " plies = CAST(:plies AS jsonb), summary = CAST(:summary AS jsonb),"
-                " method = :method, updated_at = now() WHERE id = :id AND status = 'running'"
+                # `stale` stays: ratings came while it ran, so it is computed again once done.
+                " method = CASE WHEN method = 'stale' THEN method ELSE :method END,"
+                " updated_at = now() WHERE id = :id AND status = 'running'"
             ),
             {
                 "id": review_id,
@@ -259,23 +264,29 @@ async def progress(
 
 async def finish(engine: AsyncEngine, row: dict[str, Any], summary: dict[str, Any]) -> None:
     async with engine.begin() as conn:
-        result = await conn.execute(
-            text(
-                "UPDATE reviews SET status = 'done', updated_at = now()"
-                " WHERE id = :id AND status = 'running'"
-            ),
-            {"id": row["id"]},
-        )
-        if result.rowcount == 1:
-            await add_event(conn, "review.completed", completed(row, summary))
+        # The row as it is now: a Library game named while the review ran is in the event.
+        done = (
+            await conn.execute(
+                text(
+                    "UPDATE reviews SET status = 'done', updated_at = now()"
+                    " WHERE id = :id AND status = 'running' RETURNING *"
+                ),
+                {"id": row["id"]},
+            )
+        ).first()
+        if done is not None:
+            await add_event(conn, "review.completed", completed(dict(done._mapping), summary))
 
 
 def _event_side(side: dict[str, Any]) -> dict[str, Any]:
     return {k: side[k] for k in ("accuracy", "game_rating", "counts")}
 
 
-def completed(row: dict[str, Any], summary: dict[str, Any]) -> dict[str, Any]:
-    """review.completed's data (contracts/events/review.completed.schema.json)."""
+def completed(
+    row: dict[str, Any], summary: dict[str, Any], game_id: uuid.UUID | None = None
+) -> dict[str, Any]:
+    """review.completed's data (contracts/events/review.completed.schema.json); `game_id`: the
+    Library game to name, the review's own when left out."""
     data = {
         "review_id": str(row["id"]),
         "user_id": str(row["user_id"]),
@@ -286,8 +297,8 @@ def completed(row: dict[str, Any], summary: dict[str, Any]) -> dict[str, Any]:
         "black": _event_side(summary["black"]),
         "completed_at": datetime.now(UTC).isoformat(),
     }
-    if row.get("game_id") is not None:
-        data["game_id"] = str(row["game_id"])
+    if (named := game_id or row.get("game_id")) is not None:
+        data["game_id"] = str(named)
     return data
 
 

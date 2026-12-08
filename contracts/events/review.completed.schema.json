@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://royale-gambit.dev/contracts/events/review.completed.schema.json",
   "title": "review.completed",
-  "description": "`data` of the event review publishes once a review is done (not when it failed or was cancelled). Consumers (games, coach) fetch the plies from review if they need them. Published again, naming the game, when a finished review is asked again with a Library game it did not name.",
+  "description": "`data` of the event review publishes once a review is done (not when it failed or was cancelled). Consumers (games, coach) fetch the plies from review if they need them. Published again, naming the game, when a finished review is asked again for a Library game other than its own.",
   "type": "object",
   "additionalProperties": false,
   "required": [

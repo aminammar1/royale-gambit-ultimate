@@ -140,12 +140,22 @@ func scanSummary(row pgx.Row, extra ...any) (Summary, error) {
 	return g, err
 }
 
-// SetReview files a review on one of owner's games (review.completed); false when owner has no
-// such game (deleted since, or never theirs). The same event again changes nothing.
-func (s *Store) SetReview(ctx context.Context, owner, game uuid.UUID, r Review) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `UPDATE games SET review_id = $3, white_accuracy = $4, black_accuracy = $5
-		WHERE owner_id = $1 AND id = $2`, owner, game, r.ID, r.WhiteAccuracy, r.BlackAccuracy)
-	return tag.RowsAffected() == 1, err
+// SetReview files a review on one of owner's games, from review.completed event `event`, once:
+// the event and the change are written together, so the same event again (at-least-once)
+// changes nothing. False when the event was handled already or owner has no such game.
+func (s *Store) SetReview(ctx context.Context, event, owner, game uuid.UUID, r Review) (bool, error) {
+	filed := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `INSERT INTO processed_events (id) VALUES ($1) ON CONFLICT DO NOTHING`, event)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		tag, err = tx.Exec(ctx, `UPDATE games SET review_id = $3, white_accuracy = $4, black_accuracy = $5
+			WHERE owner_id = $1 AND id = $2`, owner, game, r.ID, r.WhiteAccuracy, r.BlackAccuracy)
+		filed = tag.RowsAffected() == 1
+		return err
+	})
+	return filed, err
 }
 
 func nullable(s string) *string {

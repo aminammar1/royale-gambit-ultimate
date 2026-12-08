@@ -23,7 +23,7 @@ type filed struct {
 
 type fake struct{ got []filed }
 
-func (f *fake) SetReview(_ context.Context, owner, game uuid.UUID, r store.Review) (bool, error) {
+func (f *fake) SetReview(_ context.Context, _, owner, game uuid.UUID, r store.Review) (bool, error) {
 	f.got = append(f.got, filed{owner, game, r})
 	return true, nil
 }

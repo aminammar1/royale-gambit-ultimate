@@ -252,7 +252,12 @@ def test_a_broken_stream_ends_with_an_error_event(
 
 def test_completed_event_published_once(stack: tuple[TestClient, Analysis, Settings]) -> None:
     client, _, settings = stack
-    c, owner, game_id = case("greek-gift"), uuid.uuid4(), str(uuid.uuid4())
+    c, owner, game_id, other_id = (
+        case("greek-gift"),
+        uuid.uuid4(),
+        str(uuid.uuid4()),
+        str(uuid.uuid4()),
+    )
 
     async def listen() -> list[Any]:
         conn = await aio_pika.connect(settings.rabbitmq_url)
@@ -281,16 +286,22 @@ def test_completed_event_published_once(stack: tuple[TestClient, Analysis, Setti
         named = {"pgn": pgn(c), "game_id": game_id}
         assert client.post("/v1/reviews", json=named, headers=auth(owner)).status_code == 200
         assert client.post("/v1/reviews", json=named, headers=auth(owner)).status_code == 200
+        # The same moves filed again as another Library game: named in its own event.
+        twin = {"pgn": pgn(c), "game_id": other_id}
+        assert client.post("/v1/reviews", json=twin, headers=auth(owner)).status_code == 200
         got += await take(review["id"])
         await conn.close()
         return got
 
     events = asyncio.run(listen())
-    assert len(events) == 2
+    assert len(events) == 3
     data = events[0]["data"]
     assert data["user_id"] == str(owner) and data["white"]["counts"]["brilliant"] == 1
     assert "game_id" not in data and set(data["white"]) == {"accuracy", "game_rating", "counts"}
     assert events[1]["data"]["game_id"] == game_id
+    assert events[2]["data"]["game_id"] == other_id
+    review = client.get(f"/v1/reviews/{data['review_id']}", headers=auth(owner)).json()
+    assert review["game_id"] == game_id  # the review keeps its first game
     assert len(events[0]["trace_id"]) == 32
 
 
@@ -380,3 +391,22 @@ def test_an_older_method_is_computed_again(
     assert body.status_code == 200 and body.json()["id"] == review["id"]
     assert body.json()["black_elo"] == 1300
     assert body.json()["summary"]["white"]["game_rating"] is not None
+
+    # A cancelled review from before is given the current shape too.
+    async def cancel_old() -> None:
+        engine = make_engine(settings.database_url)
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "UPDATE reviews SET status = 'cancelled', method = 'caps-fit-v1',"
+                    " plies = '[]' WHERE id = :id"
+                ),
+                {"id": uuid.UUID(review["id"])},
+            )
+        await engine.dispose()
+
+    asyncio.run(cancel_old())
+    cancelled = client.get(f"/v1/reviews/{review['id']}", headers=auth(owner)).json()
+    assert cancelled["status"] == "cancelled" and [p["phase"] for p in cancelled["plies"]] == [
+        p["phase"] for p in done["plies"]
+    ]

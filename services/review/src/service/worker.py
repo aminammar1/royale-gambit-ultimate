@@ -76,10 +76,11 @@ def grade(row: dict[str, Any], positions: list[Any]) -> tuple[list[Any], dict[st
 
 
 async def current(engine: AsyncEngine, row: dict[str, Any]) -> dict[str, Any]:
-    """A finished review as the current method computes it: computed again from the engine lines
-    it kept, and saved, when an older method computed it (contracts/openapi/review.yaml)."""
+    """A review that is not running as the current method computes it: computed again from the
+    engine lines it kept, and saved, when an older method computed it (a failed or cancelled one
+    too, so every review read has the current shape; contracts/openapi/review.yaml)."""
     method = grading.calibration().method
-    if row["status"] != "done" or row["method"] == method:
+    if row["status"] in store.LIVE or row["method"] == method:
         return row
     if "positions" not in row:
         full = await store.get(engine, row["id"])
