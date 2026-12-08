@@ -124,6 +124,24 @@ describe("the Review page", () => {
     expect(useSettings.getState().reviewed["key:k"]).toEqual({ id: "r1", white: 84.4, black: 75.8 });
   });
 
+  it("goes to the moves of a class from the report's counts", async () => {
+    create.mockResolvedValue(queued);
+    follow.mockReturnValue(events([{ event: "done", review: done }]));
+    renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Morphy: 1 Mistake, go to the next" }));
+    expect(screen.getByText(/2\. Qh5 is a mistake/)).toBeTruthy();
+    // The class name steps through both sides' moves of it, then back to the first.
+    reviewActions.show("report");
+    fireEvent.click(await screen.findByRole("button", { name: "Book" }));
+    expect(useReview.getState().cursor).toBe(1);
+    reviewActions.show("report");
+    fireEvent.click(await screen.findByRole("button", { name: "Book" }));
+    expect(useReview.getState().cursor).toBe(2);
+    reviewActions.show("report");
+    fireEvent.click(await screen.findByRole("button", { name: "Book" }));
+    expect(useReview.getState().cursor).toBe(1);
+  });
+
   it("keeps the review when the page is left and opened again", async () => {
     create.mockResolvedValue(queued);
     follow.mockReturnValue(events([{ event: "done", review: done }]));

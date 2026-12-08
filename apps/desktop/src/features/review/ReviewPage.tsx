@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { games } from "../../api";
 import { describeError, toApiError } from "../../api/problem";
-import type { Review, ReviewPhase, ReviewPly, ReviewSide } from "../../api/review";
+import type { Review, ReviewClass, ReviewPhase, ReviewPly, ReviewSide } from "../../api/review";
 import { useEdition } from "../../app/edition";
 import { editionDate } from "../../app/editionDate";
 import { playBoardSound, soundFor } from "../../audio/boardSounds";
@@ -203,7 +203,7 @@ export function ReviewPage() {
         }
       />
 
-      <div className="grid grid-cols-[minmax(0,1fr)_26rem] gap-x-8 py-6 max-[1279px]:grid-cols-[minmax(0,1fr)_21rem] max-[1279px]:gap-x-6">
+      <div className="grid grid-cols-[minmax(0,1fr)_26rem] gap-x-8 gap-y-6 py-6 max-[1279px]:grid-cols-[minmax(0,1fr)_21rem] max-[1279px]:gap-x-6 max-[1023px]:grid-cols-1">
         <section aria-label="Board" className="min-w-0">
           <div className="mx-auto w-full max-w-[min(100%,calc(100vh-19rem))]">
             <Plate
@@ -286,7 +286,7 @@ export function ReviewPage() {
 
         <aside
           aria-label="Game review"
-          className="sticky top-4 max-h-[calc(100vh-2rem)] min-w-0 self-start overflow-y-auto border-l border-rule pr-2 pl-8 max-[1279px]:pl-6"
+          className="sticky top-4 max-h-[calc(100vh-2rem)] min-w-0 self-start overflow-y-auto border-l border-rule pr-2 pl-8 max-[1279px]:pl-6 max-[1023px]:static max-[1023px]:max-h-none max-[1023px]:overflow-visible max-[1023px]:border-t max-[1023px]:border-l-0 max-[1023px]:pt-6 max-[1023px]:pl-0"
         >
           {!loaded ? (
             <>
@@ -438,6 +438,26 @@ function Report({
   if (!review)
     return <p className="font-body text-[length:var(--text-md)] text-ink-2 italic">Sending the game to the engine…</p>;
   const { white, black } = review.summary;
+  // The next move of `cls` after the one on show (by `color`, or either side), back to the first.
+  const step = (cls: ReviewClass, color?: "w" | "b") => {
+    const at = review.plies.filter((p) => p.class === cls && (!color || p.color === color)).map((p) => p.ply);
+    const next = at.find((n) => n > cursor) ?? at[0];
+    if (next !== undefined) onGo(next);
+  };
+  const count = (cls: ReviewClass, color: "w" | "b", n: number) =>
+    n ? (
+      <button
+        type="button"
+        onClick={() => step(cls, color)}
+        aria-label={`${color === "w" ? review.white : review.black}: ${n} ${CLASS_NAMES[cls]}, go to the next`}
+        className="numeric w-full rounded-[var(--radius)] font-bold hover:bg-paper-2"
+        style={{ color: classColour(cls) }}
+      >
+        {n}
+      </button>
+    ) : (
+      <span className="numeric font-bold">0</span>
+    );
   const rated = white.game_rating !== null || black.game_rating !== null;
   const opening = review.summary.opening;
   return (
@@ -448,7 +468,7 @@ function Report({
           {opening.name}
         </p>
       ) : null}
-      <table className="w-full table-fixed text-[length:var(--text-md)]">
+      <table className="w-full table-fixed text-[length:var(--text-sm)]">
         <caption className="sr-only">Accuracy and the moves of each class, White and Black</caption>
         <colgroup>
           <col />
@@ -461,27 +481,27 @@ function Report({
             <th scope="col" className="sr-only">
               Class
             </th>
-            <th scope="col" className="truncate pb-2 text-center font-body font-semibold text-ink">
+            <th scope="col" className="truncate pb-1 text-center font-body font-semibold text-ink">
               {review.white}
             </th>
             <th scope="col" className="sr-only">
               Sign
             </th>
-            <th scope="col" className="truncate pb-2 text-center font-body font-semibold text-ink">
+            <th scope="col" className="truncate pb-1 text-center font-body font-semibold text-ink">
               {review.black}
             </th>
           </tr>
         </thead>
         <tbody>
           <tr className="border-b border-rule">
-            <th scope="row" className="py-3 text-left font-body font-normal text-ink">
+            <th scope="row" className="py-1.5 text-left font-body font-normal text-ink">
               Accuracy
             </th>
-            <td className="py-3 text-center">
+            <td className="py-1.5 text-center">
               <Score value={white.accuracy?.toFixed(1)} light />
             </td>
             <td />
-            <td className="py-3 text-center">
+            <td className="py-1.5 text-center">
               <Score value={black.accuracy?.toFixed(1)} />
             </td>
           </tr>
@@ -490,27 +510,29 @@ function Report({
             const b = black.counts[c] ?? 0;
             return (
               <tr key={c} className={w + b === 0 ? "text-ink-2" : "text-ink"}>
-                <th scope="row" className="py-1 text-left font-body font-normal">
-                  {CLASS_NAMES[c]}
+                <th scope="row" className="py-0.5 text-left font-body font-normal">
+                  {w + b ? (
+                    <button type="button" onClick={() => step(c)} className="hover:underline" title="Go to the next one">
+                      {CLASS_NAMES[c]}
+                    </button>
+                  ) : (
+                    CLASS_NAMES[c]
+                  )}
                 </th>
-                <td className="numeric text-center font-bold" style={w ? { color: classColour(c) } : undefined}>
-                  {w}
-                </td>
+                <td className="text-center">{count(c, "w", w)}</td>
                 <td className="text-center">
                   <span className="inline-flex align-middle">
-                    <ClassStamp cls={c} size={20} />
+                    <ClassStamp cls={c} size={18} />
                   </span>
                 </td>
-                <td className="numeric text-center font-bold" style={b ? { color: classColour(c) } : undefined}>
-                  {b}
-                </td>
+                <td className="text-center">{count(c, "b", b)}</td>
               </tr>
             );
           })}
           <tr className="border-t border-rule">
             <th
               scope="row"
-              className="py-3 text-left font-body font-normal text-ink"
+              className="py-1.5 text-left font-body font-normal text-ink"
               title={
                 rated
                   ? "How strongly each side played, as a rating: the opponent's rating moved by the gap between the two accuracies"
@@ -519,17 +541,17 @@ function Report({
             >
               Game rating
             </th>
-            <td className="py-3 text-center">
+            <td className="py-1.5 text-center">
               <Score value={white.game_rating?.toString()} light />
             </td>
             <td />
-            <td className="py-3 text-center">
+            <td className="py-1.5 text-center">
               <Score value={black.game_rating?.toString()} />
             </td>
           </tr>
           {PHASE_ORDER.map((phase) => (
             <tr key={phase} className="text-ink">
-              <th scope="row" className="py-1 text-left font-body font-normal">
+              <th scope="row" className="py-0.5 text-left font-body font-normal">
                 {PHASE_NAMES[phase]}
               </th>
               <td className="numeric text-center font-bold">{white.phases[phase]?.toFixed(1) ?? "—"}</td>
@@ -541,11 +563,11 @@ function Report({
       </table>
       <p className="mt-1 font-body text-[length:var(--text-xs)] text-ink-2">Engine depth {review.depth}.</p>
 
-      <Button variant="primary" className="mt-4 w-full" onClick={onStart}>
+      <Button variant="primary" className="mt-3 w-full" onClick={onStart}>
         {cursor > 0 ? "Back to the moves" : "Start review"}
       </Button>
 
-      <h3 className="mt-6 border-b border-ink pb-1.5 font-masthead text-[length:var(--text-xl)] font-bold text-ink">
+      <h3 className="mt-5 border-b border-ink pb-1.5 font-masthead text-[length:var(--text-xl)] font-bold text-ink">
         Key moments
       </h3>
       <KeyMoments review={review} game={game} cursor={cursor} onGo={onGo} />
@@ -560,7 +582,7 @@ const PHASE_NAMES: Record<ReviewPhase, string> = { opening: "Opening", middlegam
 function Score({ value, light = false }: { value?: string; light?: boolean }) {
   return (
     <span
-      className={`numeric inline-block min-w-16 rounded-[var(--radius)] border border-ink px-2 py-1 text-[length:var(--text-lg)] font-bold ${
+      className={`numeric inline-block min-w-16 rounded-[var(--radius)] border border-ink px-2 py-0.5 text-[length:var(--text-md)] font-bold ${
         light ? "bg-paper text-ink" : "bg-ink text-paper"
       }`}
     >

@@ -37,7 +37,7 @@ export function EvalGraph({
 
   return (
     <div
-      className="relative h-24 cursor-pointer overflow-hidden rounded-[var(--radius)] bg-[var(--board-dark)]"
+      className="relative h-20 cursor-pointer overflow-hidden rounded-[var(--radius)] bg-[var(--board-dark)]"
       onClick={pick}
       role="img"
       aria-label={`Eval graph: ${marks.map((p) => `move ${Math.ceil(p.ply / 2)} ${CLASS_NAMES[p.class]}`).join(", ") || "no move marked yet"}`}
