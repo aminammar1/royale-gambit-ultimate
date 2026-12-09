@@ -8,14 +8,15 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build",
+    "tauri:dev": "pnpm engine:fetch && tauri dev",
+    "tauri:build": "pnpm engine:fetch && tauri build",
     "test": "vitest run",
     "lint": "eslint .",
     "format": "prettier --write src",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "check": "pnpm typecheck && pnpm lint && pnpm test && cd src-tauri && cargo test && cargo clippy -- -D warnings",
-    "gen:api": "openapi-typescript ../../contracts/openapi/auth-profile.yaml -o src/api/generated/auth-profile.ts && openapi-typescript ../../contracts/openapi/analysis.yaml -o src/api/generated/analysis.ts && openapi-typescript ../../contracts/openapi/games.yaml -o src/api/generated/games.ts && openapi-typescript ../../contracts/openapi/puzzles.yaml -o src/api/generated/puzzles.ts && openapi-typescript ../../contracts/openapi/review.yaml -o src/api/generated/review.ts"
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm engine:fetch && cd src-tauri && cargo test && cargo clippy -- -D warnings",
+    "gen:api": "openapi-typescript ../../contracts/openapi/auth-profile.yaml -o src/api/generated/auth-profile.ts && openapi-typescript ../../contracts/openapi/analysis.yaml -o src/api/generated/analysis.ts && openapi-typescript ../../contracts/openapi/games.yaml -o src/api/generated/games.ts && openapi-typescript ../../contracts/openapi/puzzles.yaml -o src/api/generated/puzzles.ts && openapi-typescript ../../contracts/openapi/review.yaml -o src/api/generated/review.ts",
+    "engine:fetch": "node scripts/fetch-stockfish.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.0",

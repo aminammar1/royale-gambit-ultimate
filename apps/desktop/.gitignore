@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# the local engine, fetched by scripts/fetch-stockfish.mjs
+src-tauri/binaries/
