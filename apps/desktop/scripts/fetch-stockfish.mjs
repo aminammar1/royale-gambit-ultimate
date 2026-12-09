@@ -52,8 +52,10 @@ const work = mkdtempSync(join(tmpdir(), "stockfish-"));
 try {
   const archive = join(work, name);
   writeFileSync(archive, bytes);
-  // bsdtar (macOS, Windows 10+) reads zip as well as tar.gz.
-  execFileSync("tar", ["-xf", archive, "-C", work]);
+  // bsdtar (macOS, Windows 10+) reads zip as well as tar.gz. On Windows it is named by its path:
+  // under Git Bash "tar" is GNU tar, which reads no zip and takes "C:" for a remote host.
+  const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+  execFileSync(tar, ["-xf", archive, "-C", work]);
   const folder = join(work, "stockfish");
   const binary = readdirSync(folder).find((f) => /^stockfish-.+(\.exe)?$/.test(f));
   if (!binary) throw new Error(`no Stockfish binary in ${name}`);
