@@ -4,7 +4,7 @@
 
 Play at one board with a friend, analyse any position with Stockfish 19, see both players' accuracy move by move, review your games, solve puzzles and keep your whole game archive in one place. It all comes in a Day Edition printed on paper and a warm Night Edition.
 
-![The front page, Day Edition](docs/screenshots/home-day.webp)
+![The title screen, Night Edition](docs/screenshots/title-night.webp)
 
 > **Status:** in active development, heading to a first test release (v0.9.0). The desktop app runs on Windows, macOS and Linux. Installers will appear on the [Releases](https://github.com/aminammar1/royale-gambit-ultimate/releases) page; until then, build it from source (below).
 
@@ -14,17 +14,20 @@ Play at one board with a friend, analyse any position with Stockfish 19, see bot
 
 | | |
 | --- | --- |
+| **The front page**: the day's quote from a world champion, quick ways into each section, the daily puzzle as a chess column, and your recent games with both accuracies. | ![The front page, Night Edition](docs/screenshots/home-night.webp) |
 | **Analysis** with Stockfish 19 running on your computer: best move, the top three lines, an eval bar and arrows on the board. It works offline. **Live accuracy** grades every move as it is played or pasted, with both players' accuracy and an eval graph. | ![Analysis, Day Edition](docs/screenshots/analysis-day.webp) |
-| **Night Edition**: its own warm palette, not an inverted Day. Every screen comes in both. | ![Analysis, Night Edition](docs/screenshots/analysis-night.webp) |
-| **Game review**: accuracy for each side, a game rating, the opening, accuracy by phase, and every move classed from Brilliant to Blunder. | ![Game review](docs/screenshots/review-day.webp) |
+| **Game review**: accuracy for each side, a game rating, the opening, accuracy by phase, key moments, and every move classed from Brilliant to Blunder. | ![Game review](docs/screenshots/review-day.webp) |
 | **Play** at one board: clocks from bullet to classical, Chess960, odds games, positions you set up yourself, players kept on this computer with their own Elo ratings, and every finished game saved. | ![Play setup](docs/screenshots/play-day.webp) |
-| **Puzzles**: rated puzzles, a daily puzzle and its calendar, Storm, Rush, a ladder of levels and themes. A starter pack works offline. | ![Puzzles](docs/screenshots/puzzles-day.webp) |
+| **Puzzles**: rated puzzles, a daily puzzle and its calendar, Storm, Rush, a ladder of twelve levels and themes. A starter pack works offline. | ![Puzzles](docs/screenshots/puzzles-day.webp) |
+| **Library**: import your games from Lichess, Chess.com or over-the-board tournaments, plus PGN files of up to 300 MB, and search them all. A player's card shows their record and the openings they play with each colour. | ![The archive, Night Edition](docs/screenshots/library-night.webp) |
+| **Your player card**: pick your country and a username. No email or password is needed to start, and the card stays on your computer. | ![Registration](docs/screenshots/register-day.webp) |
+| **Sign in** with an emailed code or with your Lichess account, or play without an account. Beside the form: every undisputed world champion. | ![Sign in, Night Edition](docs/screenshots/signin-night.webp) |
+| **Night Edition**: its own warm palette, not an inverted Day. Every screen comes in both. Settings also hold your linked accounts. | ![Settings, Night Edition](docs/screenshots/settings-night.webp) |
 
 **Also in the app:**
-- **Library:** import your games from Lichess, Chess.com, or over-the-board tournaments, plus PGN files of up to 300 MB, and search them all.
-- **Player cards:** per-player stats.
 - **Opening explorer:** masters' games, the Lichess database and your own games.
 - **Profile:** your ratings, the rating history and your reviewed games over time.
+- **Board themes and piece sets:** twelve boards, nine piece sets (two in 3D), arrows and highlights in your colours, soft board sounds.
 
 ### Works offline
 The app is local-first. Play, analysis, live accuracy, practice puzzles and your saved games work with no connection. The features that need the server show a clear "needs connection" note and never block the board: sign-in, review, rated puzzles, the library and the explorer.
