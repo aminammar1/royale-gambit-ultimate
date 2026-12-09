@@ -30,7 +30,7 @@ describe("analyseLocal", () => {
   it("streams the lines and ends with the deepest depth", async () => {
     const seen: unknown[] = [];
     const done = analyseLocal(REQUEST, { onInfo: (l) => seen.push(l), signal: new AbortController().signal });
-    expect(invoke).toHaveBeenCalledWith("engine_analyse", { request: REQUEST, onEvent: channels[0] });
+    expect(invoke).toHaveBeenCalledWith("engine_analyse", { slot: "analysis", request: REQUEST, onEvent: channels[0] });
     channels[0].onmessage({ event: "info", data: line(11, 2) });
     channels[0].onmessage({ event: "info", data: line(12) });
     channels[0].onmessage({ event: "done", data: { bestmove: "e7e5" } });
@@ -56,7 +56,7 @@ describe("analyseLocal", () => {
     early.abort();
     await expect(first).rejects.toThrow("stopped");
     await flush();
-    expect(invoke).toHaveBeenCalledWith("engine_stop", { id: 7 });
+    expect(invoke).toHaveBeenCalledWith("engine_stop", { slot: "analysis", id: 7 });
 
     invoke.mockClear();
     const late = new AbortController();
@@ -65,7 +65,7 @@ describe("analyseLocal", () => {
     await flush();
     late.abort();
     await expect(second).rejects.toThrow("stopped");
-    expect(invoke).toHaveBeenCalledWith("engine_stop", { id: 7 });
+    expect(invoke).toHaveBeenCalledWith("engine_stop", { slot: "analysis", id: 7 });
     channels[1].onmessage({ event: "info", data: line(5) });
     expect(seen).toEqual([]);
   });

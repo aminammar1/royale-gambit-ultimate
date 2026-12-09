@@ -59,6 +59,13 @@ pub struct Request {
     pub depth: Option<u32>,
     #[serde(default)]
     pub load: Load,
+    /// How many lines: 3 on the Analysis page, the review's 2 when grading.
+    #[serde(default = "three")]
+    pub multipv: u32,
+}
+
+fn three() -> u32 {
+    3
 }
 
 const MAX_MOVES: usize = 2000;
@@ -84,6 +91,9 @@ impl Request {
         }
         if self.depth.is_some_and(|d| !(1..=99).contains(&d)) {
             return Err("depth must be from 1 to 99".into());
+        }
+        if !(1..=5).contains(&self.multipv) {
+            return Err("multipv must be from 1 to 5".into());
         }
         Ok(())
     }
@@ -203,10 +213,12 @@ struct Process {
     out: Lines<BufReader<ChildStdout>>,
     load: Load,
     chess960: bool,
+    multipv: u32,
 }
 
 impl Process {
-    async fn start(path: &Path, load: Load, chess960: bool) -> io::Result<Self> {
+    async fn start(path: &Path, r: &Request) -> io::Result<Self> {
+        let (load, chess960, multipv) = (r.load, r.chess960, r.multipv);
         let mut cmd = Command::new(path);
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -224,6 +236,7 @@ impl Process {
             out: BufReader::new(stdout).lines(),
             load,
             chess960,
+            multipv,
         };
         p.send("uci").await?;
         p.until(ANSWER, |l| l == "uciok").await?;
@@ -231,7 +244,8 @@ impl Process {
             .await?;
         p.send(&format!("setoption name Hash value {}", load.hash_mb()))
             .await?;
-        p.send("setoption name MultiPV value 3").await?;
+        p.send(&format!("setoption name MultiPV value {multipv}"))
+            .await?;
         p.send("setoption name UCI_ShowWDL value true").await?;
         p.send(&format!("setoption name UCI_Chess960 value {chess960}"))
             .await?;
@@ -285,6 +299,12 @@ impl Process {
             self.send(&format!("setoption name UCI_Chess960 value {}", r.chess960))
                 .await?;
             self.chess960 = r.chess960;
+            changed = true;
+        }
+        if r.multipv != self.multipv {
+            self.send(&format!("setoption name MultiPV value {}", r.multipv))
+                .await?;
+            self.multipv = r.multipv;
             changed = true;
         }
         if changed {
@@ -377,7 +397,7 @@ async fn begin(
     let path = binary.as_ref().ok_or("the local engine is not installed")?;
     let mut p = match process.take() {
         Some(p) => p,
-        None => Process::start(path, r.load, r.chess960)
+        None => Process::start(path, r)
             .await
             .map_err(|e| format!("the local engine did not start: {e}"))?,
     };
@@ -505,6 +525,7 @@ mod tests {
             chess960: false,
             depth,
             load: Load::Light,
+            multipv: 3,
         }
     }
 
@@ -554,6 +575,9 @@ mod tests {
         assert!(request(&["e7e8k"], None).validate().is_err());
         assert!(request(&[], Some(0)).validate().is_err());
         assert!(request(&[], Some(100)).validate().is_err());
+        let mut many = request(&[], Some(10));
+        many.multipv = 6;
+        assert!(many.validate().is_err());
         assert!(request(&["e7e8q"], None).validate().is_ok());
     }
 
@@ -665,9 +689,24 @@ mod tests {
     }
 
     #[test]
+    fn lines_follow_the_request() {
+        let engine = Engine::start(Some(binary()));
+        for multipv in [3, 2] {
+            let (s, rx) = sink();
+            let mut r = request(&[], Some(6));
+            r.multipv = multipv;
+            engine.analyse(r, s).expect("queued");
+            let (lines, _) = until_done(&rx);
+            let most = lines.iter().map(|l| l.multipv).max();
+            assert_eq!(most, Some(multipv));
+        }
+        tauri::async_runtime::block_on(engine.shutdown());
+    }
+
+    #[test]
     fn quit_leaves_no_process() {
         tauri::async_runtime::block_on(async {
-            let p = Process::start(&binary(), Load::Light, false)
+            let p = Process::start(&binary(), &request(&[], None))
                 .await
                 .expect("starts");
             assert!(p.quit().await.is_some(), "the process has exited");
