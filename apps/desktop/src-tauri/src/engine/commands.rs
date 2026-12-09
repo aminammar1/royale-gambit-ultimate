@@ -3,18 +3,19 @@
 use tauri::State;
 use tauri::ipc::Channel;
 
-use super::Engine;
 use super::manager::{EngineEvent, Request};
+use super::{Engines, Slot};
 
-/// Starts a search in place of any running one; its events stream on `on_event`. Answers the
-/// search's id, for `engine_stop`.
+/// Starts a search on `slot`'s engine in place of any running one; its events stream on
+/// `on_event`. Answers the search's id, for `engine_stop`.
 #[tauri::command]
 pub fn engine_analyse(
-    engine: State<'_, Engine>,
+    engines: State<'_, Engines>,
+    slot: Slot,
     request: Request,
     on_event: Channel<EngineEvent>,
 ) -> Result<u64, String> {
-    engine.analyse(
+    engines.get(slot).analyse(
         request,
         Box::new(move |event| {
             let _ = on_event.send(event);
@@ -23,6 +24,6 @@ pub fn engine_analyse(
 }
 
 #[tauri::command]
-pub fn engine_stop(engine: State<'_, Engine>, id: u64) {
-    engine.stop(id);
+pub fn engine_stop(engines: State<'_, Engines>, slot: Slot, id: u64) {
+    engines.get(slot).stop(id);
 }

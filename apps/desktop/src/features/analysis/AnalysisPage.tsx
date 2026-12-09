@@ -26,7 +26,6 @@ import { playBoardSound, soundFor } from "../../audio/boardSounds";
 import { useSettings } from "../../db/settings";
 import { Button } from "../../ui/Button";
 import { EvalBar } from "../../ui/EvalBar";
-import { Kicker } from "../../ui/Kicker";
 import { Masthead } from "../../ui/Masthead";
 import { ThemedBoard, landingMs, type BoardArrow, type MoveGesture } from "../board/ThemedBoard";
 import { EngineColumn, linesOf } from "./EngineColumn";
@@ -35,7 +34,9 @@ import { ScoreSheet } from "./ScoreSheet";
 import { SquareStamp } from "../review/ClassStamp";
 import { classColour } from "../review/reviewState";
 import { useReviewMarks } from "../review/useReviewMarks";
+import { LiveReviewPanel } from "./LiveReviewPanel";
 import { useEngineAnalysis } from "./useEngineAnalysis";
+import { useLiveReview } from "./useLiveReview";
 
 /** The depth from which a search's lines move the eval bar; below the smallest depth on offer. */
 const BAR_DEPTH = 10;
@@ -63,6 +64,7 @@ export function AnalysisPage() {
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<string>();
   const [promotion, setPromotion] = useState<{ from: string; to: string }>();
+  const [setupOpen, setSetupOpen] = useState(false);
   const [setup, setSetup] = useState("");
   const [setupError, setSetupError] = useState<string>();
   // The game opened from the Library (?game=<id>): its players and opening, for the dateline.
@@ -93,6 +95,9 @@ export function AnalysisPage() {
   const depth = useSettings((s) => s.engineDepth);
   const engineLoad = useSettings((s) => s.engineLoad);
   const engine = useEngineAnalysis(search.fen, search.moves, engineOn && !ended, attempt, depth, is960, engineLoad);
+  // Live accuracy: the game graded on a second engine as moves are played or arrive.
+  const liveAccuracy = useSettings((s) => s.liveAccuracy);
+  const live = useLiveReview(game, engineOn && liveAccuracy, openings);
   const lines = ended ? [] : linesOf(engine);
   // The eval bar keeps the last settled line while a new search starts, so a move does not drop
   // it to 0.00 and the first shallow lines do not swing it; a finished search always counts.
@@ -102,7 +107,9 @@ export function AnalysisPage() {
   if (barLine !== held) setHeld(barLine);
   const last = cursor > 0 ? game.plies[cursor - 1] : undefined;
   // A reviewed game shows its review's classes: on the score sheet, and on the move's squares.
-  const marks = useReviewMarks(game);
+  // A saved review's marks fill what live accuracy has not reached.
+  const reviewMarks = useReviewMarks(game);
+  const marks = useMemo(() => reviewMarks.map((m, i) => live?.plies[i]?.class ?? m), [reviewMarks, live]);
   const mark = cursor > 0 ? marks[cursor - 1] : undefined;
   const check = inCheck(fen) ? kingSquare(fen, sideToMove(fen)) : undefined;
   const over =
@@ -205,6 +212,7 @@ export function AnalysisPage() {
     }
     replaceGame(result.game, result.game.plies.length);
     setSetup("");
+    setSetupOpen(false);
   };
 
   /** Copies the position on the board (FEN) or the whole game (PGN), and says so. */
@@ -329,7 +337,8 @@ export function AnalysisPage() {
     () => (openings && !is960 ? openingAt(game, cursor, openings) : undefined),
     [openings, game, cursor, is960],
   );
-  const movesCount = game.plies.length > 0 ? `${Math.ceil(game.plies.length / 2)} moves` : undefined;
+  // The paste box stays open on an empty board, where it is the way in.
+  const setupShown = setupOpen || game.plies.length === 0;
 
   const moveLabel = last ? `${moveNumberLabel(fenAt(game, cursor - 1))} ${last.san}` : "Start position";
   const engineName =
@@ -383,71 +392,112 @@ export function AnalysisPage() {
         }
       />
 
-      <div className="grid gap-y-8 py-6 [grid-template-areas:'moves_board_engine'] grid-cols-[17rem_minmax(0,1fr)_19rem] max-[1279px]:grid-cols-[minmax(0,1fr)_18rem] max-[1279px]:[grid-template-areas:'board_engine''board_moves']">
+      <div className="grid gap-y-8 py-6 [grid-template-areas:'moves_board_engine'] grid-cols-[17rem_minmax(0,1fr)_19rem] max-[1439px]:grid-cols-[minmax(0,1fr)_18rem] max-[1439px]:[grid-template-areas:'board_engine''board_moves']">
         <section
           aria-label="Moves"
-          className="border-rule pr-5 [grid-area:moves] max-[1279px]:border-l max-[1279px]:pr-0 max-[1279px]:pl-6"
+          className="relative border-rule [grid-area:moves] max-[1439px]:border-l max-[1439px]:pl-6"
         >
-          <Kicker aside={[opening?.eco, movesCount].filter(Boolean).join(" · ") || undefined}>Moves</Kicker>
-          {opening ? (
-            <div
-              className="mb-3 border-b border-rule pt-1 pb-3"
-              aria-live="polite"
-              aria-label={`Opening: ${opening.name}`}
-            >
-              <p className="font-masthead text-[length:var(--text-xl)] leading-tight font-bold text-ink">
-                {opening.family}
-              </p>
-              {opening.variation ? (
-                <p className="mt-0.5 font-body text-[length:var(--text-md)] leading-snug text-ink-2 italic">
-                  {opening.variation}
-                </p>
-              ) : null}
+          {/* On wide windows the column is a panel as tall as the board beside it: the score sheet
+              scrolls inside it and the actions sit at its foot, level with the move buttons. */}
+          <div className="flex flex-col min-[1440px]:absolute min-[1440px]:inset-0 min-[1440px]:pr-5">
+            {live ? (
+              <LiveReviewPanel
+                live={live}
+                white={game.headers.White ?? "White"}
+                black={game.headers.Black ?? "Black"}
+                cursor={cursor}
+                onGo={go}
+              />
+            ) : null}
+            {/* One heading for the score sheet: the opening reached, its code and line under it. */}
+            <div className="shrink-0 border-b border-ink pb-2" aria-live="polite">
+              {opening ? (
+                <>
+                  <p
+                    className="truncate font-masthead text-[length:var(--text-lg)] leading-tight font-bold text-ink"
+                    title={opening.name}
+                  >
+                    {opening.family}
+                  </p>
+                  <p className="truncate text-[length:var(--text-sm)] text-ink-2">
+                    <span className="numeric">{opening.eco}</span>
+                    {opening.variation ? <span className="font-body italic"> · {opening.variation}</span> : null}
+                  </p>
+                </>
+              ) : (
+                <span className="label text-ink-2">Moves</span>
+              )}
             </div>
-          ) : null}
-          <ScoreSheet game={game} cursor={cursor} onGo={go} marks={marks} />
-          <div className="mt-4 grid grid-cols-2 gap-2" aria-label="Export">
-            <Button onClick={() => void copy("FEN")} title="The position on the board, to paste anywhere">
-              {copyLabel("FEN")}
-            </Button>
-            <Button
-              onClick={() => void copy("PGN")}
-              disabled={game.plies.length === 0}
-              title="The whole game with its moves"
-            >
-              {copyLabel("PGN")}
-            </Button>
-          </div>
-
-          <div className="mt-8">
-            <label htmlFor="setup" className="label text-ink-2">
-              Set up a position
-            </label>
-            <textarea
-              id="setup"
-              value={setup}
-              onChange={(e) => setSetup(e.target.value)}
-              rows={3}
-              spellCheck={false}
-              placeholder="Paste a FEN or a PGN"
-              className="numeric mt-2 w-full resize-y rounded-[var(--radius)] border border-ink-2 bg-paper px-3 py-2 text-[length:var(--text-sm)] text-ink placeholder:text-ink-2"
-            />
-            {setupError ? <p className="mt-1 font-body text-[length:var(--text-sm)] text-ink">{setupError}</p> : null}
-            <p className="mt-1 font-body text-[length:var(--text-xs)] text-ink-2">
-              Comments are kept; side lines are not.
-            </p>
-            <div className="mt-2 flex gap-1">
-              <Button onClick={loadSetup}>Load</Button>
-              <Button variant="ghost" className="whitespace-nowrap" onClick={() => replaceGame(newGame(), 0)}>
+            <ScoreSheet game={game} cursor={cursor} onGo={go} marks={marks} fill />
+            <div className="mt-3 grid shrink-0 grid-cols-2 border-t border-ink pt-1" aria-label="Export and set up">
+              <Button
+                variant="ghost"
+                className="px-0! text-left"
+                onClick={() => void copy("FEN")}
+                title="This position only, without the moves"
+              >
+                {copyLabel("FEN")}
+              </Button>
+              <Button
+                variant="ghost"
+                className="px-0! text-right"
+                onClick={() => void copy("PGN")}
+                disabled={game.plies.length === 0}
+                title="The whole game with its moves"
+              >
+                {copyLabel("PGN")}
+              </Button>
+              <Button
+                variant="ghost"
+                className="px-0! text-left"
+                aria-expanded={setupShown}
+                aria-controls="setup-box"
+                onClick={() => setSetupOpen((v) => !v)}
+                disabled={game.plies.length === 0}
+                title="Paste a FEN or a PGN"
+              >
+                Set up
+              </Button>
+              <Button
+                variant="ghost"
+                className="px-0! text-right whitespace-nowrap"
+                onClick={() => replaceGame(newGame(), 0)}
+              >
                 New board
               </Button>
             </div>
+
+            {setupShown ? (
+              <div id="setup-box" className="mt-2 shrink-0">
+                <label htmlFor="setup" className="sr-only">
+                  Paste a FEN or a PGN
+                </label>
+                <textarea
+                  id="setup"
+                  value={setup}
+                  onChange={(e) => setSetup(e.target.value)}
+                  rows={3}
+                  spellCheck={false}
+                  placeholder="Paste a FEN or a PGN"
+                  className="numeric w-full resize-y rounded-[var(--radius)] border border-ink-2 bg-paper px-3 py-2 text-[length:var(--text-sm)] text-ink placeholder:text-ink-2"
+                />
+                {setupError ? (
+                  <p className="mt-1 font-body text-[length:var(--text-sm)] text-ink">{setupError}</p>
+                ) : null}
+                <div className="mt-2 flex items-start gap-3">
+                  <Button onClick={loadSetup}>Load</Button>
+                  <p className="font-body text-[length:var(--text-xs)] leading-snug text-ink-2">
+                    A FEN is one position; a PGN holds the game's moves.
+                  </p>
+                </div>
+              </div>
+            ) : null}
           </div>
         </section>
 
         <section
           aria-label="Board"
-          className="border-rule px-6 [grid-area:board] min-[1280px]:border-x max-[1279px]:pr-6 max-[1279px]:pl-0"
+          className="border-rule px-6 [grid-area:board] min-[1440px]:border-x max-[1439px]:pr-6 max-[1439px]:pl-0"
         >
           <div className="mx-auto flex w-full max-w-[min(100%,calc(100vh-14rem))] items-stretch gap-3">
             <EvalBar
@@ -526,7 +576,7 @@ export function AnalysisPage() {
           </div>
         </section>
 
-        <aside className="pl-5 [grid-area:engine] max-[1279px]:border-l max-[1279px]:border-rule">
+        <aside className="pl-5 [grid-area:engine] max-[1439px]:border-l max-[1439px]:border-rule">
           {/* Engine and Explorer, as tabs (board explorer-panel.png); the engine keeps searching either way. */}
           <div role="tablist" aria-label="Engine or explorer" className="mb-4 flex gap-6 border-b border-rule">
             {(

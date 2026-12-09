@@ -15,8 +15,16 @@ for (const file of ["a", "b", "c", "d", "e"]) {
   if (header !== "eco\tname\tpgn") throw new Error(`${file}.tsv: unexpected columns ${header}`);
   for (const row of rows) {
     const [eco, name, pgn] = row.split("\t");
+    const line = new Chess();
+    line.loadPgn(pgn);
+    // Every position the line passes through is in the book too (null: no name of its own), as
+    // the review's Book class reads it (services/review grading.openings).
     const chess = new Chess();
-    chess.loadPgn(pgn);
+    for (const move of line.history()) {
+      chess.move(move);
+      const passed = chess.fen().split(" ").slice(0, 4).join(" ");
+      table[passed] ??= null;
+    }
     const key = chess.fen().split(" ").slice(0, 4).join(" ");
     if (table[key]) throw new Error(`two names for one position: ${table[key][1]} and ${name}`);
     table[key] = [eco, name];

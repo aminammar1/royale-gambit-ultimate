@@ -7,6 +7,9 @@ export type EngineLoad = "full" | "light";
 /** The engine bundled with the app (scripts/fetch-stockfish.mjs pins the release). */
 export const LOCAL_ENGINE = { name: "Stockfish", version: "19" } as const;
 
+/** The Analysis page's engine, or the one grading the game's moves (live accuracy). */
+export type EngineSlot = "analysis" | "grading";
+
 export type LocalRequest = {
   fen: string;
   moves: readonly string[];
@@ -14,6 +17,8 @@ export type LocalRequest = {
   /** Left out: search until stopped. */
   depth?: number;
   load: EngineLoad;
+  /** How many lines; 3 when left out. */
+  multipv?: number;
 };
 
 type EngineEvent =
@@ -32,6 +37,7 @@ export class LocalEngineError extends Error {}
 export function analyseLocal(
   request: LocalRequest,
   { onInfo, signal }: { onInfo: (line: EngineLine) => void; signal: AbortSignal },
+  slot: EngineSlot = "analysis",
 ): Promise<number> {
   return new Promise((resolve, reject) => {
     let depth = 0;
@@ -43,7 +49,7 @@ export function analyseLocal(
       end();
     };
     const abort = () => {
-      if (id !== undefined) void invoke("engine_stop", { id }).catch(() => undefined);
+      if (id !== undefined) void invoke("engine_stop", { slot, id }).catch(() => undefined);
       finish(() => reject(new DOMException("stopped", "AbortError")));
     };
     const channel = new Channel<EngineEvent>();
@@ -56,11 +62,15 @@ export function analyseLocal(
       else finish(() => reject(new LocalEngineError(message.data.message)));
     };
     signal.addEventListener("abort", abort);
-    invoke<number>("engine_analyse", { request: { ...request, moves: [...request.moves] }, onEvent: channel }).then(
+    invoke<number>("engine_analyse", {
+      slot,
+      request: { ...request, moves: [...request.moves] },
+      onEvent: channel,
+    }).then(
       (searchId) => {
         id = searchId;
         // Aborted while the search was being queued: stop it now that it has an id.
-        if (over) void invoke("engine_stop", { id }).catch(() => undefined);
+        if (over) void invoke("engine_stop", { slot, id }).catch(() => undefined);
       },
       (error: unknown) => !over && finish(() => reject(new LocalEngineError(String(error)))),
     );

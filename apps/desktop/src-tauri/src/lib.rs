@@ -20,7 +20,7 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             app.manage(db::Database::open(&dir.join("royale-gambit.sqlite3"))?);
-            app.manage(engine::Engine::start(engine::bundled_binary()));
+            app.manage(engine::Engines::start());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -58,7 +58,7 @@ pub fn run() {
     app.run(|handle, event| {
         // Quit Stockfish with the app, so no engine keeps searching once the window is gone.
         if let tauri::RunEvent::Exit = event
-            && let Some(engine) = handle.try_state::<engine::Engine>()
+            && let Some(engine) = handle.try_state::<engine::Engines>()
         {
             tauri::async_runtime::block_on(engine.shutdown());
         }

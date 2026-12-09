@@ -32,7 +32,10 @@ export function ScoreSheet({
   onGo,
   empty = "No moves yet. Play one on the board, or set up a position below.",
   marks,
+  fill = false,
 }: {
+  /** Takes the height its column leaves (wide windows), instead of a fixed share of the window. */
+  fill?: boolean;
   game: Game;
   cursor: number;
   onGo: (ply: number) => void;
@@ -73,7 +76,10 @@ export function ScoreSheet({
     return <p className="mt-4 font-body text-[length:var(--text-sm)] text-ink-2 italic">{empty}</p>;
   }
   return (
-    <ol className="mt-2 max-h-[min(46vh,30rem)] overflow-y-auto" aria-label="Moves">
+    <ol
+      className={`mt-2 overflow-y-auto ${fill ? "max-h-[min(46vh,30rem)] min-[1440px]:max-h-none min-[1440px]:min-h-0 min-[1440px]:flex-1" : "max-h-[min(46vh,30rem)]"}`}
+      aria-label="Moves"
+    >
       {list.map((r) => (
         <li
           key={`${r.number}-${r.white?.ply ?? r.black?.ply}`}

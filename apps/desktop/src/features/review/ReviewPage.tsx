@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { games } from "../../api";
 import { describeError, toApiError } from "../../api/problem";
-import type { Review, ReviewClass, ReviewPhase, ReviewPly, ReviewSide } from "../../api/review";
+import type { Review, ReviewClass, ReviewPhase, ReviewPly } from "../../api/review";
 import { useEdition } from "../../app/edition";
 import { editionDate } from "../../app/editionDate";
 import { playBoardSound, soundFor } from "../../audio/boardSounds";
@@ -18,6 +18,7 @@ import { ThemedBoard, landingMs } from "../board/ThemedBoard";
 import { ClassStamp, SquareStamp } from "./ClassStamp";
 import { EvalGraph } from "./EvalGraph";
 import { ImportPanel } from "./ImportPanel";
+import { Plate } from "./Plate";
 import { CLASS_NAMES, CLASS_ORDER, LIVE, classColour } from "./reviewState";
 import { reviewActions, useReview, type ReviewView } from "./reviewStore";
 
@@ -209,7 +210,8 @@ export function ReviewPage() {
             <Plate
               name={names[top]}
               elo={review?.[top === "w" ? "white_elo" : "black_elo"]}
-              side={review?.summary[top === "w" ? "white" : "black"]}
+              accuracy={review?.summary[top === "w" ? "white" : "black"].accuracy}
+              gameRating={review?.summary[top === "w" ? "white" : "black"].game_rating}
               color={top}
             />
             <div className="flex items-stretch gap-3">
@@ -236,7 +238,8 @@ export function ReviewPage() {
             <Plate
               name={names[bottom]}
               elo={review?.[bottom === "w" ? "white_elo" : "black_elo"]}
-              side={review?.summary[bottom === "w" ? "white" : "black"]}
+              accuracy={review?.summary[bottom === "w" ? "white" : "black"].accuracy}
+              gameRating={review?.summary[bottom === "w" ? "white" : "black"].game_rating}
               color={bottom}
             />
             <div className="mt-3 flex items-center gap-2">
@@ -371,24 +374,6 @@ export function ReviewPage() {
 }
 
 /** A player's name over or under the board, with their accuracy once known. */
-function Plate({ name, elo, side, color }: { name: string; elo?: number | null; side?: ReviewSide; color: "w" | "b" }) {
-  return (
-    <div className="flex items-center justify-between py-2">
-      <span className="flex min-w-0 items-center gap-2 font-body text-[length:var(--text-md)] font-semibold text-ink">
-        <span
-          aria-hidden
-          className={`size-3.5 shrink-0 rounded-[2px] border border-ink-2 ${color === "w" ? "bg-[var(--board-light)]" : "bg-[var(--board-dark)]"}`}
-        />
-        <span className="truncate">{name}</span>
-        {elo ? <span className="numeric font-normal text-ink-2">({elo})</span> : null}
-      </span>
-      {side?.accuracy !== null && side?.accuracy !== undefined ? (
-        <span className="numeric text-[length:var(--text-md)] text-ink-2">{side.accuracy.toFixed(1)}</span>
-      ) : null}
-    </div>
-  );
-}
-
 /** A stopped, failed or unreachable review, and the way on. */
 function Problem({ review, total }: { review?: Review; total: number }) {
   const error = useReview((s) => s.error);
@@ -512,7 +497,12 @@ function Report({
               <tr key={c} className={w + b === 0 ? "text-ink-2" : "text-ink"}>
                 <th scope="row" className="py-0.5 text-left font-body font-normal">
                   {w + b ? (
-                    <button type="button" onClick={() => step(c)} className="hover:underline" title="Go to the next one">
+                    <button
+                      type="button"
+                      onClick={() => step(c)}
+                      className="hover:underline"
+                      title="Go to the next one"
+                    >
                       {CLASS_NAMES[c]}
                     </button>
                   ) : (
