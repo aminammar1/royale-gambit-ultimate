@@ -51,6 +51,21 @@ public final class Mailbox {
 		return matcher.group(1);
 	}
 
+	/**
+	 * The newest mail to this address as Mailpit reads it: its Text and HTML parts among
+	 * others.
+	 */
+	public JsonNode latestMessage(String address) {
+		JsonNode messages = this.json.readTree(fetch("/api/v1/messages?limit=500")).get("messages");
+		String id = StreamSupport.stream(messages.spliterator(), false)
+			.filter((message) -> StreamSupport.stream(message.get("To").spliterator(), false)
+				.anyMatch((to) -> to.get("Address").asString().equalsIgnoreCase(address)))
+			.map((message) -> message.get("ID").asString())
+			.findFirst()
+			.orElseThrow(() -> new AssertionError("no mail for " + address));
+		return this.json.readTree(fetch("/api/v1/message/" + id));
+	}
+
 	private String fetch(String path) {
 		HttpRequest request = HttpRequest.newBuilder(URI.create(this.mailpit.apiUrl() + path)).build();
 		try {

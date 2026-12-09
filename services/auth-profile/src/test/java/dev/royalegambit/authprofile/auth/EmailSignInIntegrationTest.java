@@ -69,6 +69,17 @@ class EmailSignInIntegrationTest {
 	}
 
 	@Test
+	void theMailHasAPageAndAPlainTextCopyEachWithTheCode() {
+		String email = freshEmail();
+		this.auth.requestCode(email);
+		String code = this.mailbox.latestCode(email);
+
+		JsonNode mail = this.mailbox.latestMessage(email);
+		assertThat(mail.get("Text").asString()).contains(code).contains("10 minutes");
+		assertThat(mail.get("HTML").asString()).contains(code).contains("Royale Gambit").doesNotContain("{{");
+	}
+
+	@Test
 	void wrongCodeCountsDownThenTheCodeIsGone() {
 		String email = freshEmail();
 		this.auth.requestCode(email);
