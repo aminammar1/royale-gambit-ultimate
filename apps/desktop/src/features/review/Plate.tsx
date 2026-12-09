@@ -3,6 +3,12 @@
  * printed as a score box (paper for White, ink for Black), as the report prints it. Review and
  * Analysis (live accuracy) both use it.
  */
+/** An accuracy box in the edition's own paper and ink: White's always the light one, Black's the dark. */
+export const sideColors = (color: "w" | "b") =>
+  color === "w"
+    ? "border-ink bg-paper text-ink [[data-edition=night]_&]:bg-ink [[data-edition=night]_&]:text-paper"
+    : "border-ink bg-ink text-paper [[data-edition=night]_&]:bg-paper [[data-edition=night]_&]:text-ink";
+
 export function Plate({
   name,
   elo,
@@ -38,11 +44,7 @@ export function Plate({
           ) : null}
           <span
             aria-label={`Accuracy ${accuracy.toFixed(1)}`}
-            className={`numeric min-w-16 rounded-[var(--radius)] border border-[var(--board-dark)] px-2 py-0.5 text-center text-[length:var(--text-lg)] font-bold ${
-              color === "w"
-                ? "bg-[var(--board-light)] text-[var(--board-dark)]"
-                : "bg-[var(--board-dark)] text-[var(--board-light)]"
-            }`}
+            className={`numeric min-w-16 rounded-[var(--radius)] border px-2 py-0.5 text-center text-[length:var(--text-lg)] font-bold ${sideColors(color)}`}
           >
             {accuracy.toFixed(1)}
           </span>

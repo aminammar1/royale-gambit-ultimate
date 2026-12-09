@@ -1,11 +1,12 @@
 import type { Side } from "../../chess/grading";
 import calibration from "../../chess/review-calibration.json";
 import { EvalGraph } from "../review/EvalGraph";
+import { sideColors } from "../review/Plate";
 import type { LiveReview } from "./useLiveReview";
 
 /**
  * Live accuracy, the panel's headline as on a broadcast's live view: each side's accuracy set
- * large in its own box (the board's light square for White, its dark one for Black, in both editions), then the eval graph, both filling in as
+ * large in its own box (the edition's paper and ink, White's always the light one), then the eval graph, both filling in as
  * the grading engine goes through the game. Each move's class shows on the score sheet below.
  */
 export function LiveReviewPanel({
@@ -21,11 +22,7 @@ export function LiveReviewPanel({
   const grading = !live.failed && live.searched < live.total;
   const box = (name: "White" | "Black", side: Side, color: "w" | "b") => (
     <div
-      className={`min-w-0 rounded-[var(--radius)] border-2 border-[var(--board-dark)] px-3 py-2.5 text-center ${
-        color === "w"
-          ? "bg-[var(--board-light)] text-[var(--board-dark)]"
-          : "bg-[var(--board-dark)] text-[var(--board-light)]"
-      }`}
+      className={`min-w-0 rounded-[var(--radius)] border-2 px-3 py-2.5 text-center ${sideColors(color)}`}
       aria-label={`${name}: accuracy ${side.accuracy?.toFixed(1) ?? "not yet"}`}
     >
       <p className="numeric text-[length:var(--text-3xl)] leading-none font-bold tracking-tight">
