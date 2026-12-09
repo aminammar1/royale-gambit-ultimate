@@ -27,13 +27,13 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - **Mostly built:**
   - M2: piece sets, sounds, arrows and highlights done; saved themes and following the system for Day/Night are not.
   - M3: the local Stockfish 19 runs the Analysis page (infinite search, Full or Light load), the server engine is the fallback; variations are not built.
+  - Live accuracy on the Analysis page: built (2026-12-09, below M3).
   - M7: Home, Profile, sign-in and the card are done; the outbox, settings sync, About, installers and the v1.0 tag are not.
   - M11: Lichess sign-in done; Chess.com is not.
   - M12: Explorer done; the champions' games wait on a source.
 - **Left for v1.0, in the suggested order:**
   1. M3 variations (main line plus one level of side lines).
-  2. Live accuracy on the Analysis board (Amine, 2026-12-08): both accuracies, the eval graph and each move's class update as moves are played or arrive, like a broadcast's live view; the base for Learn's YouTube and book training (M13, M14). Built on the local engine, with the grading checked against the same golden cases as `review`.
-  3. The rest of M7.
+  2. The rest of M7.
 - **After v1.0:** M10 bots, M11 Chess.com, M13–M18.
 
 ---
@@ -102,6 +102,8 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 
 *Local engine built (2026-12-09, Amine: native Stockfish 19 only, with a load setting; Stockfish 19 Lite, the stockfish.js WebAssembly build, kept for later: M7 installer size, a fallback, or M18 mobile):* the release of `analysis` is bundled (`pnpm engine:fetch`, checksum per platform, `bundle.externalBin`), started by the Rust core with `tokio::process` rather than the shell plugin (ENGINE.md). One task owns the process: a new search stops the running one and waits for its `bestmove`, lines leave from White's view at most about ten a second per line, a process that dies is started again once, and `quit` then kill on exit. The page asks the local engine first and the server for the rest of the session when it cannot answer. Depth gains ∞ (until the position changes), and a Load choice sits under it: Full (every core but one, 256 MB) or Light (one core, 64 MB). Checked: the UCI fixtures of `analysis` pass in Rust; the real binary finds a best move, scores Black's mate in one as −1 for White, replaces an infinite search, and leaves no process after `quit`; the page keeps the screen's frame rate while lines stream (measured in Chromium through Vite, not yet in the app's own webview). Left for M3: variations (their own PR).
 
+*Live accuracy built (2026-12-09):* both accuracies, the eval graph and each move's class on the Analysis page update as moves are played or arrive, like a broadcast's live view; the base for Learn's YouTube and book training (M13, M14). A second local Stockfish grades the game (Light load, the review's depth 18 and two lines), the server engine when none runs; the review math is copied to TypeScript (`src/chess/grading.ts`, ADR-08 amended) and passes the review's golden cases. The game rating shows when the PGN gives the ratings. The openings table now holds the positions named lines pass through, for the Book class. Left: Chess960 (as the review), offline review of saved games on the same code.
+
 ## M4: `analysis` service
 - Go service from the template (the first Go service after the gateway): Stockfish process pool, priority queue (live over batch), `POST /v1/analysis/positions`, `POST /v1/analysis/batch`, SSE stream, Redis cache keyed by EPD + depth + multipv + engine version, White-normalized scores, pool restart on crash.
 - Stockfish binary in the image, version pinned and checked at start.
@@ -127,7 +129,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 3. **Engine depth and lines:** measure the error at depth 20–22 and with 3 lines (Great would see past the second-best move); keep the cheapest setting that helps.
 4. **Brilliant's "left to be taken" test:** a full exchange evaluation on the square instead of attackers and defenders.
 5. **Time use:** read the `%clk` comments of imported games and show time per move and time trouble beside the classes.
-6. **Live accuracy on Analysis** (scheduled after M3, above) and **offline review** on the local engine (M3), the grading checked against the golden cases.
+6. **Offline review** on the local engine, on the live accuracy's code (built 2026-12-09, M3 notes).
 
 ## M6: `puzzles` service and Puzzles page
 - Go service from the template; `scripts/build-puzzles` imports a balanced Lichess subset (I download `lichess_db_puzzle.csv.zst` into `data/raw/`); endpoints next, attempt, daily; Glicko-lite rating; event `puzzle.attempted`.

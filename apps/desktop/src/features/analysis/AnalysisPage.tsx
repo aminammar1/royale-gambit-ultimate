@@ -35,7 +35,9 @@ import { ScoreSheet } from "./ScoreSheet";
 import { SquareStamp } from "../review/ClassStamp";
 import { classColour } from "../review/reviewState";
 import { useReviewMarks } from "../review/useReviewMarks";
+import { LiveReviewPanel } from "./LiveReviewPanel";
 import { useEngineAnalysis } from "./useEngineAnalysis";
+import { useLiveReview } from "./useLiveReview";
 
 /** The depth from which a search's lines move the eval bar; below the smallest depth on offer. */
 const BAR_DEPTH = 10;
@@ -93,6 +95,8 @@ export function AnalysisPage() {
   const depth = useSettings((s) => s.engineDepth);
   const engineLoad = useSettings((s) => s.engineLoad);
   const engine = useEngineAnalysis(search.fen, search.moves, engineOn && !ended, attempt, depth, is960, engineLoad);
+  // Live accuracy: the game graded on a second engine as moves are played or arrive.
+  const live = useLiveReview(game, engineOn, openings);
   const lines = ended ? [] : linesOf(engine);
   // The eval bar keeps the last settled line while a new search starts, so a move does not drop
   // it to 0.00 and the first shallow lines do not swing it; a finished search always counts.
@@ -102,7 +106,9 @@ export function AnalysisPage() {
   if (barLine !== held) setHeld(barLine);
   const last = cursor > 0 ? game.plies[cursor - 1] : undefined;
   // A reviewed game shows its review's classes: on the score sheet, and on the move's squares.
-  const marks = useReviewMarks(game);
+  // A saved review's marks fill what live accuracy has not reached.
+  const reviewMarks = useReviewMarks(game);
+  const marks = useMemo(() => reviewMarks.map((m, i) => live?.plies[i]?.class ?? m), [reviewMarks, live]);
   const mark = cursor > 0 ? marks[cursor - 1] : undefined;
   const check = inCheck(fen) ? kingSquare(fen, sideToMove(fen)) : undefined;
   const over =
@@ -524,6 +530,15 @@ export function AnalysisPage() {
             </div>
             <span className="numeric text-[length:var(--text-md)] text-ink-2">{moveLabel}</span>
           </div>
+          {live ? (
+            <LiveReviewPanel
+              live={live}
+              white={game.headers.White ?? "White"}
+              black={game.headers.Black ?? "Black"}
+              cursor={cursor}
+              onGo={go}
+            />
+          ) : null}
         </section>
 
         <aside className="pl-5 [grid-area:engine] max-[1279px]:border-l max-[1279px]:border-rule">
