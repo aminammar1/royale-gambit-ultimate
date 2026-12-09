@@ -15,6 +15,7 @@ export type ApiClient = {
   /** Sends `body` as JSON; same token handling as `get`. */
   put: <T>(path: string, body: unknown) => Promise<T>;
   post: <T>(path: string, body: unknown) => Promise<T>;
+  patch: <T>(path: string, body: unknown) => Promise<T>;
   /** A DELETE; the answer's JSON, or undefined when it has none (204). */
   del: <T>(path: string) => Promise<T | undefined>;
   /** A GET of a picture or any other file, as a Blob. */
@@ -33,7 +34,7 @@ export type ApiClient = {
 export function createApiClient(deps: ApiClientDeps): ApiClient {
   const fetchImpl = deps.fetch ?? globalThis.fetch.bind(globalThis);
 
-  type Body = { method: "GET"; accept?: string } | { method: "DELETE" } | { method: "PUT" | "POST"; json: string };
+  type Body = { method: "GET"; accept?: string } | { method: "DELETE" } | { method: "PUT" | "POST" | "PATCH"; json: string };
 
   async function send(path: string, token: string | undefined, body: Body, signal?: AbortSignal): Promise<Response> {
     const headers = new Headers({ accept: (body.method === "GET" && body.accept) || "application/json" });
@@ -68,6 +69,7 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
   const get = <T>(path: string) => call<T>(path, { method: "GET" });
   const put = <T>(path: string, value: unknown) => call<T>(path, { method: "PUT", json: JSON.stringify(value) });
   const post = <T>(path: string, value: unknown) => call<T>(path, { method: "POST", json: JSON.stringify(value) });
+  const patch = <T>(path: string, value: unknown) => call<T>(path, { method: "PATCH", json: JSON.stringify(value) });
   const del = async <T>(path: string): Promise<T | undefined> => {
     const response = await authorized(path, { method: "DELETE" });
     return response.status === 204 ? undefined : ((await response.json()) as T);
@@ -92,5 +94,5 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     }
   }
 
-  return { get, put, post, del, blob, stream, reachable };
+  return { get, put, post, patch, del, blob, stream, reachable };
 }

@@ -99,6 +99,7 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/SaveResult" } } }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
     get:
       operationId: searchGames
@@ -112,6 +113,7 @@ paths:
         - { name: source, in: query, schema: { $ref: "#/components/schemas/Source" } }
         - { name: speed, in: query, description: "How fast the game was played, read from its time control", schema: { $ref: "#/components/schemas/Speed" } }
         - { name: variant, in: query, description: "Only standard games, or only Chess960 games", schema: { type: string, enum: [standard, chess960] } }
+        - { name: collection, in: query, description: "A database's games; left out, the archive's (which holds no database game)", schema: { type: string, format: uuid } }
         - { name: reviewed, in: query, description: "Only the games reviewed (true) or not yet (false)", schema: { type: boolean } }
         - { name: from, in: query, description: "Played on or after (UTC date)", schema: { type: string, format: date } }
         - { name: to, in: query, description: "Played on or before (UTC date)", schema: { type: string, format: date } }
@@ -126,7 +128,7 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
     delete:
       operationId: deleteGames
-      summary: Delete every game of one player, or the whole library
+      summary: Delete every game of one player (in the archive), or the whole library (databases too)
       parameters:
         - { name: player, in: query, description: "A player's exact name (case ignored): their games, either colour", schema: { type: string, minLength: 1, maxLength: 60 } }
         - { name: all, in: query, description: "`true` deletes every game; needed when `player` is not given", schema: { type: boolean } }
@@ -145,6 +147,77 @@ paths:
           description: The library's size
           content: { application/json: { schema: { $ref: "#/components/schemas/Storage" } } }
         "401": { $ref: "#/components/responses/Problem" }
+  /v1/games/shelves:
+    get:
+      operationId: gameShelves
+      summary: The archive's drawers counted (the Library's shelf)
+      parameters:
+        - { name: names, in: query, description: "The player's own names, comma-separated (up to 20): their games by source and by opening", schema: { type: string, maxLength: 1300 } }
+      responses:
+        "200":
+          description: The counts
+          content: { application/json: { schema: { $ref: "#/components/schemas/Shelves" } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /v1/collections:
+    get:
+      operationId: listCollections
+      summary: The owner's databases, by name
+      responses:
+        "200":
+          description: The databases
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [collections]
+                properties:
+                  collections: { type: array, items: { $ref: "#/components/schemas/Collection" } }
+        "401": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createCollection
+      summary: A new, empty database
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CollectionName" } } }
+      responses:
+        "201":
+          description: The database
+          content: { application/json: { schema: { $ref: "#/components/schemas/Collection" } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+  /v1/collections/{id}:
+    patch:
+      operationId: renameCollection
+      summary: Rename a database
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CollectionName" } } }
+      responses:
+        "200":
+          description: The database
+          content: { application/json: { schema: { $ref: "#/components/schemas/Collection" } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteCollection
+      summary: Delete a database and its games
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The database is deleted
+          content: { application/json: { schema: { $ref: "#/components/schemas/Deleted" } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/games/stats:
     get:
       operationId: playerStats
@@ -427,6 +500,7 @@ components:
       required: [pgn]
       properties:
         pgn: { type: string, minLength: 1, maxLength: 5242880, description: "One or many games, standard chess, up to 2,000" }
+        collection_id: { type: [string, "null"], format: uuid, description: "The database to file them in (a larger file is sent in parts); left out or null, the archive. 404 when it is not the owner's" }
     SaveResult:
       type: object
       required: [saved, duplicates, rejected, games]
@@ -592,6 +666,49 @@ components:
         wins: { type: integer, minimum: 0 }
         draws: { type: integer, minimum: 0 }
         losses: { type: integer, minimum: 0 }
+    CollectionName:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60, description: "Unique among the owner's databases, case ignored; 409 name-taken" }
+    Collection:
+      type: object
+      required: [id, name, games, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        games: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+    ShelfCount:
+      type: object
+      required: [name, games]
+      properties:
+        name: { type: string }
+        games: { type: integer, minimum: 1 }
+    Shelves:
+      type: object
+      required: [archive, mine, players, openings]
+      properties:
+        archive: { type: integer, minimum: 0, description: "Games in the archive (no database)" }
+        mine:
+          type: array
+          description: "The player's own games (`names`) by source and name, as the newest game writes the name; empty when no name is given"
+          items:
+            type: object
+            required: [source, name, games]
+            properties:
+              source: { $ref: "#/components/schemas/Source" }
+              name: { type: string }
+              games: { type: integer, minimum: 1 }
+        players:
+          type: array
+          description: "The players with the most games in the archive, the owner's own names left out (up to 40)"
+          items: { $ref: "#/components/schemas/ShelfCount" }
+        openings:
+          type: array
+          description: "Opening families (the name before its first colon) of the player's own games, or of the archive when no name is given, most played first (up to 40)"
+          items: { $ref: "#/components/schemas/ShelfCount" }
     Deleted:
       type: object
       required: [deleted]

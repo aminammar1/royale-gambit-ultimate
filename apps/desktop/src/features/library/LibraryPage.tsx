@@ -1,14 +1,16 @@
 import { X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   explorer,
   games,
+  type Collection,
   type FidePlayer,
   type GameSummary,
   type PlayerStats,
   type PopularGame,
   type Search,
+  type Shelves,
   type Site,
   type Sort,
   type Speed,
@@ -25,8 +27,9 @@ import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { ProgressBar } from "../../ui/ProgressBar";
 import { ConfirmButton } from "./ConfirmButton";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { ImportPanel, useImport } from "./ImportPanel";
+import { ImportPanel, useImport, type Importing } from "./ImportPanel";
 import { PlayerSearch, type Choice } from "./PlayerSearch";
+import { Shelf, type View } from "./Shelf";
 import {
   cardDate,
   cardName,
@@ -172,12 +175,24 @@ function Notice({ status }: { status: string }) {
 function Archive({ onCount }: { onCount: (line: string) => void }) {
   const navigate = useNavigate();
   const [text, setText] = useState("");
-  // The player whose games the catalogue shows, chosen from the search box's suggestions: until
-  // one is chosen (undefined) the player's own, when they said which names are theirs; null is
-  // every player's games.
-  const [chosen, setChosen] = useState<string | null>();
   const myNames = useSettings((s) => s.myNames);
-  const player = chosen === undefined ? myNames[0] : (chosen ?? undefined);
+  // The shelf's drawer on show: the player's own games first, when they said which names are theirs.
+  const [view, setView] = useState<View>(() => (myNames.length ? { kind: "mine" } : { kind: "all" }));
+  // The player whose games the catalogue shows: the player's own name (the one of a site's
+  // drawer), a player chosen from the shelf or the search box; an opening of their own too.
+  const player =
+    view.kind === "mine"
+      ? (view.name ?? myNames[0])
+      : view.kind === "player"
+        ? view.name
+        : view.kind === "opening"
+          ? myNames[0]
+          : undefined;
+  const collection = view.kind === "db" ? view.id : undefined;
+  const [shelves, setShelves] = useState<Shelves>();
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [customGames, setCustomGames] = useState<number>();
+  const database = collections.find((c) => c.id === collection);
   const [result, setResult] = useState<ResultFilter>("");
   const [color, setColor] = useState<ColorFilter>("");
   // An opening's code, set from the player card's openings.
@@ -203,7 +218,8 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
 
   const q = useDebounced(text, 250);
   const search: Search = {
-    q,
+    q: view.kind === "opening" ? `${view.name} ${q}`.trim() : q,
+    collection,
     ...(player ? { player, result: result || undefined, color: color || undefined } : {}),
     eco,
     source: source || undefined,
@@ -242,9 +258,37 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     setSort("newest");
   }
   function showPlayer(name: string | null) {
-    setChosen(name);
+    open(name === null ? { kind: "all" } : { kind: "player", name });
+  }
+  /** Opens a drawer of the shelf: its games, with no word or filter left from the last. */
+  function open(v: View) {
+    setView(v);
     setText("");
     clearFilters();
+    if (v.kind === "mine" && v.source) setSource(v.source);
+    if (v.kind === "custom") setSource("pgn");
+  }
+  async function createDatabase(name: string): Promise<string | undefined> {
+    try {
+      const made = await games.createCollection(name);
+      setCollections((list) => [...list, made].sort((a, b) => a.name.localeCompare(b.name)));
+      open({ kind: "db", id: made.id });
+      return undefined;
+    } catch (e) {
+      const err = toApiError(e);
+      return err.kind === "problem" && err.status === 409 ? "You already have a database of that name." : say(err);
+    }
+  }
+  async function deleteDatabase(id: string): Promise<string | undefined> {
+    try {
+      await games.removeCollection(id);
+      setCollections((list) => list.filter((x) => x.id !== id));
+      if (view.kind === "db" && view.id === id) open({ kind: "all" });
+      setFiled((n) => n + 1);
+      return undefined;
+    } catch (e) {
+      return say(toApiError(e));
+    }
   }
   const key = JSON.stringify(search);
   const asked = `${key}#${filed}`;
@@ -273,6 +317,29 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
     // The search itself is `asked`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
+
+  // The shelf's counts, read again whenever games are filed or taken out.
+  const myKey = myNames.join(",");
+  useEffect(() => {
+    let live = true;
+    void Promise.all([
+      games.shelves(myKey ? myKey.split(",") : []),
+      games.collections(),
+      games.search({ source: "pgn", limit: 1 }),
+    ])
+      .then(([sh, cols, custom]) => {
+        if (!live) return;
+        setShelves(sh);
+        setCollections(cols);
+        setCustomGames(custom.total);
+      })
+      .catch(() => {
+        // The catalogue says what went wrong; the shelf keeps its last counts.
+      });
+    return () => {
+      live = false;
+    };
+  }, [filed, changed, myKey]);
 
   useEffect(() => {
     onCount(searching ? "" : `${total.toLocaleString("en-GB")} ${total === 1 ? "card" : "cards"}`);
@@ -355,8 +422,27 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
   }, [next, more]);
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_18rem] gap-8 py-8 max-[1279px]:grid-cols-1">
-      <section aria-label="Search the archive" className="min-w-0">
+    // Wide: shelf, catalogue, import. Narrower, the import goes under the shelf so the catalogue
+    // keeps its width; narrow, one column.
+    <div className="grid grid-cols-[12.5rem_minmax(0,1fr)_18rem] gap-8 py-8 max-[1599px]:grid-cols-[15rem_minmax(0,1fr)] max-[1599px]:grid-rows-[auto_1fr] max-[899px]:grid-cols-1 max-[899px]:grid-rows-none">
+      <aside className="border-r border-rule pr-5 max-[899px]:border-r-0 max-[899px]:pr-0">
+        <div>
+          <Shelf
+            shelves={shelves}
+            customGames={customGames}
+            collections={collections}
+            hasNames={myNames.length > 0}
+            view={view}
+            onView={open}
+            onCreate={createDatabase}
+            onDelete={deleteDatabase}
+          />
+        </div>
+      </aside>
+      <section
+        aria-label="Search the archive"
+        className="min-w-0 max-[1599px]:col-start-2 max-[1599px]:row-span-2 max-[1599px]:row-start-1 max-[899px]:col-start-1 max-[899px]:row-span-1 max-[899px]:row-start-auto"
+      >
         <PlayerSearch
           text={text}
           onText={setText}
@@ -364,9 +450,19 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
           onClearPlayer={() => showPlayer(null)}
           onChoose={choose}
           mine={myNames}
+          within={database?.name}
         />
 
-        {player ? (
+        {database ? (
+          <DatabaseCard
+            database={database}
+            imports={imports}
+            onRenamed={(c) => setCollections((list) => list.map((x) => (x.id === c.id ? c : x)))}
+            onDelete={() => deleteDatabase(database.id)}
+          />
+        ) : null}
+
+        {player && (view.kind === "mine" || view.kind === "player") ? (
           <PlayerPanel
             player={player}
             filed={filed + changed}
@@ -456,8 +552,8 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
         </div>
 
         <div className="mt-8 flex items-end justify-between gap-6 border-b border-ink pb-3">
-          <h2 className="font-masthead text-[length:var(--text-2xl)] font-bold">
-            {player ? `${player}'s games` : "Card catalogue"}
+          <h2 className="min-w-0 truncate font-masthead text-[length:var(--text-2xl)] font-bold">
+            {titleOf(view, player, database)}
           </h2>
           <div className="flex items-center gap-4">
             <Pick label="Sort" value={sort} options={SORTS} onChange={setSort} />
@@ -477,7 +573,11 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
         ) : null}
         {!loading && !error && items.length === 0 ? (
           <p className="mt-6 font-body text-[length:var(--text-lg)] text-ink-2">
-            {imports.busy && player ? (
+            {database ? (
+              "No games in this database yet. Add a PGN file above, or drop one on the card."
+            ) : view.kind === "custom" && !q && !filtered ? (
+              "No custom games yet. File a PGN with the panel, or save a game from Analysis."
+            ) : imports.busy && player ? (
               `${player}'s games appear here as they are imported.`
             ) : player && !q && !filtered ? (
               `No games of ${player} in the archive yet. Choose how many and which years in Import games, then Import.`
@@ -524,14 +624,164 @@ function Archive({ onCount }: { onCount: (line: string) => void }) {
         ) : null}
       </section>
 
-      <aside className="border-l border-rule pl-7 max-[1279px]:border-l-0 max-[1279px]:pl-0">
-        <ImportPanel imports={imports} />
+      <aside className="border-l border-rule pl-7 max-[1599px]:col-start-1 max-[1599px]:row-start-2 max-[1599px]:border-l-0 max-[1599px]:pl-0 max-[899px]:row-start-auto">
+        <ImportPanel imports={imports} into={database} />
 
         <PopularPanel onOpen={(g) => void navigate(`/analyze?top=${g.db}:${g.id}`)} />
 
         <StoragePanel changed={filed + changed} onEmptied={() => setFiled((n) => n + 1)} />
       </aside>
     </div>
+  );
+}
+
+/** The catalogue's heading for the drawer on show. */
+function titleOf(view: View, player: string | undefined, database: Collection | undefined): string {
+  switch (view.kind) {
+    case "all":
+      return "Every game";
+    case "mine":
+      return view.source
+        ? `My games · ${SITE_NAMES[view.source as Site] ?? "PGN"}`
+        : player
+          ? "My games"
+          : "Every game";
+    case "player":
+      return `${view.name}'s games`;
+    case "opening":
+      return view.name;
+    case "custom":
+      return "Custom games";
+    case "db":
+      return database?.name ?? "Database";
+  }
+}
+
+/**
+ * A database's card, above its catalogue (as the player card is above a player's): what it
+ * holds, and its actions as buttons: add a PGN file (or drop one on the card), rename, delete.
+ * A file being filed shows its progress here.
+ */
+function DatabaseCard({
+  database,
+  imports,
+  onRenamed,
+  onDelete,
+}: {
+  database: Collection;
+  imports: Importing;
+  onRenamed: (c: Collection) => void;
+  /** Deletes the database; what went wrong, if anything. */
+  onDelete: () => Promise<string | undefined>;
+}) {
+  const [naming, setNaming] = useState<string>();
+  const [error, setError] = useState<string>();
+  const [over, setOver] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const into = { id: database.id, name: database.name };
+  async function rename() {
+    const name = naming?.trim();
+    if (!name || name === database.name) return setNaming(undefined);
+    try {
+      onRenamed(await games.renameCollection(database.id, name));
+      setNaming(undefined);
+      setError(undefined);
+    } catch (e) {
+      const err = toApiError(e);
+      setError(err.kind === "problem" && err.status === 409 ? "You already have a database of that name." : say(err));
+    }
+  }
+  // One height for every action, whichever component draws it.
+  const act = "inline-flex h-9 items-center";
+  const field =
+    "rounded-[var(--radius)] border border-ink-2 bg-paper px-2 py-1.5 font-body text-[length:var(--text-md)] text-ink focus:border-ink focus:outline-none";
+  return (
+    <section
+      aria-label={`The database ${database.name}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        const picked = e.dataTransfer.files[0];
+        if (picked && !imports.busy) void imports.readFile(picked, into);
+      }}
+      className={`mt-6 border-[3px] border-double p-4 ${over ? "border-ink bg-paper-2" : "border-ink"}`}
+    >
+      <p className="label text-[length:var(--text-xs)] text-ink-2">
+        Database · {database.games.toLocaleString("en-GB")} {database.games === 1 ? "game" : "games"} · since{" "}
+        {new Date(database.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+      </p>
+      {naming !== undefined ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void rename();
+          }}
+          className="mt-3 flex flex-wrap items-center gap-2"
+        >
+          <input
+            autoFocus
+            aria-label="The database's new name"
+            maxLength={60}
+            value={naming}
+            onChange={(e) => setNaming(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setNaming(undefined)}
+            className={`h-9 min-w-0 flex-1 ${field}`}
+          />
+          <Button type="submit" variant="primary" className={act}>
+            Save
+          </Button>
+          <Button type="button" variant="ghost" className={act} onClick={() => setNaming(undefined)}>
+            Cancel
+          </Button>
+        </form>
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <input
+            ref={file}
+            type="file"
+            accept=".pgn,application/x-chess-pgn,text/plain"
+            hidden
+            onChange={(e: ChangeEvent<HTMLInputElement>) => {
+              const picked = e.target.files?.[0];
+              e.target.value = "";
+              if (picked) void imports.readFile(picked, into);
+            }}
+          />
+          <Button variant="primary" className={act} disabled={imports.busy} onClick={() => file.current?.click()}>
+            Add a PGN file
+          </Button>
+          <Button className={act} onClick={() => setNaming(database.name)}>
+            Rename
+          </Button>
+          <ConfirmButton
+            onConfirm={() => void onDelete().then(setError)}
+            label={`Delete the database ${database.name} and its games`}
+            armedLabel={
+              database.games
+                ? `Delete ${database.games.toLocaleString("en-GB")} games too? Click again`
+                : "Delete it? Click again"
+            }
+            className={`label ${act} border border-ink-2 px-4 text-[length:var(--text-sm)] text-ink hover:border-ink [&>span]:text-[length:var(--text-sm)]`}
+          >
+            Delete database
+          </ConfirmButton>
+        </div>
+      )}
+      {imports.filing ? (
+        <ProgressBar className="mt-4" value={imports.filing.done / imports.filing.total} label="Filing the PGN file" />
+      ) : null}
+      <p className="mt-3 font-body text-[length:var(--text-sm)] text-ink-2" role="status" aria-live="polite">
+        {error ??
+          (imports.filing || imports.line?.includes(database.name)
+            ? imports.line
+            : "Add any database exported as PGN, up to 300 MB: it is filed 2,000 games at a time. Or drop the file on this card.")}
+      </p>
+    </section>
   );
 }
 

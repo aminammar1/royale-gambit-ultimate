@@ -28,6 +28,7 @@ export function PlayerSearch({
   onClearPlayer,
   onChoose,
   mine,
+  within,
 }: {
   text: string;
   onText: (text: string) => void;
@@ -37,6 +38,8 @@ export function PlayerSearch({
   onChoose: (choice: Choice) => void;
   /** The player's own names, offered first ("My games"), even before a word is typed. */
   mine: readonly string[];
+  /** The database the catalogue shows, searched by the box's words. */
+  within?: string;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -173,9 +176,11 @@ export function PlayerSearch({
             } else if (e.key === "Escape") setOpen(false);
           }}
           placeholder={
-            player
-              ? `Search ${player}'s games: an opening, an event…`
-              : "A player, a Lichess or Chess.com username, an opening…"
+            within
+              ? `Search ${within}: a player, an opening, an event…`
+              : player
+                ? `Search ${player}'s games: an opening, an event…`
+                : "A player, a Lichess or Chess.com username, an opening…"
           }
           maxLength={100}
           className="w-full min-w-0 bg-transparent font-body text-[length:var(--text-2xl)] text-ink outline-none placeholder:text-ink-2/70"

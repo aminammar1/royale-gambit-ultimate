@@ -48,7 +48,7 @@ export interface paths {
         put?: never;
         /** Save one or many games from PGN */
         post: operations["saveGames"];
-        /** Delete every game of one player, or the whole library */
+        /** Delete every game of one player (in the archive), or the whole library (databases too) */
         delete: operations["deleteGames"];
         options?: never;
         head?: never;
@@ -70,6 +70,59 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/games/shelves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The archive's drawers counted (the Library's shelf) */
+        get: operations["gameShelves"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The owner's databases, by name */
+        get: operations["listCollections"];
+        put?: never;
+        /** A new, empty database */
+        post: operations["createCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/collections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a database and its games */
+        delete: operations["deleteCollection"];
+        options?: never;
+        head?: never;
+        /** Rename a database */
+        patch: operations["renameCollection"];
         trace?: never;
     };
     "/v1/games/stats": {
@@ -328,6 +381,11 @@ export interface components {
         SaveRequest: {
             /** @description One or many games, standard chess, up to 2,000 */
             pgn: string;
+            /**
+             * Format: uuid
+             * @description The database to file them in (a larger file is sent in parts); left out or null, the archive. 404 when it is not the owner's
+             */
+            collection_id?: string | null;
         };
         SaveResult: {
             saved: number;
@@ -467,6 +525,36 @@ export interface components {
             wins: number;
             draws: number;
             losses: number;
+        };
+        CollectionName: {
+            /** @description Unique among the owner's databases, case ignored; 409 name-taken */
+            name: string;
+        };
+        Collection: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            games: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ShelfCount: {
+            name: string;
+            games: number;
+        };
+        Shelves: {
+            /** @description Games in the archive (no database) */
+            archive: number;
+            /** @description The player's own games (`names`) by source and name, as the newest game writes the name; empty when no name is given */
+            mine: {
+                source: components["schemas"]["Source"];
+                name: string;
+                games: number;
+            }[];
+            /** @description The players with the most games in the archive, the owner's own names left out (up to 40) */
+            players: components["schemas"]["ShelfCount"][];
+            /** @description Opening families (the name before its first colon) of the player's own games, or of the archive when no name is given, most played first (up to 40) */
+            openings: components["schemas"]["ShelfCount"][];
         };
         Deleted: {
             /** @description Games deleted */
@@ -678,6 +766,8 @@ export interface operations {
                 speed?: components["schemas"]["Speed"];
                 /** @description Only standard games, or only Chess960 games */
                 variant?: "standard" | "chess960";
+                /** @description A database's games; left out, the archive's (which holds no database game) */
+                collection?: string;
                 /** @description Only the games reviewed (true) or not yet (false) */
                 reviewed?: boolean;
                 /** @description Played on or after (UTC date) */
@@ -733,6 +823,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
         };
     };
@@ -782,6 +873,138 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+        };
+    };
+    gameShelves: {
+        parameters: {
+            query?: {
+                /** @description The player's own names, comma-separated (up to 20): their games by source and by opening */
+                names?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shelves"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+        };
+    };
+    listCollections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The databases */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        collections: components["schemas"]["Collection"][];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    createCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionName"];
+            };
+        };
+        responses: {
+            /** @description The database */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+        };
+    };
+    deleteCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The database is deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    renameCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionName"];
+            };
+        };
+        responses: {
+            /** @description The database */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
         };
     };
     playerStats: {

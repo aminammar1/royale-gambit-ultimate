@@ -60,6 +60,8 @@ export const putMyProfile = (write: ProfileWrite) => api.put<Profile>("/v1/profi
 
 export type {
   Account,
+  Collection,
+  Shelves,
   AccountRatings,
   FidePlayer,
   ImportOptions,

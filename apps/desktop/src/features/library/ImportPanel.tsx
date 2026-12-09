@@ -6,8 +6,10 @@ import { Button } from "../../ui/Button";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { ProgressBar } from "../../ui/ProgressBar";
 import { fideName, importShare, progressLine, say, SITE_NAMES } from "./format";
+import { pgnParts } from "./pgnParts";
 
-const MAX_PGN_BYTES = 5 << 20;
+/** The largest file read: it is filed in parts of 2,000 games (pgnParts). */
+const MAX_FILE_BYTES = 300 << 20;
 
 /**
  * The import under way, kept while the Library is closed: the server goes on with it, and the
@@ -167,24 +169,50 @@ export function useImport({
     }
   }
 
-  async function readFile(picked: File) {
-    if (picked.size > MAX_PGN_BYTES) {
-      setLine("That file is over 5 MB. Split it, or import from the site instead.");
+  // A file being filed part by part: games sent so far, of how many.
+  const [filing, setFiling] = useState<{ done: number; total: number }>();
+
+  /** Files a PGN file in the archive, or in a database (`into`), a part at a time. */
+  async function readFile(picked: File, into?: { id: string; name: string }) {
+    if (picked.size > MAX_FILE_BYTES) {
+      setLine("That file is over 300 MB. Split it into smaller files first.");
       return;
     }
     setBusy(true);
     setJob(undefined);
     setLine(`Reading ${picked.name}…`);
+    const where = into ? `in ${into.name}` : "in the archive";
+    const tally = { saved: 0, duplicates: 0, rejected: 0 };
     try {
-      const res = await games.save(await picked.text());
-      const parts = [`${res.saved} ${res.saved === 1 ? "game" : "games"} filed`];
-      if (res.duplicates) parts.push(`${res.duplicates} already here`);
-      if (res.rejected.length) parts.push(`${res.rejected.length} could not be read`);
-      setLine(`${parts.join(", ")}.`);
-      if (res.saved) onFiled();
+      const parts = pgnParts(await picked.text());
+      if (parts.length === 0) {
+        setLine("There is no game in that file.");
+        return;
+      }
+      const total = parts.reduce((n, p) => n + p.games, 0);
+      let done = 0;
+      setFiling({ done, total });
+      for (const part of parts) {
+        setLine(
+          `Filing ${picked.name} ${where}: ${done.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")} games…`,
+        );
+        const res = await games.save(part.text, into?.id);
+        tally.saved += res.saved;
+        tally.duplicates += res.duplicates;
+        tally.rejected += res.rejected.length;
+        done += part.games;
+        setFiling({ done, total });
+        if (res.saved) onFiled();
+      }
+      const said = [`${tally.saved.toLocaleString("en-GB")} ${tally.saved === 1 ? "game" : "games"} filed ${where}`];
+      if (tally.duplicates) said.push(`${tally.duplicates.toLocaleString("en-GB")} already there`);
+      if (tally.rejected) said.push(`${tally.rejected.toLocaleString("en-GB")} could not be read`);
+      setLine(`${said.join(", ")}.`);
     } catch (err) {
-      setLine(say(toApiError(err)));
+      const so_far = tally.saved ? ` ${tally.saved.toLocaleString("en-GB")} games were filed before it stopped.` : "";
+      setLine(say(toApiError(err)) + so_far);
     } finally {
+      setFiling(undefined);
       setBusy(false);
     }
   }
@@ -234,7 +262,7 @@ export function useImport({
     })();
   }
 
-  return { job, line, busy, start, readFile, prefill, form, ready, send };
+  return { job, line, busy, filing, start, readFile, prefill, form, ready, send };
 }
 
 const TABS: Record<Site, string> = { lichess: "Lichess", chesscom: "Chess.com", otb: "OTB" };
@@ -245,7 +273,7 @@ const field =
  * The import panel (board: Import games): where from, whose games, how many and which years;
  * then the import under way, or the last one's outcome; and the way to file a PGN.
  */
-export function ImportPanel({ imports }: { imports: Importing }) {
+export function ImportPanel({ imports, into }: { imports: Importing; into?: { id: string; name: string } }) {
   const { job, line, busy, readFile, form, ready, send } = imports;
   const file = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -357,10 +385,13 @@ export function ImportPanel({ imports }: { imports: Importing }) {
       {busy && job && !finished(job) ? (
         <ProgressBar className="mt-4" value={importShare(job)} label="Import under way" />
       ) : null}
+      {imports.filing && !into ? (
+        <ProgressBar className="mt-4" value={imports.filing.done / imports.filing.total} label="Filing the PGN file" />
+      ) : null}
       <p className="mt-3 font-body text-[length:var(--text-md)] text-ink-2" role="status" aria-live="polite">
         {job
           ? progressLine(job)
-          : (line ??
+          : ((into && line?.includes(into.name) ? undefined : line) ??
             "Choose a Lichess or Chess.com account in the search box, or type a username here: yours, or an opponent's to prepare against them.")}
       </p>
       <input
@@ -371,17 +402,19 @@ export function ImportPanel({ imports }: { imports: Importing }) {
         onChange={(e: ChangeEvent<HTMLInputElement>) => {
           const picked = e.target.files?.[0];
           e.target.value = "";
-          if (picked) void readFile(picked);
+          if (picked) void readFile(picked, into);
         }}
       />
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => file.current?.click()}
-        className="label mt-3 text-ink underline-offset-4 hover:underline disabled:opacity-50"
-      >
-        Or file a PGN →
-      </button>
+      {into ? null : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => file.current?.click()}
+          className="label mt-3 text-ink underline-offset-4 hover:underline disabled:opacity-50"
+        >
+          Or file a PGN →
+        </button>
+      )}
     </section>
   );
 }
