@@ -34,6 +34,7 @@ export function EngineColumn({ state, fen, variant, over, onRetry, onTurnOn, onP
   const lines = linesOf(state);
   const wanted = useSettings((s) => s.engineDepth);
   const load = useSettings((s) => s.engineLoad);
+  const liveAccuracy = useSettings((s) => s.liveAccuracy);
   const best = lines[0];
   const bestSan = best ? pvToSan(fen, best.pv.slice(0, 1), variant)[0] : undefined;
   const depth = state.status === "done" ? state.result.depth : best?.depth;
@@ -88,6 +89,26 @@ export function EngineColumn({ state, fen, variant, over, onRetry, onTurnOn, onP
               }`}
             >
               {l}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <span className="label text-ink-2">Live accuracy</span>
+        <div role="radiogroup" aria-label="Live accuracy" className="flex">
+          {[true, false].map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              role="radio"
+              aria-checked={liveAccuracy === on}
+              onClick={() => settingsDb.setLiveAccuracy(on)}
+              title={on ? "Grade each move as it is played, on a second engine" : "No grading: one engine only"}
+              className={`numeric -ml-px border px-2.5 py-1 text-[length:var(--text-sm)] first:ml-0 ${
+                liveAccuracy === on ? "relative border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"
+              }`}
+            >
+              {on ? "On" : "Off"}
             </button>
           ))}
         </div>

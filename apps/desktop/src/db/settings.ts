@@ -107,6 +107,8 @@ type SettingsState = {
   edition: EditionSetting;
   engineDepth: EngineDepth;
   engineLoad: EngineLoad;
+  /** The Analysis page grades the game's moves as they come (a second engine). */
+  liveAccuracy: boolean;
   sounds: boolean;
   pieceSpeed: PieceSpeed;
   highlight: HighlightColour;
@@ -125,6 +127,7 @@ export const DEFAULTS: Omit<SettingsState, "loaded"> = {
   edition: "system",
   engineDepth: 20,
   engineLoad: "full",
+  liveAccuracy: true,
   sounds: true,
   pieceSpeed: "fast",
   highlight: "theme",
@@ -198,6 +201,7 @@ export function fromRows(rows: Record<string, string>): Omit<SettingsState, "loa
     edition: edition === "day" || edition === "night" || edition === "system" ? edition : DEFAULTS.edition,
     engineDepth: depth ?? DEFAULTS.engineDepth,
     engineLoad: ENGINE_LOADS.find((l) => l === rows.engine_load) ?? DEFAULTS.engineLoad,
+    liveAccuracy: rows.live_accuracy === "on" ? true : rows.live_accuracy === "off" ? false : DEFAULTS.liveAccuracy,
     sounds: rows.board_sounds === "on" ? true : rows.board_sounds === "off" ? false : DEFAULTS.sounds,
     pieceSpeed: speed && PIECE_SPEEDS.includes(speed) ? speed : DEFAULTS.pieceSpeed,
     highlight: highlightOf(rows.board_highlight, DEFAULTS.highlight),
@@ -254,6 +258,10 @@ export const settingsDb = {
   setEngineLoad: (load: EngineLoad) => {
     useSettings.setState({ engineLoad: load });
     void save("engine_load", load);
+  },
+  setLiveAccuracy: (on: boolean) => {
+    useSettings.setState({ liveAccuracy: on });
+    void save("live_accuracy", on ? "on" : "off");
   },
   setSounds: (on: boolean) => {
     useSettings.setState({ sounds: on });

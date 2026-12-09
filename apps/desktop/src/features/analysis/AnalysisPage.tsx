@@ -96,7 +96,8 @@ export function AnalysisPage() {
   const engineLoad = useSettings((s) => s.engineLoad);
   const engine = useEngineAnalysis(search.fen, search.moves, engineOn && !ended, attempt, depth, is960, engineLoad);
   // Live accuracy: the game graded on a second engine as moves are played or arrive.
-  const live = useLiveReview(game, engineOn, openings);
+  const liveAccuracy = useSettings((s) => s.liveAccuracy);
+  const live = useLiveReview(game, engineOn && liveAccuracy, openings);
   const lines = ended ? [] : linesOf(engine);
   // The eval bar keeps the last settled line while a new search starts, so a move does not drop
   // it to 0.00 and the first shallow lines do not swing it; a finished search always counts.
@@ -394,6 +395,15 @@ export function AnalysisPage() {
           aria-label="Moves"
           className="border-rule pr-5 [grid-area:moves] max-[1279px]:border-l max-[1279px]:pr-0 max-[1279px]:pl-6"
         >
+          {live ? (
+            <LiveReviewPanel
+              live={live}
+              white={game.headers.White ?? "White"}
+              black={game.headers.Black ?? "Black"}
+              cursor={cursor}
+              onGo={go}
+            />
+          ) : null}
           <Kicker aside={[opening?.eco, movesCount].filter(Boolean).join(" · ") || undefined}>Moves</Kicker>
           {opening ? (
             <div
@@ -530,15 +540,6 @@ export function AnalysisPage() {
             </div>
             <span className="numeric text-[length:var(--text-md)] text-ink-2">{moveLabel}</span>
           </div>
-          {live ? (
-            <LiveReviewPanel
-              live={live}
-              white={game.headers.White ?? "White"}
-              black={game.headers.Black ?? "Black"}
-              cursor={cursor}
-              onGo={go}
-            />
-          ) : null}
         </section>
 
         <aside className="pl-5 [grid-area:engine] max-[1279px]:border-l max-[1279px]:border-rule">

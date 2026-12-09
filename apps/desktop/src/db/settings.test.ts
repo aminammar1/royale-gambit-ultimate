@@ -26,6 +26,8 @@ describe("saved settings", () => {
       engineLoad: "light",
     });
     expect(fromRows({ engine_depth: "infinite" }).engineDepth).toBe("infinite");
+    expect(fromRows({}).liveAccuracy).toBe(true);
+    expect(fromRows({ live_accuracy: "off" }).liveAccuracy).toBe(false);
     expect(fromRows({ engine_depth: "17", engine_load: "turbo" })).toMatchObject({
       engineDepth: DEFAULTS.engineDepth,
       engineLoad: "full",
