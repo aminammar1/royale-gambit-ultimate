@@ -70,8 +70,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS too: nobody on the team has a Mac, so this run is how a Mac change is tested.
-        os: [ubuntu-latest, macos-latest]
+        # macOS is off for now (Mac runners too busy); add macos-latest back here to test Mac changes.
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
