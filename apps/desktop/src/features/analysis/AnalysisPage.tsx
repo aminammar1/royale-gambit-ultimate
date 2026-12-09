@@ -26,7 +26,6 @@ import { playBoardSound, soundFor } from "../../audio/boardSounds";
 import { useSettings } from "../../db/settings";
 import { Button } from "../../ui/Button";
 import { EvalBar } from "../../ui/EvalBar";
-import { Kicker } from "../../ui/Kicker";
 import { Masthead } from "../../ui/Masthead";
 import { ThemedBoard, landingMs, type BoardArrow, type MoveGesture } from "../board/ThemedBoard";
 import { EngineColumn, linesOf } from "./EngineColumn";
@@ -347,19 +346,14 @@ export function AnalysisPage() {
   const source =
     engine.status === "done" ? engine.result.source : engine.status === "thinking" ? engine.source : "server";
 
-  // A player's plate: the name and rating the game gives, and the side's live accuracy.
-  const plate = (color: "w" | "b") => {
-    const side = live?.summary[color === "w" ? "white" : "black"];
-    return (
-      <Plate
-        name={game.headers[color === "w" ? "White" : "Black"] ?? (color === "w" ? "White" : "Black")}
-        elo={game.headers[color === "w" ? "WhiteElo" : "BlackElo"]}
-        accuracy={side?.accuracy}
-        gameRating={side?.game_rating}
-        color={color}
-      />
-    );
-  };
+  // A player's plate: the name and rating the game gives (the accuracies head the side panel).
+  const plate = (color: "w" | "b") => (
+    <Plate
+      name={game.headers[color === "w" ? "White" : "Black"] ?? (color === "w" ? "White" : "Black")}
+      elo={game.headers[color === "w" ? "WhiteElo" : "BlackElo"]}
+      color={color}
+    />
+  );
 
   return (
     <>
@@ -409,7 +403,7 @@ export function AnalysisPage() {
       <div className="grid grid-cols-[minmax(0,1fr)_26rem] gap-x-8 gap-y-6 py-6 min-[1440px]:grid-cols-[minmax(0,1fr)_30rem] max-[1279px]:grid-cols-[minmax(0,1fr)_22rem] max-[1279px]:gap-x-6 max-[1023px]:grid-cols-1">
         <section aria-label="Board" className="min-w-0">
           {/* The board as large as the window allows, the players above and below it, as chess sites
-              print a game: each plate carries the side's live accuracy. */}
+              print a game. */}
           <div className="mx-auto w-full max-w-[min(100%,calc(100vh-19.5rem))] min-w-[18rem]">
             {plate(flipped ? "w" : "b")}
             <div className="flex items-stretch gap-3">
@@ -492,9 +486,16 @@ export function AnalysisPage() {
 
         <aside
           aria-label="Analysis"
-          className="sticky top-4 flex h-[calc(100vh-12rem)] min-h-[26rem] min-w-0 flex-col self-start border-l border-rule pl-8 max-[1279px]:pl-6 max-[1023px]:static max-[1023px]:h-auto max-[1023px]:min-h-0 max-[1023px]:border-t max-[1023px]:border-l-0 max-[1023px]:pt-6 max-[1023px]:pl-0"
+          className="sticky top-4 flex h-[calc(100vh-12rem)] min-h-[26rem] min-w-0 flex-col self-start overflow-x-hidden overflow-y-auto border-l border-rule pl-8 max-[1279px]:pl-6 max-[1023px]:static max-[1023px]:h-auto max-[1023px]:min-h-0 max-[1023px]:border-t max-[1023px]:border-l-0 max-[1023px]:pt-6 max-[1023px]:pl-0"
         >
-          <div className="max-h-[55%] shrink-0 overflow-y-auto max-[1023px]:max-h-none">
+          {/* The headline, as on a broadcast's live view: each side's accuracy, large, then the graph. */}
+          {live ? (
+            <div className="mb-5">
+              <LiveReviewPanel live={live} cursor={cursor} onGo={go} />
+            </div>
+          ) : null}
+
+          <div className="shrink-0">
             {/* Engine and Explorer, as tabs (board explorer-panel.png); the engine keeps searching either way. */}
             <div role="tablist" aria-label="Engine or explorer" className="mb-4 flex gap-6 border-b border-rule">
               {(
@@ -542,17 +543,15 @@ export function AnalysisPage() {
             )}
           </div>
 
-          {live ? (
-            <div className="mt-4">
-              <LiveReviewPanel live={live} cursor={cursor} onGo={go} />
-            </div>
-          ) : null}
-
-          <div className="mt-4 flex min-h-[12rem] flex-1 flex-col">
-            <Kicker aside={[opening?.eco, movesCount].filter(Boolean).join(" · ") || undefined}>Moves</Kicker>
-            {opening ? (
-              <div className="shrink-0 pt-2 pb-1" aria-live="polite" aria-label={`Opening: ${opening.name}`}>
-                <p className="font-masthead text-[length:var(--text-lg)] leading-tight font-bold text-ink">
+          <div className="mt-4 flex min-h-[13rem] flex-1 flex-col">
+            {/* One header line: the opening reached (or "Moves"), its code and the game's length. */}
+            <div className="flex shrink-0 items-baseline justify-between gap-3 border-b border-ink pb-2">
+              {opening ? (
+                <p
+                  className="min-w-0 truncate font-masthead text-[length:var(--text-lg)] leading-tight font-bold text-ink"
+                  aria-live="polite"
+                  title={opening.name}
+                >
                   {opening.family}
                   {opening.variation ? (
                     <span className="font-body text-[length:var(--text-md)] font-normal text-ink-2 italic">
@@ -561,13 +560,18 @@ export function AnalysisPage() {
                     </span>
                   ) : null}
                 </p>
-              </div>
-            ) : null}
+              ) : (
+                <span className="label text-ink-2">Moves</span>
+              )}
+              <span className="numeric shrink-0 text-[length:var(--text-sm)] text-ink-2">
+                {[opening?.eco, movesCount].filter(Boolean).join(" · ")}
+              </span>
+            </div>
             <ScoreSheet game={game} cursor={cursor} onGo={go} marks={marks} fill />
           </div>
 
           <div className="mt-3 shrink-0 border-t border-rule pt-3">
-            <div className="flex items-center gap-1 whitespace-nowrap" aria-label="Export and set up">
+            <div className="flex flex-wrap items-center gap-1" aria-label="Export and set up">
               <Button onClick={() => void copy("FEN")} title="This position only, without the moves">
                 {copyLabel("FEN")}
               </Button>

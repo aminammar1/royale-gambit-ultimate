@@ -38,8 +38,10 @@ export function Plate({
           ) : null}
           <span
             aria-label={`Accuracy ${accuracy.toFixed(1)}`}
-            className={`numeric min-w-16 rounded-[var(--radius)] border border-ink px-2 py-0.5 text-center text-[length:var(--text-lg)] font-bold ${
-              color === "w" ? "bg-paper text-ink" : "bg-ink text-paper"
+            className={`numeric min-w-16 rounded-[var(--radius)] border border-[var(--board-dark)] px-2 py-0.5 text-center text-[length:var(--text-lg)] font-bold ${
+              color === "w"
+                ? "bg-[var(--board-light)] text-[var(--board-dark)]"
+                : "bg-[var(--board-dark)] text-[var(--board-light)]"
             }`}
           >
             {accuracy.toFixed(1)}
