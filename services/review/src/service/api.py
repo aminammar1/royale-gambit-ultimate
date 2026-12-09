@@ -187,6 +187,8 @@ async def review_stats(
     wanted = [n.strip() for n in names.split(",") if n.strip()]
     if not 1 <= len(wanted) <= 20:
         raise Problem(400, "invalid-request", "names: 1 to 20 names, comma-separated")
+    if "\x00" in names:  # Postgres text cannot hold NUL, so no stored name has one
+        raise Problem(400, "invalid-request", "names: a name cannot hold a NUL character")
     engine = _engine(request)
     rows = [await worker.current(engine, r) for r in await store.of_player(engine, owner, wanted)]
     return stats.summarize(rows, wanted, recent)

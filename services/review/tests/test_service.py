@@ -355,6 +355,9 @@ def test_stats_sum_up_the_players_games(stack: tuple[TestClient, Analysis, Setti
     other = client.get("/v1/reviews/stats?names=me", headers=auth(uuid.uuid4())).json()
     assert other["games"] == 0 and other["accuracy"] is None
     assert client.get("/v1/reviews/stats?names=,", headers=auth(owner)).status_code == 400
+    # A NUL cannot be in a stored name (Postgres text): refused, not a 500 from the database.
+    nul = client.get("/v1/reviews/stats?names=me%00", headers=auth(owner))
+    assert nul.status_code == 400, nul.text
 
 
 def test_an_older_method_is_computed_again(
