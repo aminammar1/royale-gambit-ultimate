@@ -10,7 +10,7 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | Version | Theme | Milestones | Status |
 | --- | --- | --- | --- |
 | **Platform** | Monorepo, contracts, gateway, auth | P1–P2 | ☑ |
-| **v1.0** | Train: board, local game, analysis, review, puzzles, profile | M0–M7 | ◐ (M3 local engine, rest of M7 left) |
+| **v1.0** | Train: board, local game, analysis, review, puzzles, profile | M0–M7 | ◐ (M3 variations, rest of M7 left) |
 | **v1.1** | Library: import and search games | M8–M9 | ☑ (built before v1.0) |
 | **v1.2** | Bots | M10 | ☐ |
 | **v1.3** | Connected: Lichess and Chess.com sign-in, opening explorer | M11–M12 | ☐ |
@@ -26,12 +26,12 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - **Built:** P1, P2, M0, M1, M4, M5, M6 (plus Storm, Rush, ladder, themes, the daily calendar), M8, M9.
 - **Mostly built:**
   - M2: piece sets, sounds, arrows and highlights done; saved themes and following the system for Day/Night are not.
-  - M3: the Analysis page runs on the server engine; the local Stockfish sidecar is not built.
+  - M3: the local Stockfish 19 runs the Analysis page (infinite search, Full or Light load), the server engine is the fallback; variations are not built.
   - M7: Home, Profile, sign-in and the card are done; the outbox, settings sync, About, installers and the v1.0 tag are not.
   - M11: Lichess sign-in done; Chess.com is not.
   - M12: Explorer done; the champions' games wait on a source.
 - **Left for v1.0, in the suggested order:**
-  1. M3 local engine.
+  1. M3 variations (main line plus one level of side lines).
   2. Live accuracy on the Analysis board (Amine, 2026-12-08): both accuracies, the eval graph and each move's class update as moves are played or arrive, like a broadcast's live view; the base for Learn's YouTube and book training (M13, M14). Built on the local engine, with the grading checked against the same golden cases as `review`.
   3. The rest of M7.
 - **After v1.0:** M10 bots, M11 Chess.com, M13–M18.
@@ -99,6 +99,8 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 **Accept:** Rust tests for UCI parsing (cp, mate, bounds, multipv, wdl) and perspective; integration test starts the real binary and gets `bestmove`; UI stays at 60 fps during infinite analysis; no zombie processes after quit.
 
 *Pulled forward (2026-11-26) from M1 and M3, ahead of both:* the `src/chess` game model over chess.js (play, FEN/PGN in, PGN out, engine lines in SAN), the themed `react-chessboard` (Newsprint preset, last move, check, engine arrows, click or drag, promotion choice) and the Analysis page from `analysis.png` (score sheet, eval bar, best move, top three lines, Flip, Copy PGN, set up a position), running on the server engine (ADR-05 amended). Left for M1: the local game, clocks and saving games. Left for M3: the local Stockfish sidecar, infinite analysis, variations.
+
+*Local engine built (2026-12-09, Amine: native Stockfish 19 only, with a load setting; Stockfish 19 Lite, the stockfish.js WebAssembly build, kept for later: M7 installer size, a fallback, or M18 mobile):* the release of `analysis` is bundled (`pnpm engine:fetch`, checksum per platform, `bundle.externalBin`), started by the Rust core with `tokio::process` rather than the shell plugin (ENGINE.md). One task owns the process: a new search stops the running one and waits for its `bestmove`, lines leave from White's view at most about ten a second per line, a process that dies is started again once, and `quit` then kill on exit. The page asks the local engine first and the server for the rest of the session when it cannot answer. Depth gains ∞ (until the position changes), and a Load choice sits under it: Full (every core but one, 256 MB) or Light (one core, 64 MB). Checked: the UCI fixtures of `analysis` pass in Rust; the real binary finds a best move, scores Black's mate in one as −1 for White, replaces an infinite search, and leaves no process after `quit`; the page keeps the screen's frame rate while lines stream (measured in Chromium through Vite, not yet in the app's own webview). Left for M3: variations (their own PR).
 
 ## M4: `analysis` service
 - Go service from the template (the first Go service after the gateway): Stockfish process pool, priority queue (live over batch), `POST /v1/analysis/positions`, `POST /v1/analysis/batch`, SSE stream, Redis cache keyed by EPD + depth + multipv + engine version, White-normalized scores, pool restart on crash.
