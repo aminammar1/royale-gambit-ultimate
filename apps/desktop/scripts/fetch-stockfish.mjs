@@ -16,6 +16,8 @@ const ASSETS = {
   "aarch64-unknown-linux-gnu": ["stockfish-linux-arm64-universal.tar.gz", "fe26cfd1d9db4c8af3d21e24d9ff34cacb31c1f940085a7583da11796f2bac01"],
   "x86_64-apple-darwin": ["stockfish-macos-universal.tar.gz", "a1f0e3bcc5a6927a11fe6fc8e54a779754645f3c2bae2cf13420fd1957adaa77"],
   "aarch64-apple-darwin": ["stockfish-macos-universal.tar.gz", "a1f0e3bcc5a6927a11fe6fc8e54a779754645f3c2bae2cf13420fd1957adaa77"],
+  // The macOS build is one binary for Intel and Apple Silicon, so it also serves a universal app.
+  "universal-apple-darwin": ["stockfish-macos-universal.tar.gz", "a1f0e3bcc5a6927a11fe6fc8e54a779754645f3c2bae2cf13420fd1957adaa77"],
   "x86_64-pc-windows-msvc": ["stockfish-windows-x86-64-universal.zip", "3c8bf1f9ea66a09350a40df4f632288285ac206d99f33ab5842c408fc30b48a7"],
   "aarch64-pc-windows-msvc": ["stockfish-windows-arm64-universal.zip", "8372ad3f0d7276deb2c70f801f541ec7db463219fc6d9c7592864e542aa4f401"],
 };
@@ -50,8 +52,10 @@ const work = mkdtempSync(join(tmpdir(), "stockfish-"));
 try {
   const archive = join(work, name);
   writeFileSync(archive, bytes);
-  // bsdtar (macOS, Windows 10+) reads zip as well as tar.gz.
-  execFileSync("tar", ["-xf", archive, "-C", work]);
+  // bsdtar (macOS, Windows 10+) reads zip as well as tar.gz. On Windows it is named by its path:
+  // under Git Bash "tar" is GNU tar, which reads no zip and takes "C:" for a remote host.
+  const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+  execFileSync(tar, ["-xf", archive, "-C", work]);
   const folder = join(work, "stockfish");
   const binary = readdirSync(folder).find((f) => /^stockfish-.+(\.exe)?$/.test(f));
   if (!binary) throw new Error(`no Stockfish binary in ${name}`);
