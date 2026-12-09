@@ -17,7 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       services: ${{ steps.list.outputs.services }}
-      any: ${{ steps.filter.outputs.changes != '[]' }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+      any: ${{ steps.list.outputs.any }}
     steps:
       - uses: actions/checkout@v5
       - id: filter
@@ -32,8 +33,12 @@ jobs:
             puzzles: ['services/puzzles/**', 'contracts/openapi/puzzles.yaml', 'contracts/events/**', 'contracts/fixtures/puzzles/**']
             review: ['services/review/**', 'contracts/openapi/review.yaml', 'contracts/events/**', 'contracts/fixtures/review/**', 'contracts/fixtures/openings/**']
             infra: ['infra/**', 'contracts/**', 'Makefile', 'scripts/**', '.github/workflows/**']
+            desktop: ['apps/desktop/**', 'contracts/openapi/**', 'contracts/fixtures/**', '.github/workflows/ci.yml']
       - id: list
-        run: echo "services=$(jq -c 'map(select(. != "infra"))' <<< '${{ steps.filter.outputs.changes }}')" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "services=$(jq -c 'map(select(. != "infra" and . != "desktop"))' <<< '${{ steps.filter.outputs.changes }}')" >> "$GITHUB_OUTPUT"
+          # The compose smoke test only concerns the services and infra, not the desktop app.
+          echo "any=$(jq 'map(select(. != "desktop")) != []' <<< '${{ steps.filter.outputs.changes }}')" >> "$GITHUB_OUTPUT"
 
   check:
     needs: changes
@@ -58,3 +63,34 @@ jobs:
       - uses: actions/checkout@v5
       - name: Compose smoke test and contract check
         run: make smoke
+
+  desktop:
+    needs: changes
+    if: ${{ needs.changes.outputs.desktop == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tauri's Linux libraries (WebKitGTK) and the keychain's D-Bus
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev pkg-config
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+          cache: true
+          cache_dependency_path: apps/desktop/pnpm-lock.yaml
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck, lint, vitest, cargo test, clippy (fetches the pinned Stockfish first)
+        run: pnpm check
