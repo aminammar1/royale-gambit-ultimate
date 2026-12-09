@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { serverRequest } from "./useServerAnalysis";
+import { serverRequest } from "./useEngineAnalysis";
 
 describe("serverRequest", () => {
   it("sends a standard game's start and moves, as before", () => {

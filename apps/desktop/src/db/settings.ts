@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
+import type { EngineLoad } from "../engine/local";
 
 /** Board themes: the presets of design/newsprint/board-customization.png (Newspaper first), then the extra palettes Amine asked for. */
 export const BOARD_THEMES = [
@@ -32,9 +33,12 @@ export const PIECE_SETS = [
 ] as const;
 export type PieceSet = (typeof PIECE_SETS)[number];
 
-/** How deep the engine searches on the Analysis page (half-moves). */
-export const ENGINE_DEPTHS = [12, 16, 20, 24, 28] as const;
+/** How deep the engine searches on the Analysis page (half-moves), or until the position changes. */
+export const ENGINE_DEPTHS = [12, 16, 20, 24, 28, "infinite"] as const;
 export type EngineDepth = (typeof ENGINE_DEPTHS)[number];
+
+/** How hard the local engine works (src/engine/local.ts). */
+export const ENGINE_LOADS = ["full", "light"] as const;
 
 /** How fast a piece glides from square to square (Board & pieces); fast by default, as on chess sites. */
 export const PIECE_SPEEDS = ["fast", "normal", "slow", "off"] as const;
@@ -102,6 +106,7 @@ type SettingsState = {
   display: BoardDisplay;
   edition: EditionSetting;
   engineDepth: EngineDepth;
+  engineLoad: EngineLoad;
   sounds: boolean;
   pieceSpeed: PieceSpeed;
   highlight: HighlightColour;
@@ -119,6 +124,7 @@ export const DEFAULTS: Omit<SettingsState, "loaded"> = {
   display: { coordinates: true, lastMove: true, legalMoves: true, arrows: true },
   edition: "system",
   engineDepth: 20,
+  engineLoad: "full",
   sounds: true,
   pieceSpeed: "fast",
   highlight: "theme",
@@ -179,7 +185,7 @@ export function fromRows(rows: Record<string, string>): Omit<SettingsState, "loa
   const theme = rows.board_theme as BoardTheme | undefined;
   const pieces = rows.board_pieces as PieceSet | undefined;
   const edition = rows.edition as EditionSetting | undefined;
-  const depth = Number(rows.engine_depth) as EngineDepth;
+  const depth = ENGINE_DEPTHS.find((d) => String(d) === rows.engine_depth);
   const speed = rows.piece_speed as PieceSpeed | undefined;
   const display = { ...DEFAULTS.display };
   for (const [name, key] of Object.entries(DISPLAY_KEYS) as [keyof BoardDisplay, string][]) {
@@ -190,7 +196,8 @@ export function fromRows(rows: Record<string, string>): Omit<SettingsState, "loa
     pieces: pieces && PIECE_SETS.includes(pieces) ? pieces : DEFAULTS.pieces,
     display,
     edition: edition === "day" || edition === "night" || edition === "system" ? edition : DEFAULTS.edition,
-    engineDepth: ENGINE_DEPTHS.includes(depth) ? depth : DEFAULTS.engineDepth,
+    engineDepth: depth ?? DEFAULTS.engineDepth,
+    engineLoad: ENGINE_LOADS.find((l) => l === rows.engine_load) ?? DEFAULTS.engineLoad,
     sounds: rows.board_sounds === "on" ? true : rows.board_sounds === "off" ? false : DEFAULTS.sounds,
     pieceSpeed: speed && PIECE_SPEEDS.includes(speed) ? speed : DEFAULTS.pieceSpeed,
     highlight: highlightOf(rows.board_highlight, DEFAULTS.highlight),
@@ -243,6 +250,10 @@ export const settingsDb = {
   setEngineDepth: (depth: EngineDepth) => {
     useSettings.setState({ engineDepth: depth });
     void save("engine_depth", String(depth));
+  },
+  setEngineLoad: (load: EngineLoad) => {
+    useSettings.setState({ engineLoad: load });
+    void save("engine_load", load);
   },
   setSounds: (on: boolean) => {
     useSettings.setState({ sounds: on });

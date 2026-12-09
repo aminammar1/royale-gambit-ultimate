@@ -3,8 +3,8 @@ import { formatScore } from "../../chess/score";
 import type { EngineLine } from "../../api";
 import { Button } from "../../ui/Button";
 import { Kicker } from "../../ui/Kicker";
-import { ENGINE_DEPTHS, settingsDb, useSettings } from "../../db/settings";
-import { type EngineState } from "./useServerAnalysis";
+import { ENGINE_DEPTHS, ENGINE_LOADS, settingsDb, useSettings } from "../../db/settings";
+import { type EngineState } from "./useEngineAnalysis";
 
 /** How many moves of each line are printed: enough to read the idea, short enough to scan. */
 const SHOWN = 8;
@@ -33,6 +33,7 @@ type Props = {
 export function EngineColumn({ state, fen, variant, over, onRetry, onTurnOn, onPlay }: Props) {
   const lines = linesOf(state);
   const wanted = useSettings((s) => s.engineDepth);
+  const load = useSettings((s) => s.engineLoad);
   const best = lines[0];
   const bestSan = best ? pvToSan(fen, best.pv.slice(0, 1), variant)[0] : undefined;
   const depth = state.status === "done" ? state.result.depth : best?.depth;
@@ -50,12 +51,43 @@ export function EngineColumn({ state, fen, variant, over, onRetry, onTurnOn, onP
               role="radio"
               aria-checked={wanted === d}
               onClick={() => settingsDb.setEngineDepth(d)}
-              title={d <= 16 ? "Quick" : d >= 24 ? "Deep: takes longer" : undefined}
+              aria-label={d === "infinite" ? "Infinite" : undefined}
+              title={
+                d === "infinite"
+                  ? "Infinite: searches until the position changes"
+                  : d <= 16
+                    ? "Quick"
+                    : d >= 24
+                      ? "Deep: takes longer"
+                      : undefined
+              }
               className={`numeric -ml-px border px-2.5 py-1 text-[length:var(--text-sm)] first:ml-0 ${
                 wanted === d ? "relative border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"
               }`}
             >
-              {d}
+              {d === "infinite" ? "∞" : d}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <span className="label text-ink-2">Load</span>
+        <div role="radiogroup" aria-label="Engine load" className="flex">
+          {ENGINE_LOADS.map((l) => (
+            <button
+              key={l}
+              type="button"
+              role="radio"
+              aria-checked={load === l}
+              onClick={() => settingsDb.setEngineLoad(l)}
+              title={
+                l === "full" ? "Every core but one: the deepest lines" : "One core: lighter on the computer and battery"
+              }
+              className={`numeric -ml-px border px-2.5 py-1 text-[length:var(--text-sm)] capitalize first:ml-0 ${
+                load === l ? "relative border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"
+              }`}
+            >
+              {l}
             </button>
           ))}
         </div>
@@ -88,7 +120,9 @@ export function EngineColumn({ state, fen, variant, over, onRetry, onTurnOn, onP
             <div className="flex items-baseline justify-between border-b border-rule px-4 py-2.5">
               <span className="label text-ink">Best move</span>
               <span className="numeric text-[length:var(--text-sm)] text-ink-2">
-                {depth ? `depth ${depth}${state.status === "thinking" ? ` of ${wanted}` : ""}` : "thinking…"}
+                {depth
+                  ? `depth ${depth}${state.status === "thinking" && wanted !== "infinite" ? ` of ${wanted}` : ""}`
+                  : "thinking…"}
               </span>
             </div>
             <button
@@ -143,7 +177,8 @@ export function EngineColumn({ state, fen, variant, over, onRetry, onTurnOn, onP
           </ol>
           {state.status === "done" ? (
             <p className="label mt-3 text-ink-2">
-              {state.result.engine.name} {state.result.engine.version} · server
+              {state.result.engine.name} {state.result.engine.version} ·{" "}
+              {state.result.source === "local" ? "on this computer" : "server"}
               {state.result.cached ? " · from the cache" : ""}
             </p>
           ) : null}

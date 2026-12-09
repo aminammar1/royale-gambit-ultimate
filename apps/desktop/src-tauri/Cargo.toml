@@ -28,7 +28,7 @@ tauri-plugin-opener = "2"
 thiserror = "2"
 url = "2"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
-tokio = { version = "1", features = ["net", "io-util", "time", "sync", "rt"] }
+tokio = { version = "1", features = ["net", "io-util", "time", "sync", "rt", "process", "macros"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
 rusqlite_migration = "2.9.0"
 getrandom = "0.3"

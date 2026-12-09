@@ -19,6 +19,18 @@ describe("saved settings", () => {
     expect(s.display).toEqual({ coordinates: true, lastMove: true, legalMoves: true, arrows: false });
     expect(fromRows({ board_theme: "neon" }).boardTheme).toBe("newspaper");
   });
+
+  it("read the engine's depth, infinite included, and its load", () => {
+    expect(fromRows({ engine_depth: "24", engine_load: "light" })).toMatchObject({
+      engineDepth: 24,
+      engineLoad: "light",
+    });
+    expect(fromRows({ engine_depth: "infinite" }).engineDepth).toBe("infinite");
+    expect(fromRows({ engine_depth: "17", engine_load: "turbo" })).toMatchObject({
+      engineDepth: DEFAULTS.engineDepth,
+      engineLoad: "full",
+    });
+  });
 });
 
 describe("piece speed", () => {

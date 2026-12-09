@@ -1,8 +1,9 @@
 //! Rust core of the desktop app: `auth` holds the session and the keychain, `db` the local
-//! SQLite store. The engine manager arrives with the analysis board.
+//! SQLite store, `engine` the local Stockfish.
 
 pub mod auth;
 pub mod db;
+pub mod engine;
 
 use tauri::Manager;
 
@@ -19,6 +20,7 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             app.manage(db::Database::open(&dir.join("royale-gambit.sqlite3"))?);
+            app.manage(engine::Engine::start(engine::bundled_binary()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -43,9 +45,22 @@ pub fn run() {
             db::commands::player_add,
             db::commands::player_update,
             db::commands::player_remove,
+            engine::commands::engine_analyse,
+            engine::commands::engine_stop,
         ]);
-    if let Err(err) = app.run(tauri::generate_context!()) {
-        eprintln!("error while running Royale Gambit Ultimate: {err}");
-        std::process::exit(1);
-    }
+    let app = match app.build(tauri::generate_context!()) {
+        Ok(app) => app,
+        Err(err) => {
+            eprintln!("error while running Royale Gambit Ultimate: {err}");
+            std::process::exit(1);
+        }
+    };
+    app.run(|handle, event| {
+        // Quit Stockfish with the app, so no engine keeps searching once the window is gone.
+        if let tauri::RunEvent::Exit = event
+            && let Some(engine) = handle.try_state::<engine::Engine>()
+        {
+            tauri::async_runtime::block_on(engine.shutdown());
+        }
+    });
 }

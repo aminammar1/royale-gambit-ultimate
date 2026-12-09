@@ -3,15 +3,14 @@
 Read this when working on the Rust engine manager, the `analysis`, `review` or `bots` services, or the Analysis and Review pages.
 
 ## Process lifecycle
-Same protocol in two places: the **Rust sidecar** in the desktop app (steps below) and the **Go `analysis` service**, which runs a pool of these processes (one search per process at a time, a worker takes a job from the queue, restart a dead process, reap children on shutdown). Services launch `stockfish` as a plain child process; only the desktop uses the Tauri sidecar API.
+Same protocol in two places: the **Rust sidecar** in the desktop app (steps below, `apps/desktop/src-tauri/src/engine/`) and the **Go `analysis` service**, which runs a pool of these processes (one search per process at a time, a worker takes a job from the queue, restart a dead process, reap children on shutdown). Both launch `stockfish` as a plain child process.
 
 ### Rust sidecar steps
-1. Spawn the sidecar via `tauri_plugin_shell::ShellExt::sidecar("stockfish")` (configured in `bundle.externalBin` as `binaries/stockfish`; files named `stockfish-<target-triple>[.exe]`).
-2. Send `uci` → wait for `uciok`. Send `setoption name Threads value <cores-1, min 1>`, `setoption name Hash value 256`, `setoption name MultiPV value 3`, and `setoption name UCI_ShowWDL value true` (optional). Then `isready` → wait for `readyok`.
-3. Per game: `ucinewgame` then `isready`/`readyok`.
-4. Per request: `position fen <FEN> [moves <uci...>]` then `go depth N` | `go movetime MS` | `go infinite`.
-5. To change the position while searching: send `stop`, **wait for `bestmove`** (discard it), then send the new `position`/`go`. Never interleave two searches.
-6. On app exit: `quit`, wait about 500 ms, then kill. If the process dies unexpectedly, emit `engine://error`, restart once, then surface the error.
+1. The binary is bundled through `bundle.externalBin` (`binaries/stockfish`, files named `stockfish-<target-triple>[.exe]`, fetched by `pnpm engine:fetch`). Tauri puts it next to the app's executable, in `tauri dev` as in an installed build; the Rust core starts it from there with `tokio::process` (`kill_on_drop`, no console window on Windows). No shell plugin: the web layer gets no process capability, only the `engine_analyse` and `engine_stop` commands, which refuse anything but a FEN, UCI moves and a depth from 1 to 99.
+2. Send `uci` → wait for `uciok`. Send the load's options: **Full** (default) `Threads` = cores − 1 (min 1) and `Hash` 256; **Light** `Threads` 1 and `Hash` 64 (the player picks it beside the depth on the Analysis page). Then `setoption name MultiPV value 3`, `setoption name UCI_ShowWDL value true`, `setoption name UCI_Chess960 value <true|false>`, and `isready` → wait for `readyok`. A later search with another load or variant sets only what changed, then `isready` again.
+3. Per request: `position fen <FEN> [moves <uci...>]` then `go depth N` or `go infinite` (the Analysis page's ∞). The desktop sends no `ucinewgame`: stepping through a game keeps the hash useful.
+4. To change the position while searching: send `stop`, **wait for `bestmove`** (discard it), then send the new `position`/`go`. Never interleave two searches.
+5. On app exit (`RunEvent::Exit`): `quit`, wait about 500 ms, then kill. If the process dies during a search, start it again once and repeat the search, then send the search an `error` event. When no engine runs (not installed, will not start), the Analysis page asks the `analysis` service instead for the rest of the session (ADR-05).
 
 ## Parsing `info` lines
 Example: `info depth 22 seldepth 30 multipv 2 score cp -35 wdl 310 520 170 nodes 1234567 nps 1500000 pv e7e5 g1f3 b8c6`
