@@ -5,6 +5,7 @@ import {
   grade,
   phase,
   positionScore,
+  pyRound,
   sideAccuracies,
   summarize,
   winPct,
@@ -90,6 +91,24 @@ describe("the review math, against the review service's golden cases", () => {
     const drawn = summarize(fen, plies, known, DEFAULT, null, { drawnAt: moves.length });
     const kept = summarize(fen, plies, known, DEFAULT, null);
     expect(drawn.white.accuracy ?? NaN).toBeLessThan(kept.white.accuracy ?? NaN);
+  });
+
+  it("rounds as Python does, a tie to the even digit", () => {
+    expect([pyRound(88.25, 1), pyRound(88.75, 1), pyRound(88.35, 1), pyRound(0.125, 2), pyRound(2.675, 2)]).toEqual([
+      88.2, 88.8, 88.3, 0.12, 2.67,
+    ]);
+  });
+
+  it("keeps the moves graded before and grades only the new ones, to the same result", () => {
+    for (const c of cases) {
+      const full = grade(c.start_fen, c.moves, positions(c), DEFAULT, { book: BOOK });
+      const half = Math.floor(c.moves.length / 2);
+      const known = grade(c.start_fen, c.moves.slice(0, half), positions(c).slice(0, half + 1), DEFAULT, {
+        book: BOOK,
+      });
+      const again = grade(c.start_fen, c.moves, positions(c), DEFAULT, { book: BOOK, known: known.slice(0, -1) });
+      expect(again).toEqual(full);
+    }
   });
 
   it("sums up nothing before the first position is searched", () => {

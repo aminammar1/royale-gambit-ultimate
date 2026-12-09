@@ -66,7 +66,17 @@ export type Side = {
 
 export type Summary = { white: Side; black: Side; key_moments: number[] };
 
-const round2 = (x: number) => Math.round(x * 100) / 100;
+/** Python's round(x, digits): the exact value rounded, a tie to the even digit. Only a value whose
+ * double is an odd multiple of 2^-(digits+1) is an exact tie (88.25, 0.125), as toFixed rounds
+ * ties up. */
+export function pyRound(x: number, digits: number): number {
+  if (Number.isInteger(x * 2 ** (digits + 1)) && (x * 2 ** (digits + 1)) % 2 !== 0) {
+    const down = Math.floor(x * 10 ** digits);
+    return (down % 2 === 0 ? down : down + 1) / 10 ** digits;
+  }
+  return Number(x.toFixed(digits));
+}
+const round2 = (x: number) => pyRound(x, 2);
 const halfmoves = (fen: string) => Number(fen.split(" ")[4] ?? 0);
 
 /** The game's phase before a move: the endgame once 6 or fewer queens, rooks, bishops and
@@ -100,7 +110,12 @@ function canClaimDraw(board: Chess, seen: Seen): boolean {
   const moves = board.moves({ verbose: true });
   if (moves.length === 0) return false;
   if (halfmoves(fen) >= 100 || count(seen, fen) >= 3) return true;
-  return moves.some((m) => count(seen, m.after) >= 2 || (halfmoves(fen) >= 99 && m.piece !== "p" && !m.captured));
+  // A fifty-move claim by a move needs a move left after it, as python-chess's.
+  return moves.some(
+    (m) =>
+      count(seen, m.after) >= 2 ||
+      (halfmoves(fen) >= 99 && m.piece !== "p" && !m.captured && new Chess(m.after).moves().length > 0),
+  );
 }
 
 /** The position's White-view score: the end of the game when it is over, else the first line. A
@@ -108,8 +123,6 @@ function canClaimDraw(board: Chess, seen: Seen): boolean {
  * threefold or fifty-move draw counts only where it was claimed: `claimed`. */
 export function positionScore(lines: readonly Line[], board: Chess, seen: Seen, claimed = false): Score {
   if (board.isCheckmate()) return { cp: board.turn() === "w" ? -CEILING : CEILING };
-  // shortcut: chess.js's insufficient material misses K+N vs K+N (python-chess counts it); a
-  // drawn-by-material position the engine scores near 0 anyway.
   if (
     board.isStalemate() ||
     board.isInsufficientMaterial() ||
@@ -275,13 +288,15 @@ function mateClass(before: Score, after: Score, mated: boolean, moverWhite: bool
 }
 
 /** Every move whose positions before and after are both known, in order. `drawn`: the game ended
- * in a draw, so a draw by claim at its last position counts. `book`: the openings table. */
+ * in a draw, so a draw by claim at its last position counts. `book`: the openings table. `known`:
+ * moves of the same start and positions graded before, kept as they are (a live game grades only
+ * its new moves; the last move graded is to be left out, as a draw claim can change it). */
 export function grade(
   startFen: string,
   moves: readonly string[],
   positions: readonly (readonly Line[])[],
   params: Params,
-  { drawn = false, book }: { drawn?: boolean; book?: OpeningTable } = {},
+  { drawn = false, book, known = [] }: { drawn?: boolean; book?: OpeningTable; known?: readonly GradedPly[] } = {},
 ): GradedPly[] {
   let board = new Chess(startFen);
   const seen: Seen = new Map([[positionKey(board.fen()), 1]]);
@@ -290,6 +305,16 @@ export function grade(
   let prev: Move | undefined;
   let prevCapture = false;
   for (let i = 0; i < Math.min(moves.length, positions.length - 1); i++) {
+    const kept = known[i];
+    if (kept?.uci === moves[i] && kept.ply === i + 1) {
+      const move = play(board, moves[i]);
+      seen.set(positionKey(board.fen()), count(seen, board.fen()) + 1);
+      plies.push(kept);
+      inBook = inBook && kept.class === "book";
+      prev = move;
+      prevCapture = Boolean(move.captured);
+      continue;
+    }
     const moverWhite = board.turn() === "w";
     const legal = board.moves({ verbose: true });
     const move = legal.find((m) => m.lan === moves[i]);
@@ -396,7 +421,7 @@ export function summarize(
     const phases = Object.fromEntries(
       PHASES.map((name) => {
         const accs = own.filter((p) => p.phase === name).map((p) => p.accuracy);
-        return [name, accs.length ? Math.round((accs.reduce((a, b) => a + b, 0) / accs.length) * 10) / 10 : null];
+        return [name, accs.length ? pyRound(accs.reduce((a, b) => a + b, 0) / accs.length, 1) : null];
       }),
     ) as Record<Phase, number | null>;
     return { accuracy: acc, game_rating: gameRating(acc, other, otherElo, rating), counts, phases };

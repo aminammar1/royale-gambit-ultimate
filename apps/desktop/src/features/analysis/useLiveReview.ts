@@ -22,6 +22,13 @@ const searched = new Map<string, Line[]>();
 const KEEP = 3000;
 const keyOf = (startFen: string, moves: readonly string[]) => `${startFen}|${moves.join(" ")}`;
 
+/** The last grading: its moves are kept, and only new ones graded (grading a long game on every
+ * position that comes in would hold the board up). */
+const lastGraded = new Map<string, GradedPly[]>();
+/** The moves a game was loaded with, by its headers (moves played keep the same headers): its
+ * Result is the result of that line only. */
+const loadedLine = new WeakMap<object, string>();
+
 /** Set once the local engine could not answer: the rest of the session grades on the server. */
 let localUnavailable = false;
 
@@ -77,6 +84,7 @@ export function useLiveReview(game: Game, enabled: boolean, book: OpeningTable |
           searched.delete(key);
           searched.set(key, lines);
           if (searched.size > KEEP) searched.delete(searched.keys().next().value as string);
+          setFailed(undefined);
         } catch (error) {
           if (!abort.signal.aborted) setFailed({ signature, message: describeError(toApiError(error)) });
           return;
@@ -98,8 +106,16 @@ export function useLiveReview(game: Game, enabled: boolean, book: OpeningTable |
       if (!lines) break;
       positions.push(lines);
     }
-    const drawn = game.headers.Result === "1/2-1/2";
-    const plies = grade(game.startFen, moves, positions, calibration.accuracy, { drawn, book });
+    if (!loadedLine.has(game.headers)) loadedLine.set(game.headers, signature);
+    const drawn = game.headers.Result === "1/2-1/2" && loadedLine.get(game.headers) === signature;
+    let same = 0;
+    const before = lastGraded.get(game.startFen) ?? [];
+    while (same < before.length && same < positions.length - 1 && before[same].uci === moves[same]) same++;
+    // The last move kept is graded again: a draw claim after it can change it.
+    const known = before.slice(0, Math.max(0, same - 1));
+    const plies = grade(game.startFen, moves, positions, calibration.accuracy, { drawn, book, known });
+    lastGraded.clear();
+    lastGraded.set(game.startFen, plies);
     const summary = summarize(game.startFen, plies, positions, calibration.accuracy, calibration.rating, {
       drawnAt: drawn && positions.length === moves.length + 1 ? moves.length : undefined,
       elos: [elo(game.headers.WhiteElo), elo(game.headers.BlackElo)],
