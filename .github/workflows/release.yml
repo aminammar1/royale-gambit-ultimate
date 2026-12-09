@@ -90,7 +90,13 @@ jobs:
           grep -aq "$RG_GATEWAY_URL" "$bin"
           echo "::endgroup::"
           echo "::group::Stockfish answers, natively and under Rosetta when the runner has it"
-          ask() { printf 'uci\nisready\ngo depth 10\n' | (cat; sleep 3; echo quit) | "$@" > sf.log; grep -q '^bestmove' sf.log; }
+          # Judge Stockfish by what it prints: if it closes its input early, the feeder's broken
+          # pipe is not a failure (with pipefail it would be, and hide the answer).
+          ask() {
+            { printf 'uci\nisready\ngo depth 10\n'; sleep 3; echo quit; } 2>/dev/null | "$@" > sf.log 2>&1 || true
+            tail -n 3 sf.log
+            grep -q '^bestmove' sf.log
+          }
           ask "$engine"
           grep -q 'Stockfish 19' sf.log
           if arch -x86_64 /usr/bin/true 2>/dev/null; then
