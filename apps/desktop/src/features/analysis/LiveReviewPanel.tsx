@@ -36,7 +36,7 @@ export function LiveReviewPanel({
       className={`min-w-0 rounded-[var(--radius)] border px-2 pt-2.5 pb-1.5 text-center ${sideColors(color)}`}
       aria-label={`${name}'s accuracy: ${s.accuracy !== null ? s.accuracy.toFixed(1) : "not yet"}`}
     >
-      <p className="numeric text-[length:var(--text-3xl)] leading-none font-bold">
+      <p className="numeric text-[length:var(--text-2xl)] leading-none font-bold">
         {s.accuracy !== null ? s.accuracy.toFixed(1) : "—"}
       </p>
       <p className="label mt-1.5 text-[length:var(--text-xs)] opacity-75">Accuracy</p>
@@ -64,9 +64,12 @@ export function LiveReviewPanel({
           {rating(live.summary.black)}
         </div>
       ) : null}
-      <div className="mt-3">
-        <EvalGraph plies={live.plies} total={moves} cursor={cursor} onGo={onGo} />
-      </div>
+      {/* The graph once there is a curve to draw: two graded moves. */}
+      {live.plies.length >= 2 ? (
+        <div className="mt-3">
+          <EvalGraph plies={live.plies} total={moves} cursor={cursor} onGo={onGo} />
+        </div>
+      ) : null}
       {live.failed ? (
         <p role="alert" className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2">
           The grading stopped: {live.failed}

@@ -26,7 +26,6 @@ import { playBoardSound, soundFor } from "../../audio/boardSounds";
 import { useSettings } from "../../db/settings";
 import { Button } from "../../ui/Button";
 import { EvalBar } from "../../ui/EvalBar";
-import { Kicker } from "../../ui/Kicker";
 import { Masthead } from "../../ui/Masthead";
 import { ThemedBoard, landingMs, type BoardArrow, type MoveGesture } from "../board/ThemedBoard";
 import { EngineColumn, linesOf } from "./EngineColumn";
@@ -65,6 +64,7 @@ export function AnalysisPage() {
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<string>();
   const [promotion, setPromotion] = useState<{ from: string; to: string }>();
+  const [setupOpen, setSetupOpen] = useState(false);
   const [setup, setSetup] = useState("");
   const [setupError, setSetupError] = useState<string>();
   // The game opened from the Library (?game=<id>): its players and opening, for the dateline.
@@ -212,6 +212,7 @@ export function AnalysisPage() {
     }
     replaceGame(result.game, result.game.plies.length);
     setSetup("");
+    setSetupOpen(false);
   };
 
   /** Copies the position on the board (FEN) or the whole game (PGN), and says so. */
@@ -336,7 +337,8 @@ export function AnalysisPage() {
     () => (openings && !is960 ? openingAt(game, cursor, openings) : undefined),
     [openings, game, cursor, is960],
   );
-  const movesCount = game.plies.length > 0 ? `${Math.ceil(game.plies.length / 2)} moves` : undefined;
+  // The paste box stays open on an empty board, where it is the way in.
+  const setupShown = setupOpen || game.plies.length === 0;
 
   const moveLabel = last ? `${moveNumberLabel(fenAt(game, cursor - 1))} ${last.san}` : "Start position";
   const engineName =
@@ -404,23 +406,25 @@ export function AnalysisPage() {
               onGo={go}
             />
           ) : null}
-          <Kicker aside={[opening?.eco, movesCount].filter(Boolean).join(" · ") || undefined}>Moves</Kicker>
-          {opening ? (
-            <div
-              className="mb-3 border-b border-rule pt-1 pb-3"
-              aria-live="polite"
-              aria-label={`Opening: ${opening.name}`}
-            >
-              <p className="font-masthead text-[length:var(--text-xl)] leading-tight font-bold text-ink">
-                {opening.family}
-              </p>
-              {opening.variation ? (
-                <p className="mt-0.5 font-body text-[length:var(--text-md)] leading-snug text-ink-2 italic">
-                  {opening.variation}
+          {/* One heading for the score sheet: the opening reached, its code and line under it. */}
+          <div className="border-b border-ink pb-2" aria-live="polite">
+            {opening ? (
+              <>
+                <p
+                  className="truncate font-masthead text-[length:var(--text-lg)] leading-tight font-bold text-ink"
+                  title={opening.name}
+                >
+                  {opening.family}
                 </p>
-              ) : null}
-            </div>
-          ) : null}
+                <p className="truncate text-[length:var(--text-sm)] text-ink-2">
+                  <span className="numeric">{opening.eco}</span>
+                  {opening.variation ? <span className="font-body italic"> · {opening.variation}</span> : null}
+                </p>
+              </>
+            ) : (
+              <span className="label text-ink-2">Moves</span>
+            )}
+          </div>
           <ScoreSheet game={game} cursor={cursor} onGo={go} marks={marks} />
           <div className="mt-4 grid grid-cols-2 gap-2" aria-label="Export">
             <Button onClick={() => void copy("FEN")} title="This position only, without the moves">
@@ -434,31 +438,44 @@ export function AnalysisPage() {
               {copyLabel("PGN")}
             </Button>
           </div>
-
-          <div className="mt-8">
-            <label htmlFor="setup" className="label text-ink-2">
-              Set up a position
-            </label>
-            <textarea
-              id="setup"
-              value={setup}
-              onChange={(e) => setSetup(e.target.value)}
-              rows={3}
-              spellCheck={false}
-              placeholder="Paste a FEN or a PGN"
-              className="numeric mt-2 w-full resize-y rounded-[var(--radius)] border border-ink-2 bg-paper px-3 py-2 text-[length:var(--text-sm)] text-ink placeholder:text-ink-2"
-            />
-            {setupError ? <p className="mt-1 font-body text-[length:var(--text-sm)] text-ink">{setupError}</p> : null}
-            <p className="mt-1 font-body text-[length:var(--text-xs)] text-ink-2">
-              A FEN is one position; a PGN carries the game's moves (comments kept, side lines not).
-            </p>
-            <div className="mt-2 flex gap-1">
-              <Button onClick={loadSetup}>Load</Button>
-              <Button variant="ghost" className="whitespace-nowrap" onClick={() => replaceGame(newGame(), 0)}>
-                New board
-              </Button>
-            </div>
+          <div className="mt-1 flex justify-between">
+            <Button
+              variant="ghost"
+              aria-expanded={setupShown}
+              aria-controls="setup-box"
+              onClick={() => setSetupOpen((v) => !v)}
+              disabled={game.plies.length === 0}
+            >
+              Set up
+            </Button>
+            <Button variant="ghost" className="whitespace-nowrap" onClick={() => replaceGame(newGame(), 0)}>
+              New board
+            </Button>
           </div>
+
+          {setupShown ? (
+            <div id="setup-box" className="mt-3">
+              <label htmlFor="setup" className="sr-only">
+                Paste a FEN or a PGN
+              </label>
+              <textarea
+                id="setup"
+                value={setup}
+                onChange={(e) => setSetup(e.target.value)}
+                rows={3}
+                spellCheck={false}
+                placeholder="Paste a FEN or a PGN"
+                className="numeric w-full resize-y rounded-[var(--radius)] border border-ink-2 bg-paper px-3 py-2 text-[length:var(--text-sm)] text-ink placeholder:text-ink-2"
+              />
+              {setupError ? <p className="mt-1 font-body text-[length:var(--text-sm)] text-ink">{setupError}</p> : null}
+              <div className="mt-2 flex items-start gap-3">
+                <Button onClick={loadSetup}>Load</Button>
+                <p className="font-body text-[length:var(--text-xs)] leading-snug text-ink-2">
+                  A FEN is one position; a PGN holds the game's moves.
+                </p>
+              </div>
+            </div>
+          ) : null}
         </section>
 
         <section
