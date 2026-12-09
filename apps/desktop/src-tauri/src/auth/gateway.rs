@@ -8,7 +8,12 @@ use url::Url;
 
 use super::error::{AuthError, Result};
 
-const DEFAULT_URL: &str = "http://localhost:8080";
+/// The gateway this build talks to: `RG_GATEWAY_URL` as it was when the app was built (an
+/// installer's server, checked against the CSP by build.rs), else the local stack.
+const DEFAULT_URL: &str = match option_env!("RG_GATEWAY_URL") {
+    Some(url) => url,
+    None => "http://localhost:8080",
+};
 
 /// What a sign-in or refresh hands back (contract: TokenPair). The refresh token stays
 /// in the Rust core; only the rest is ever shown to the web layer.
@@ -46,7 +51,7 @@ impl Gateway {
         Self { base, http }
     }
 
-    /// `RG_GATEWAY_URL`, or the local stack's gateway.
+    /// `RG_GATEWAY_URL` when the app runs, or the address it was built with.
     pub fn from_env() -> Self {
         let configured = std::env::var("RG_GATEWAY_URL").ok();
         let base = configured
@@ -210,6 +215,13 @@ mod tests {
 
     fn gateway(server: &MockServer) -> Gateway {
         Gateway::new(Url::parse(&server.uri()).expect("mock url"))
+    }
+
+    #[test]
+    fn the_address_built_into_the_app_is_a_url() {
+        // Built with RG_GATEWAY_URL this checks the baked address; without it, the local stack.
+        let url = Url::parse(DEFAULT_URL).expect("the built-in gateway address parses");
+        assert!(matches!(url.scheme(), "http" | "https"));
     }
 
     #[tokio::test]

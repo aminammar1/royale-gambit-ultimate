@@ -28,3 +28,12 @@ MAIL_FROM=Royale Gambit <you@gmail.com>
 ```
 
 Remove those lines to go back to Mailpit.
+
+## Which server the desktop app talks to
+
+The app calls one address, the gateway's. It is chosen in this order:
+1. `RG_GATEWAY_URL` when the app runs (`RG_GATEWAY_URL=https://… pnpm tauri:dev`), for a developer pointing a dev build elsewhere.
+2. `RG_GATEWAY_URL` when the app was built. This is how an installer gets its server: the release build sets it, and the installed app needs no setting.
+3. Otherwise the local stack, `http://localhost:8080`.
+
+The web layer calls that address itself, so it must also be in the CSP's `connect-src` in `apps/desktop/src-tauri/tauri.conf.json`. A build with an `RG_GATEWAY_URL` that is missing there stops with a message saying what to add (`build.rs`). Today's test server is `https://royalegambit.tailbe4469.ts.net`. Moving to another host means a new address there, a new build, and testers installing it again.
