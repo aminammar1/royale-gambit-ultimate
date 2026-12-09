@@ -52,7 +52,7 @@ export function LiveReviewPanel({
   );
 
   return (
-    <section aria-label="Live accuracy" className="mb-5">
+    <section aria-label="Live accuracy" className="mb-5 shrink-0">
       <Kicker aside={status}>Live accuracy</Kicker>
       <div className="mt-3 grid grid-cols-2 gap-2">
         {side(white, live.summary.white, "w")}

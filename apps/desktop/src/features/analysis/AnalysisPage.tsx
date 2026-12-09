@@ -395,87 +395,104 @@ export function AnalysisPage() {
       <div className="grid gap-y-8 py-6 [grid-template-areas:'moves_board_engine'] grid-cols-[17rem_minmax(0,1fr)_19rem] max-[1439px]:grid-cols-[minmax(0,1fr)_18rem] max-[1439px]:[grid-template-areas:'board_engine''board_moves']">
         <section
           aria-label="Moves"
-          className="border-rule pr-5 [grid-area:moves] max-[1439px]:border-l max-[1439px]:pr-0 max-[1439px]:pl-6"
+          className="relative border-rule [grid-area:moves] max-[1439px]:border-l max-[1439px]:pl-6"
         >
-          {live ? (
-            <LiveReviewPanel
-              live={live}
-              white={game.headers.White ?? "White"}
-              black={game.headers.Black ?? "Black"}
-              cursor={cursor}
-              onGo={go}
-            />
-          ) : null}
-          {/* One heading for the score sheet: the opening reached, its code and line under it. */}
-          <div className="border-b border-ink pb-2" aria-live="polite">
-            {opening ? (
-              <>
-                <p
-                  className="truncate font-masthead text-[length:var(--text-lg)] leading-tight font-bold text-ink"
-                  title={opening.name}
-                >
-                  {opening.family}
-                </p>
-                <p className="truncate text-[length:var(--text-sm)] text-ink-2">
-                  <span className="numeric">{opening.eco}</span>
-                  {opening.variation ? <span className="font-body italic"> · {opening.variation}</span> : null}
-                </p>
-              </>
-            ) : (
-              <span className="label text-ink-2">Moves</span>
-            )}
-          </div>
-          <ScoreSheet game={game} cursor={cursor} onGo={go} marks={marks} />
-          <div className="mt-4 grid grid-cols-2 gap-2" aria-label="Export">
-            <Button onClick={() => void copy("FEN")} title="This position only, without the moves">
-              {copyLabel("FEN")}
-            </Button>
-            <Button
-              onClick={() => void copy("PGN")}
-              disabled={game.plies.length === 0}
-              title="The whole game with its moves"
-            >
-              {copyLabel("PGN")}
-            </Button>
-          </div>
-          <div className="mt-1 flex justify-between">
-            <Button
-              variant="ghost"
-              aria-expanded={setupShown}
-              aria-controls="setup-box"
-              onClick={() => setSetupOpen((v) => !v)}
-              disabled={game.plies.length === 0}
-            >
-              Set up
-            </Button>
-            <Button variant="ghost" className="whitespace-nowrap" onClick={() => replaceGame(newGame(), 0)}>
-              New board
-            </Button>
-          </div>
-
-          {setupShown ? (
-            <div id="setup-box" className="mt-3">
-              <label htmlFor="setup" className="sr-only">
-                Paste a FEN or a PGN
-              </label>
-              <textarea
-                id="setup"
-                value={setup}
-                onChange={(e) => setSetup(e.target.value)}
-                rows={3}
-                spellCheck={false}
-                placeholder="Paste a FEN or a PGN"
-                className="numeric w-full resize-y rounded-[var(--radius)] border border-ink-2 bg-paper px-3 py-2 text-[length:var(--text-sm)] text-ink placeholder:text-ink-2"
+          {/* On wide windows the column is a panel as tall as the board beside it: the score sheet
+              scrolls inside it and the actions sit at its foot, level with the move buttons. */}
+          <div className="flex flex-col min-[1440px]:absolute min-[1440px]:inset-0 min-[1440px]:pr-5">
+            {live ? (
+              <LiveReviewPanel
+                live={live}
+                white={game.headers.White ?? "White"}
+                black={game.headers.Black ?? "Black"}
+                cursor={cursor}
+                onGo={go}
               />
-              {setupError ? <p className="mt-1 font-body text-[length:var(--text-sm)] text-ink">{setupError}</p> : null}
-              <div className="mt-2 flex items-start gap-3">
-                <Button onClick={loadSetup}>Load</Button>
-                <p className="font-body text-[length:var(--text-xs)] leading-snug text-ink-2">
-                  A FEN is one position; a PGN holds the game's moves.
-                </p>
-              </div>
+            ) : null}
+            {/* One heading for the score sheet: the opening reached, its code and line under it. */}
+            <div className="shrink-0 border-b border-ink pb-2" aria-live="polite">
+              {opening ? (
+                <>
+                  <p
+                    className="truncate font-masthead text-[length:var(--text-lg)] leading-tight font-bold text-ink"
+                    title={opening.name}
+                  >
+                    {opening.family}
+                  </p>
+                  <p className="truncate text-[length:var(--text-sm)] text-ink-2">
+                    <span className="numeric">{opening.eco}</span>
+                    {opening.variation ? <span className="font-body italic"> · {opening.variation}</span> : null}
+                  </p>
+                </>
+              ) : (
+                <span className="label text-ink-2">Moves</span>
+              )}
             </div>
-          ) : null}
+            <ScoreSheet game={game} cursor={cursor} onGo={go} marks={marks} fill />
+            <div className="mt-3 grid shrink-0 grid-cols-2 border-t border-ink pt-1" aria-label="Export and set up">
+              <Button
+                variant="ghost"
+                className="px-0! text-left"
+                onClick={() => void copy("FEN")}
+                title="This position only, without the moves"
+              >
+                {copyLabel("FEN")}
+              </Button>
+              <Button
+                variant="ghost"
+                className="px-0! text-right"
+                onClick={() => void copy("PGN")}
+                disabled={game.plies.length === 0}
+                title="The whole game with its moves"
+              >
+                {copyLabel("PGN")}
+              </Button>
+              <Button
+                variant="ghost"
+                className="px-0! text-left"
+                aria-expanded={setupShown}
+                aria-controls="setup-box"
+                onClick={() => setSetupOpen((v) => !v)}
+                disabled={game.plies.length === 0}
+                title="Paste a FEN or a PGN"
+              >
+                Set up
+              </Button>
+              <Button
+                variant="ghost"
+                className="px-0! text-right whitespace-nowrap"
+                onClick={() => replaceGame(newGame(), 0)}
+              >
+                New board
+              </Button>
+            </div>
+
+            {setupShown ? (
+              <div id="setup-box" className="mt-2 shrink-0">
+                <label htmlFor="setup" className="sr-only">
+                  Paste a FEN or a PGN
+                </label>
+                <textarea
+                  id="setup"
+                  value={setup}
+                  onChange={(e) => setSetup(e.target.value)}
+                  rows={3}
+                  spellCheck={false}
+                  placeholder="Paste a FEN or a PGN"
+                  className="numeric w-full resize-y rounded-[var(--radius)] border border-ink-2 bg-paper px-3 py-2 text-[length:var(--text-sm)] text-ink placeholder:text-ink-2"
+                />
+                {setupError ? (
+                  <p className="mt-1 font-body text-[length:var(--text-sm)] text-ink">{setupError}</p>
+                ) : null}
+                <div className="mt-2 flex items-start gap-3">
+                  <Button onClick={loadSetup}>Load</Button>
+                  <p className="font-body text-[length:var(--text-xs)] leading-snug text-ink-2">
+                    A FEN is one position; a PGN holds the game's moves.
+                  </p>
+                </div>
+              </div>
+            ) : null}
+          </div>
         </section>
 
         <section
