@@ -41,6 +41,17 @@
     },
     "macOS": {
       "signingIdentity": "-"
+    },
+    "category": "BoardGame",
+    "shortDescription": "A chess training app that looks like a vintage chess newspaper",
+    "longDescription": "Play at one board, analyse any position with Stockfish 19, see both players' accuracy move by move, review your games, solve puzzles and keep your game archive, in a Day and a Night edition.",
+    "windows": {
+      "nsis": {
+        "template": "installer/installer.nsi",
+        "headerImage": "installer/header.bmp",
+        "installerIcon": "icons/icon.ico",
+        "installMode": "currentUser"
+      }
     }
   }
 }

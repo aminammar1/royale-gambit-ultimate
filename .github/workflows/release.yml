@@ -1,13 +1,14 @@
 name: release
 
 # A tag like v0.9.0 publishes a GitHub release: the desktop installers, generated notes, and
-# the service images on GHCR. A pull request that changes this file, or a manual run, builds
-# and checks the installers only; they are kept as the run's artifacts for a week.
+# the service images on GHCR. A pull request that changes this file, the installer or the bundle
+# config, or a manual run, builds and checks the installers only; they are kept as the run's
+# artifacts for a week.
 on:
   push:
     tags: ['v*']
   pull_request:
-    paths: ['.github/workflows/release.yml']
+    paths: ['.github/workflows/release.yml', 'apps/desktop/src-tauri/installer/**', 'apps/desktop/src-tauri/tauri.conf.json']
   workflow_dispatch:
 
 permissions:
