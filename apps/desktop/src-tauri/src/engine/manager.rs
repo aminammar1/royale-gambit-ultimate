@@ -470,6 +470,7 @@ async fn run(binary: Option<PathBuf>, mut rx: mpsc::UnboundedReceiver<Msg>) {
                             s.send(EngineEvent::Error { message: "the local engine stopped".into() });
                         } else {
                             s.restarted = true;
+                            s.throttle = Throttle::default(); // the restart begins at depth 1 again
                             match begin(&binary, &mut process, &s.request).await {
                                 Ok(()) => search = Some(s),
                                 Err(message) => s.send(EngineEvent::Error { message }),
