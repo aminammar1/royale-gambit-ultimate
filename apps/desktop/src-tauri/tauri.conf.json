@@ -38,6 +38,9 @@
     ],
     "resources": {
       "binaries/stockfish-COPYING.txt": "licenses/stockfish-COPYING.txt"
+    },
+    "macOS": {
+      "signingIdentity": "-"
     }
   }
 }

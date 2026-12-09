@@ -67,13 +67,19 @@ jobs:
   desktop:
     needs: changes
     if: ${{ needs.changes.outputs.desktop == 'true' }}
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS too: nobody on the team has a Mac, so this run is how a Mac change is tested.
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: apps/desktop
     steps:
       - uses: actions/checkout@v5
       - name: Tauri's Linux libraries (WebKitGTK) and the keychain's D-Bus
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev pkg-config
