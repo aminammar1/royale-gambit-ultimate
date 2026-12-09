@@ -40,3 +40,6 @@ design/
 .mypy_cache/
 .ruff_cache/
 *.tsbuildinfo
+
+# raw sound sources (the app ships its own mastered sounds)
+assets/*.mp3
