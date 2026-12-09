@@ -32,7 +32,6 @@ export function ScoreSheet({
   onGo,
   empty = "No moves yet. Play one on the board, or set up a position below.",
   marks,
-  fill = false,
 }: {
   game: Game;
   cursor: number;
@@ -41,8 +40,6 @@ export function ScoreSheet({
   empty?: string;
   /** A review's class of each move (index 0 is the first), shown as a stamp after it. */
   marks?: readonly (ReviewClass | undefined)[];
-  /** Fill the height its parent leaves (a flex column), scrolling on its own. */
-  fill?: boolean;
 }) {
   const current = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -76,10 +73,7 @@ export function ScoreSheet({
     return <p className="mt-4 font-body text-[length:var(--text-sm)] text-ink-2 italic">{empty}</p>;
   }
   return (
-    <ol
-      className={`mt-2 overflow-y-auto ${fill ? "min-h-0 flex-1 max-[1023px]:max-h-[46vh]" : "max-h-[min(46vh,30rem)]"}`}
-      aria-label="Moves"
-    >
+    <ol className="mt-2 max-h-[min(46vh,30rem)] overflow-y-auto" aria-label="Moves">
       {list.map((r) => (
         <li
           key={`${r.number}-${r.white?.ply ?? r.black?.ply}`}

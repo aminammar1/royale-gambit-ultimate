@@ -26,6 +26,7 @@ import { playBoardSound, soundFor } from "../../audio/boardSounds";
 import { useSettings } from "../../db/settings";
 import { Button } from "../../ui/Button";
 import { EvalBar } from "../../ui/EvalBar";
+import { Kicker } from "../../ui/Kicker";
 import { Masthead } from "../../ui/Masthead";
 import { ThemedBoard, landingMs, type BoardArrow, type MoveGesture } from "../board/ThemedBoard";
 import { EngineColumn, linesOf } from "./EngineColumn";
@@ -33,7 +34,6 @@ import { ExplorerPanel } from "./ExplorerPanel";
 import { ScoreSheet } from "./ScoreSheet";
 import { SquareStamp } from "../review/ClassStamp";
 import { classColour } from "../review/reviewState";
-import { Plate } from "../review/Plate";
 import { useReviewMarks } from "../review/useReviewMarks";
 import { LiveReviewPanel } from "./LiveReviewPanel";
 import { useEngineAnalysis } from "./useEngineAnalysis";
@@ -67,7 +67,6 @@ export function AnalysisPage() {
   const [promotion, setPromotion] = useState<{ from: string; to: string }>();
   const [setup, setSetup] = useState("");
   const [setupError, setSetupError] = useState<string>();
-  const [setupOpen, setSetupOpen] = useState(false);
   // The game opened from the Library (?game=<id>): its players and opening, for the dateline.
   const [params] = useSearchParams();
   const gameId = params.get("game");
@@ -346,15 +345,6 @@ export function AnalysisPage() {
   const source =
     engine.status === "done" ? engine.result.source : engine.status === "thinking" ? engine.source : "server";
 
-  // A player's plate: the name and rating the game gives (the accuracies head the side panel).
-  const plate = (color: "w" | "b") => (
-    <Plate
-      name={game.headers[color === "w" ? "White" : "Black"] ?? (color === "w" ? "White" : "Black")}
-      elo={game.headers[color === "w" ? "WhiteElo" : "BlackElo"]}
-      color={color}
-    />
-  );
-
   return (
     <>
       <Masthead
@@ -400,225 +390,204 @@ export function AnalysisPage() {
         }
       />
 
-      <div className="grid grid-cols-[minmax(0,1fr)_26rem] gap-x-8 gap-y-6 py-6 min-[1440px]:grid-cols-[minmax(0,1fr)_30rem] max-[1279px]:grid-cols-[minmax(0,1fr)_22rem] max-[1279px]:gap-x-6 max-[1023px]:grid-cols-1">
-        <section aria-label="Board" className="min-w-0">
-          {/* The board as large as the window allows, the players above and below it, as chess sites
-              print a game. */}
-          <div className="mx-auto w-full max-w-[min(100%,calc(100vh-19.5rem))] min-w-[18rem]">
-            {plate(flipped ? "w" : "b")}
-            <div className="flex items-stretch gap-3">
-              <EvalBar
-                score={barLine?.score}
-                wdl={barLine?.wdl}
-                depth={barLine?.depth}
-                flipped={flipped}
-                result={result}
-              />
-              <div className="relative min-w-0 flex-1">
-                <ThemedBoard
-                  fen={fen}
-                  orientation={flipped ? "black" : "white"}
-                  onMove={(from, to, gesture) => tryMove(from, to, undefined, gesture)}
-                  lastMove={last ? { from: last.from, to: last.to } : undefined}
-                  lastMoveColour={mark ? classColour(mark) : undefined}
-                  check={check}
-                  selected={selected}
-                  targets={targets}
-                  onPick={setSelected}
-                  arrows={over ? [] : arrows}
-                  promotion={promotion ? { square: promotion.to, color: sideToMove(fen) } : undefined}
-                  onPromote={(piece) =>
-                    piece && promotion ? tryMove(promotion.from, promotion.to, piece) : setPromotion(undefined)
-                  }
-                  label={`Board, ${sideToMove(fen) === "w" ? "White" : "Black"} to move${check ? ", in check" : ""}`}
-                />
-                {mark && last ? <SquareStamp square={last.to} flipped={flipped} cls={mark} /> : null}
-              </div>
-            </div>
-            {plate(flipped ? "b" : "w")}
-            <div className="mt-2 flex items-center justify-between">
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  className={navButton}
-                  onClick={() => go(0)}
-                  disabled={cursor === 0}
-                  aria-label="First move"
-                  aria-keyshortcuts="Home"
-                >
-                  <ChevronFirst aria-hidden size={18} strokeWidth={1.5} />
-                </button>
-                <button
-                  type="button"
-                  className={navButton}
-                  onClick={() => go(cursor - 1)}
-                  disabled={cursor === 0}
-                  aria-label="Previous move"
-                  aria-keyshortcuts="ArrowLeft"
-                >
-                  <ChevronLeft aria-hidden size={18} strokeWidth={1.5} />
-                </button>
-                <button
-                  type="button"
-                  className={navButton}
-                  onClick={() => go(cursor + 1)}
-                  disabled={cursor === game.plies.length}
-                  aria-label="Next move"
-                  aria-keyshortcuts="ArrowRight"
-                >
-                  <ChevronRight aria-hidden size={18} strokeWidth={1.5} />
-                </button>
-                <button
-                  type="button"
-                  className={navButton}
-                  onClick={() => go(game.plies.length)}
-                  disabled={cursor === game.plies.length}
-                  aria-label="Last move"
-                  aria-keyshortcuts="End"
-                >
-                  <ChevronLast aria-hidden size={18} strokeWidth={1.5} />
-                </button>
-              </div>
-              <span className="numeric text-[length:var(--text-md)] text-ink-2">{moveLabel}</span>
-            </div>
-          </div>
-        </section>
-
-        <aside
-          aria-label="Analysis"
-          className="sticky top-4 flex h-[calc(100vh-12rem)] min-h-[26rem] min-w-0 flex-col self-start overflow-x-hidden overflow-y-auto border-l border-rule pl-8 max-[1279px]:pl-6 max-[1023px]:static max-[1023px]:h-auto max-[1023px]:min-h-0 max-[1023px]:border-t max-[1023px]:border-l-0 max-[1023px]:pt-6 max-[1023px]:pl-0"
+      <div className="grid gap-y-8 py-6 [grid-template-areas:'moves_board_engine'] grid-cols-[17rem_minmax(0,1fr)_19rem] max-[1439px]:grid-cols-[minmax(0,1fr)_18rem] max-[1439px]:[grid-template-areas:'board_engine''board_moves']">
+        <section
+          aria-label="Moves"
+          className="border-rule pr-5 [grid-area:moves] max-[1439px]:border-l max-[1439px]:pr-0 max-[1439px]:pl-6"
         >
-          {/* The headline, as on a broadcast's live view: each side's accuracy, large, then the graph. */}
           {live ? (
-            <div className="mb-5">
-              <LiveReviewPanel live={live} cursor={cursor} onGo={go} />
+            <LiveReviewPanel
+              live={live}
+              white={game.headers.White ?? "White"}
+              black={game.headers.Black ?? "Black"}
+              cursor={cursor}
+              onGo={go}
+            />
+          ) : null}
+          <Kicker aside={[opening?.eco, movesCount].filter(Boolean).join(" · ") || undefined}>Moves</Kicker>
+          {opening ? (
+            <div
+              className="mb-3 border-b border-rule pt-1 pb-3"
+              aria-live="polite"
+              aria-label={`Opening: ${opening.name}`}
+            >
+              <p className="font-masthead text-[length:var(--text-xl)] leading-tight font-bold text-ink">
+                {opening.family}
+              </p>
+              {opening.variation ? (
+                <p className="mt-0.5 font-body text-[length:var(--text-md)] leading-snug text-ink-2 italic">
+                  {opening.variation}
+                </p>
+              ) : null}
             </div>
           ) : null}
-
-          <div className="shrink-0">
-            {/* Engine and Explorer, as tabs (board explorer-panel.png); the engine keeps searching either way. */}
-            <div role="tablist" aria-label="Engine or explorer" className="mb-4 flex gap-6 border-b border-rule">
-              {(
-                [
-                  ["engine", "Engine"],
-                  ["explorer", "Explorer"],
-                ] as const
-              ).map(([value, name]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === value}
-                  onClick={() => setTab(value)}
-                  className={`label -mb-px border-b-2 pb-2 ${tab === value ? "border-ink text-ink" : "border-transparent text-ink-2 hover:text-ink"}`}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-            {tab === "engine" ? (
-              <EngineColumn
-                state={engine}
-                fen={fen}
-                variant={variant}
-                over={over}
-                onRetry={() => setAttempt((n) => n + 1)}
-                onTurnOn={() => setEngine(true)}
-                onPlay={playLine}
-              />
-            ) : is960 ? (
-              <p className="mt-4 font-body text-[length:var(--text-md)] text-ink-2">
-                The explorer covers standard chess only: Chess960 positions have no opening books.
-              </p>
-            ) : (
-              <ExplorerPanel
-                fen={fen}
-                onPlay={(uci) => {
-                  setPreview(undefined);
-                  playLine([uci]);
-                }}
-                onOpenGame={openTopGame}
-                onPreview={(uci) => setPreview(uci ? { fen, uci } : undefined)}
-              />
-            )}
+          <ScoreSheet game={game} cursor={cursor} onGo={go} marks={marks} />
+          <div className="mt-4 grid grid-cols-2 gap-2" aria-label="Export">
+            <Button onClick={() => void copy("FEN")} title="This position only, without the moves">
+              {copyLabel("FEN")}
+            </Button>
+            <Button
+              onClick={() => void copy("PGN")}
+              disabled={game.plies.length === 0}
+              title="The whole game with its moves"
+            >
+              {copyLabel("PGN")}
+            </Button>
           </div>
 
-          <div className="mt-4 flex min-h-[13rem] flex-1 flex-col">
-            {/* One header line: the opening reached (or "Moves"), its code and the game's length. */}
-            <div className="flex shrink-0 items-baseline justify-between gap-3 border-b border-ink pb-2">
-              {opening ? (
-                <p
-                  className="min-w-0 truncate font-masthead text-[length:var(--text-lg)] leading-tight font-bold text-ink"
-                  aria-live="polite"
-                  title={opening.name}
-                >
-                  {opening.family}
-                  {opening.variation ? (
-                    <span className="font-body text-[length:var(--text-md)] font-normal text-ink-2 italic">
-                      {" "}
-                      · {opening.variation}
-                    </span>
-                  ) : null}
-                </p>
-              ) : (
-                <span className="label text-ink-2">Moves</span>
-              )}
-              <span className="numeric shrink-0 text-[length:var(--text-sm)] text-ink-2">
-                {[opening?.eco, movesCount].filter(Boolean).join(" · ")}
-              </span>
-            </div>
-            <ScoreSheet game={game} cursor={cursor} onGo={go} marks={marks} fill />
-          </div>
-
-          <div className="mt-3 shrink-0 border-t border-rule pt-3">
-            <div className="flex flex-wrap items-center gap-1" aria-label="Export and set up">
-              <Button onClick={() => void copy("FEN")} title="This position only, without the moves">
-                {copyLabel("FEN")}
-              </Button>
-              <Button
-                onClick={() => void copy("PGN")}
-                disabled={game.plies.length === 0}
-                title="The whole game, with its moves"
-              >
-                {copyLabel("PGN")}
-              </Button>
-              {game.plies.length > 0 ? (
-                <Button variant="ghost" aria-expanded={setupOpen} onClick={() => setSetupOpen((v) => !v)}>
-                  Set up
-                </Button>
-              ) : null}
+          <div className="mt-8">
+            <label htmlFor="setup" className="label text-ink-2">
+              Set up a position
+            </label>
+            <textarea
+              id="setup"
+              value={setup}
+              onChange={(e) => setSetup(e.target.value)}
+              rows={3}
+              spellCheck={false}
+              placeholder="Paste a FEN or a PGN"
+              className="numeric mt-2 w-full resize-y rounded-[var(--radius)] border border-ink-2 bg-paper px-3 py-2 text-[length:var(--text-sm)] text-ink placeholder:text-ink-2"
+            />
+            {setupError ? <p className="mt-1 font-body text-[length:var(--text-sm)] text-ink">{setupError}</p> : null}
+            <p className="mt-1 font-body text-[length:var(--text-xs)] text-ink-2">
+              A FEN is one position; a PGN carries the game's moves (comments kept, side lines not).
+            </p>
+            <div className="mt-2 flex gap-1">
+              <Button onClick={loadSetup}>Load</Button>
               <Button variant="ghost" className="whitespace-nowrap" onClick={() => replaceGame(newGame(), 0)}>
                 New board
               </Button>
             </div>
-            {setupOpen || game.plies.length === 0 ? (
-              <div className="mt-3">
-                <label htmlFor="setup" className="label text-ink-2">
-                  Set up a position
-                </label>
-                <textarea
-                  id="setup"
-                  value={setup}
-                  onChange={(e) => setSetup(e.target.value)}
-                  rows={3}
-                  spellCheck={false}
-                  placeholder="Paste a FEN or a PGN"
-                  className="numeric mt-2 w-full resize-y rounded-[var(--radius)] border border-ink-2 bg-paper px-3 py-2 text-[length:var(--text-sm)] text-ink placeholder:text-ink-2"
-                />
-                {setupError ? (
-                  <p role="alert" className="mt-1 font-body text-[length:var(--text-sm)] text-ink">
-                    {setupError}
-                  </p>
-                ) : null}
-                <p className="mt-1 font-body text-[length:var(--text-xs)] text-ink-2">
-                  A FEN is one position; a PGN carries the game's moves (comments kept, side lines not).
-                </p>
-                <Button className="mt-2" onClick={loadSetup}>
-                  Load
-                </Button>
-              </div>
-            ) : null}
           </div>
+        </section>
+
+        <section
+          aria-label="Board"
+          className="border-rule px-6 [grid-area:board] min-[1440px]:border-x max-[1439px]:pr-6 max-[1439px]:pl-0"
+        >
+          <div className="mx-auto flex w-full max-w-[min(100%,calc(100vh-14rem))] items-stretch gap-3">
+            <EvalBar
+              score={barLine?.score}
+              wdl={barLine?.wdl}
+              depth={barLine?.depth}
+              flipped={flipped}
+              result={result}
+            />
+            <div className="relative min-w-0 flex-1">
+              <ThemedBoard
+                fen={fen}
+                orientation={flipped ? "black" : "white"}
+                onMove={(from, to, gesture) => tryMove(from, to, undefined, gesture)}
+                lastMove={last ? { from: last.from, to: last.to } : undefined}
+                lastMoveColour={mark ? classColour(mark) : undefined}
+                check={check}
+                selected={selected}
+                targets={targets}
+                onPick={setSelected}
+                arrows={over ? [] : arrows}
+                promotion={promotion ? { square: promotion.to, color: sideToMove(fen) } : undefined}
+                onPromote={(piece) =>
+                  piece && promotion ? tryMove(promotion.from, promotion.to, piece) : setPromotion(undefined)
+                }
+                label={`Board, ${sideToMove(fen) === "w" ? "White" : "Black"} to move${check ? ", in check" : ""}`}
+              />
+              {mark && last ? <SquareStamp square={last.to} flipped={flipped} cls={mark} /> : null}
+            </div>
+          </div>
+
+          <div className="mx-auto mt-4 flex max-w-[min(100%,calc(100vh-14rem))] items-center justify-between border-t border-rule pt-4">
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className={navButton}
+                onClick={() => go(0)}
+                disabled={cursor === 0}
+                aria-label="First move"
+                aria-keyshortcuts="Home"
+              >
+                <ChevronFirst aria-hidden size={18} strokeWidth={1.5} />
+              </button>
+              <button
+                type="button"
+                className={navButton}
+                onClick={() => go(cursor - 1)}
+                disabled={cursor === 0}
+                aria-label="Previous move"
+                aria-keyshortcuts="ArrowLeft"
+              >
+                <ChevronLeft aria-hidden size={18} strokeWidth={1.5} />
+              </button>
+              <button
+                type="button"
+                className={navButton}
+                onClick={() => go(cursor + 1)}
+                disabled={cursor === game.plies.length}
+                aria-label="Next move"
+                aria-keyshortcuts="ArrowRight"
+              >
+                <ChevronRight aria-hidden size={18} strokeWidth={1.5} />
+              </button>
+              <button
+                type="button"
+                className={navButton}
+                onClick={() => go(game.plies.length)}
+                disabled={cursor === game.plies.length}
+                aria-label="Last move"
+                aria-keyshortcuts="End"
+              >
+                <ChevronLast aria-hidden size={18} strokeWidth={1.5} />
+              </button>
+            </div>
+            <span className="numeric text-[length:var(--text-md)] text-ink-2">{moveLabel}</span>
+          </div>
+        </section>
+
+        <aside className="pl-5 [grid-area:engine] max-[1439px]:border-l max-[1439px]:border-rule">
+          {/* Engine and Explorer, as tabs (board explorer-panel.png); the engine keeps searching either way. */}
+          <div role="tablist" aria-label="Engine or explorer" className="mb-4 flex gap-6 border-b border-rule">
+            {(
+              [
+                ["engine", "Engine"],
+                ["explorer", "Explorer"],
+              ] as const
+            ).map(([value, name]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={tab === value}
+                onClick={() => setTab(value)}
+                className={`label -mb-px border-b-2 pb-2 ${tab === value ? "border-ink text-ink" : "border-transparent text-ink-2 hover:text-ink"}`}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          {tab === "engine" ? (
+            <EngineColumn
+              state={engine}
+              fen={fen}
+              variant={variant}
+              over={over}
+              onRetry={() => setAttempt((n) => n + 1)}
+              onTurnOn={() => setEngine(true)}
+              onPlay={playLine}
+            />
+          ) : is960 ? (
+            <p className="mt-4 font-body text-[length:var(--text-md)] text-ink-2">
+              The explorer covers standard chess only: Chess960 positions have no opening books.
+            </p>
+          ) : (
+            <ExplorerPanel
+              fen={fen}
+              onPlay={(uci) => {
+                setPreview(undefined);
+                playLine([uci]);
+              }}
+              onOpenGame={openTopGame}
+              onPreview={(uci) => setPreview(uci ? { fen, uci } : undefined)}
+            />
+          )}
         </aside>
       </div>
     </>

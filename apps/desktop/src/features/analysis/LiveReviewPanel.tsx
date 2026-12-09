@@ -1,68 +1,74 @@
 import type { Side } from "../../chess/grading";
 import calibration from "../../chess/review-calibration.json";
+import { Kicker } from "../../ui/Kicker";
 import { EvalGraph } from "../review/EvalGraph";
 import { sideColors } from "../review/Plate";
 import type { LiveReview } from "./useLiveReview";
 
 /**
- * Live accuracy, the panel's headline as on a broadcast's live view: each side's accuracy set
- * large in its own box (the edition's paper and ink, White's always the light one), then the eval graph, both filling in as
- * the grading engine goes through the game. Each move's class shows on the score sheet below.
+ * Live accuracy at the head of the moves column, in view beside the board: each side's accuracy and
+ * the eval graph with the moves worth a look, filling in as the grading engine goes through the
+ * game. The classes show on the score sheet below it.
  */
 export function LiveReviewPanel({
   live,
+  white,
+  black,
   cursor,
   onGo,
 }: {
   live: LiveReview;
+  white: string;
+  black: string;
   cursor: number;
   onGo: (ply: number) => void;
 }) {
   const moves = live.total - 1;
-  const grading = !live.failed && live.searched < live.total;
-  const box = (name: "White" | "Black", side: Side, color: "w" | "b") => (
+  const graded = live.plies.length;
+  const status = live.failed
+    ? "stopped"
+    : live.searched < live.total
+      ? `${graded} of ${moves}`
+      : `depth ${calibration.depth}`;
+  // As on a broadcast's live view: the number large, White's box the light one, Black's the dark.
+  const side = (name: string, s: Side, color: "w" | "b") => (
     <div
-      className={`min-w-0 rounded-[var(--radius)] border-2 px-3 py-2.5 text-center ${sideColors(color)}`}
-      aria-label={`${name}: accuracy ${side.accuracy?.toFixed(1) ?? "not yet"}`}
+      className={`min-w-0 rounded-[var(--radius)] border px-2 pt-2.5 pb-1.5 text-center ${sideColors(color)}`}
+      aria-label={`${name}'s accuracy: ${s.accuracy !== null ? s.accuracy.toFixed(1) : "not yet"}`}
     >
-      <p className="numeric text-[length:var(--text-3xl)] leading-none font-bold tracking-tight">
-        {side.accuracy !== null ? side.accuracy.toFixed(1) : "—"}
+      <p className="numeric text-[length:var(--text-3xl)] leading-none font-bold">
+        {s.accuracy !== null ? s.accuracy.toFixed(1) : "—"}
       </p>
+      <p className="label mt-1.5 text-[length:var(--text-xs)] opacity-75">Accuracy</p>
     </div>
   );
-  const rating = (side: Side) =>
-    side.game_rating !== null ? (
-      <span title="Game rating: how strongly they played">plays like {side.game_rating}</span>
-    ) : (
-      <span aria-hidden> </span>
-    );
+  const rating = (s: Side) => (
+    <p
+      className="numeric text-center text-[length:var(--text-sm)] text-ink-2"
+      title="Game rating: how strongly they played"
+    >
+      {s.game_rating !== null ? `plays like ${s.game_rating}` : "\u00a0"}
+    </p>
+  );
 
   return (
-    <section aria-label="Live accuracy" className="shrink-0">
-      <p className="label mb-2 flex justify-between text-ink-2">
-        <span>Accuracy</span>
-        <span aria-hidden>{grading ? "live" : null}</span>
-      </p>
-      <div className="grid grid-cols-2 gap-3">
-        {box("White", live.summary.white, "w")}
-        {box("Black", live.summary.black, "b")}
+    <section aria-label="Live accuracy" className="mb-5">
+      <Kicker aside={status}>Live accuracy</Kicker>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {side(white, live.summary.white, "w")}
+        {side(black, live.summary.black, "b")}
       </div>
-      <div className="numeric mt-1 grid grid-cols-2 gap-3 text-center text-[length:var(--text-sm)] text-ink-2">
-        {rating(live.summary.white)}
-        {rating(live.summary.black)}
-      </div>
+      {live.summary.white.game_rating !== null || live.summary.black.game_rating !== null ? (
+        <div className="mt-1 grid grid-cols-2 gap-2">
+          {rating(live.summary.white)}
+          {rating(live.summary.black)}
+        </div>
+      ) : null}
       <div className="mt-3">
         <EvalGraph plies={live.plies} total={moves} cursor={cursor} onGo={onGo} />
       </div>
-      <p className="numeric mt-1 text-right text-[length:var(--text-xs)] text-ink-2" aria-live="polite">
-        {live.failed
-          ? "grading stopped"
-          : grading
-            ? `grading move ${live.plies.length + 1} of ${moves}`
-            : `graded at depth ${calibration.depth}`}
-      </p>
       {live.failed ? (
-        <p role="alert" className="mt-1 font-body text-[length:var(--text-sm)] text-ink-2">
+        <p role="alert" className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2">
           The grading stopped: {live.failed}
         </p>
       ) : null}
