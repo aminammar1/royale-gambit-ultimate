@@ -35,7 +35,7 @@ import { ScoreSheet } from "./ScoreSheet";
 import { SquareStamp } from "../review/ClassStamp";
 import { classColour } from "../review/reviewState";
 import { useReviewMarks } from "../review/useReviewMarks";
-import { useServerAnalysis } from "./useServerAnalysis";
+import { useEngineAnalysis } from "./useEngineAnalysis";
 
 /** The depth from which a search's lines move the eval bar; below the smallest depth on offer. */
 const BAR_DEPTH = 10;
@@ -91,7 +91,8 @@ export function AnalysisPage() {
   const is960 = variant === "chess960";
   const ended = outcome(fen, variant);
   const depth = useSettings((s) => s.engineDepth);
-  const engine = useServerAnalysis(search.fen, search.moves, engineOn && !ended, attempt, depth, is960);
+  const engineLoad = useSettings((s) => s.engineLoad);
+  const engine = useEngineAnalysis(search.fen, search.moves, engineOn && !ended, attempt, depth, is960, engineLoad);
   const lines = ended ? [] : linesOf(engine);
   // The eval bar keeps the last settled line while a new search starts, so a move does not drop
   // it to 0.00 and the first shallow lines do not swing it; a finished search always counts.
@@ -334,6 +335,8 @@ export function AnalysisPage() {
   const engineName =
     engine.status === "done" ? `${engine.result.engine.name} ${engine.result.engine.version}` : "Stockfish";
   const status = engine.status === "off" ? "off" : engine.status === "done" ? "done" : "thinking";
+  const source =
+    engine.status === "done" ? engine.result.source : engine.status === "thinking" ? engine.source : "server";
 
   return (
     <>
@@ -343,7 +346,7 @@ export function AnalysisPage() {
         dateline={[
           `${edition} edition`,
           editionDate(new Date()),
-          filedAs ?? `Server engine · ${engineName}`,
+          filedAs ?? `${source === "local" ? "Local" : "Server"} engine · ${engineName}`,
           moveLabel,
         ]}
         actions={
