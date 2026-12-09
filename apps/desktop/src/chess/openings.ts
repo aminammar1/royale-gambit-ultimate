@@ -4,8 +4,11 @@
 // position, not move order, so transpositions are named. No React.
 import { fenAt, type Game } from "./game";
 
-/** Position key (board, side to move, castling, en passant) to [ECO, name]. */
-export type OpeningTable = Record<string, readonly [string, string]>;
+/**
+ * Position key (board, side to move, castling, en passant) to [ECO, name]; null for a position a
+ * named line only passes through (still in the book, for the review's Book class).
+ */
+export type OpeningTable = Record<string, readonly [string, string] | null>;
 
 export type Opening = {
   eco: string;
@@ -41,7 +44,7 @@ export function openingAt(game: Game, cursor: number, table: OpeningTable): Open
 
 let loading: Promise<OpeningTable> | undefined;
 
-/** The table, loaded once, apart from the app's first screen (it is about 60 KB compressed). */
+/** The table, loaded once, apart from the app's first screen (it is about 90 KB compressed). */
 export function loadOpenings(): Promise<OpeningTable> {
   loading ??= import("./openings.json").then((m) => m.default as unknown as OpeningTable);
   return loading;
