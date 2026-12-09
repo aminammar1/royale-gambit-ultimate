@@ -64,6 +64,7 @@ func run() error {
 			Limiter:         limiter,
 			Limits:          cfg.Limits,
 			CORSOrigins:     cfg.CORSOrigins,
+			TrustedProxies:  cfg.TrustedProxies,
 			UpstreamTimeout: cfg.UpstreamTimeout,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,

@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
@@ -30,6 +31,7 @@ type Config struct {
 	CORSOrigins     []string
 	Limits          limit.Limits
 	UpstreamTimeout time.Duration
+	TrustedProxies  []string // TRUSTED_PROXIES: CIDRs whose X-Forwarded-For is believed
 }
 
 // Load reads the environment. Anything missing or malformed stops the start with a
@@ -37,11 +39,12 @@ type Config struct {
 func Load() (Config, error) {
 	var errs []error
 	c := Config{
-		ServiceName: getenv("SERVICE_NAME", "gateway"),
-		Port:        getenv("PORT", "8080"),
-		JWKSURL:     os.Getenv("JWKS_URL"),
-		Issuer:      getenv("JWT_ISSUER", "royale-gambit"),
-		CORSOrigins: list(os.Getenv("CORS_ORIGINS")),
+		ServiceName:    getenv("SERVICE_NAME", "gateway"),
+		Port:           getenv("PORT", "8080"),
+		JWKSURL:        os.Getenv("JWKS_URL"),
+		Issuer:         getenv("JWT_ISSUER", "royale-gambit"),
+		CORSOrigins:    list(os.Getenv("CORS_ORIGINS")),
+		TrustedProxies: list(os.Getenv("TRUSTED_PROXIES")),
 	}
 	var err error
 	if c.AuthProfile, err = absoluteURL("UPSTREAM_AUTH_PROFILE_URL"); err != nil {
@@ -67,6 +70,11 @@ func Load() (Config, error) {
 		// would silently never match.
 		if u, err := url.Parse(origin); err != nil || u.Scheme == "" || u.Host == "" || u.Path != "" {
 			errs = append(errs, fmt.Errorf("CORS_ORIGINS: %q is not an origin like http://localhost:1420", origin))
+		}
+	}
+	for _, cidr := range c.TrustedProxies {
+		if _, err := netip.ParsePrefix(cidr); err != nil {
+			errs = append(errs, fmt.Errorf("TRUSTED_PROXIES: %q is not a CIDR like 172.16.0.0/12", cidr))
 		}
 	}
 	if c.Redis, err = redis.ParseURL(os.Getenv("REDIS_URL")); err != nil {
