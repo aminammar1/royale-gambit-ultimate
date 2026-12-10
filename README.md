@@ -6,22 +6,20 @@ Play at one board with a friend, analyse any position with Stockfish 19, see bot
 
 ![The title screen, Night Edition](docs/screenshots/title-night.webp)
 
-> **Status:** v1.0.0 is the first test release, for Windows, macOS and Linux. The online features run on a test server, which may be down at times; everything local keeps working.
+> **Status:** v1.0.0 is the first test release, for Windows and Linux. macOS comes in a later release. The online features run on a test server, which may be down at times; everything local keeps working.
 
 ## Download and install
 
 | System | Download |
 | --- | --- |
 | Windows 10 and 11 (64-bit) | [RoyaleGambitUltimate-windows-x64-setup.exe](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/RoyaleGambitUltimate-windows-x64-setup.exe) |
-| macOS, Apple Silicon and Intel | [RoyaleGambitUltimate-macos-universal.dmg](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/RoyaleGambitUltimate-macos-universal.dmg) |
+| macOS | Coming in a later release |
 | Linux, any distribution (x86_64) | [RoyaleGambitUltimate-linux-x86_64.AppImage](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/RoyaleGambitUltimate-linux-x86_64.AppImage), or the one-line install below |
 | Debian, Ubuntu (amd64) | [RoyaleGambitUltimate-linux-amd64.deb](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/RoyaleGambitUltimate-linux-amd64.deb) |
 
 These links always give the newest version. Every release, its notes and a `SHA256SUMS` file to check the downloads are on the [Releases](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest) page.
 
 **Windows:** open the `.exe`. It installs for your user only (no administrator rights), then opens the app; it is in the Start menu after that. The installer is not signed yet, so Windows SmartScreen may warn the first time: choose **More info**, then **Run anyway**. Uninstall it from Settings → Apps.
-
-**macOS:** open the `.dmg` and drag the app into Applications. The app is not notarized by Apple yet, so the first launch is blocked: open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** next to Royale Gambit Ultimate (or run `xattr -dr com.apple.quarantine "/Applications/Royale Gambit Ultimate.app"` in Terminal). After that it opens normally.
 
 **Linux (x86_64), one command:**
 ```sh

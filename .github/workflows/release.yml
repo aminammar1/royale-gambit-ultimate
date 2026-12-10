@@ -24,8 +24,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # One app for Intel and Apple Silicon, checked below since there is no Mac at hand.
-          - { os: macos-latest, target: universal-apple-darwin, bundles: 'app,dmg' }
+          # macOS is off for v1.0.0: GitHub's free Mac runners queue for hours. To bring it back,
+          # restore this line and the .dmg rename in the release job (the Mac checks below run
+          # again with it; one app for Intel and Apple Silicon):
+          # - { os: macos-latest, target: universal-apple-darwin, bundles: 'app,dmg' }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, bundles: nsis }
           # The oldest supported Ubuntu, so the AppImage runs on older glibc too.
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundles: 'deb,appimage' }
@@ -188,7 +190,6 @@ jobs:
         run: |
           cd installers
           mv -- *_x64-setup.exe RoyaleGambitUltimate-windows-x64-setup.exe
-          mv -- *_universal.dmg RoyaleGambitUltimate-macos-universal.dmg
           mv -- *_amd64.deb RoyaleGambitUltimate-linux-amd64.deb
           mv -- *_amd64.AppImage RoyaleGambitUltimate-linux-x86_64.AppImage
           cd ..
