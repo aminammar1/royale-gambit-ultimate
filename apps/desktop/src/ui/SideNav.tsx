@@ -21,9 +21,8 @@ export function SideNav() {
             <NavLink
               to={path}
               end={path === "/"}
-              title={label}
               className={({ isActive }) =>
-                `flex items-center gap-4 border-y px-3 py-2.5 transition-colors duration-150 max-[1279px]:flex-col max-[1279px]:gap-1 max-[1279px]:px-0 max-[1279px]:py-2 ${
+                `flex items-center gap-4 border-y px-3 py-2.5 transition-[color,background-color] duration-150 max-[1279px]:flex-col max-[1279px]:gap-1 max-[1279px]:px-0 max-[1279px]:py-2 ${
                   isActive
                     ? "border-ink bg-paper-2 text-ink"
                     : "border-transparent text-ink-2 hover:bg-paper-2/60 hover:text-ink"

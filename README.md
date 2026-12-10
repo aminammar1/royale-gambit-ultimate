@@ -25,7 +25,7 @@ These links always give the newest version. Every release, its notes and a `SHA2
 ```sh
 curl -fsSL https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/install.sh | sh
 ```
-The [script](scripts/install.sh) needs no root. It downloads the AppImage, checks it against `SHA256SUMS`, puts it in `~/.local/share/royale-gambit-ultimate/`, links `royale-gambit-ultimate` in `~/.local/bin`, and adds the app and its icon to your applications menu. Run it again to update. To remove it: `curl -fsSL https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/install.sh | sh -s -- --uninstall`. Your games and settings stay in `~/.local/share/dev.royalegambit.ultimate`.
+The [script](scripts/install.sh) needs no root. It downloads the AppImage, checks it against `SHA256SUMS`, puts it in `~/.local/share/royale-gambit-ultimate/`, links `royale-gambit-ultimate` in `~/.local/bin`, and adds the app and its icon to your applications menu. Run it again to update. To remove it: `curl -fsSL https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/install.sh | sh -s -- --uninstall`. Your games and settings stay in `~/.local/share/dev.royalegambit.ultimate`; `--purge` in place of `--uninstall` removes them too and signs this computer out, so the next install starts fresh.
 
 **Linux, by hand:** on Debian or Ubuntu, install the `.deb` with `sudo apt install ./RoyaleGambitUltimate-linux-amd64.deb`. On any distribution, download the AppImage, run `chmod +x RoyaleGambitUltimate-linux-x86_64.AppImage` and open it. AppImages need FUSE 2: `libfuse2` on Debian and Ubuntu (`libfuse2t64` on 24.04), `fuse-libs` on Fedora, `fuse2` on Arch.
 
