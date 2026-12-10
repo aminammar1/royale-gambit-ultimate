@@ -10,6 +10,7 @@ package app
 import (
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -38,6 +39,9 @@ type Options struct {
 	Limits          limit.Limits
 	CORSOrigins     []string
 	UpstreamTimeout time.Duration
+	// TrustedProxies are the peers whose X-Forwarded-For names the client (CIDRs); none by
+	// default. Only for a proxy that replaces the header, such as Tailscale Funnel.
+	TrustedProxies []string
 }
 
 // Keys for values the steps hand to each other through the gin context.
@@ -53,9 +57,9 @@ func New(opts Options) *gin.Engine {
 	}
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
-	// Nobody sits in front of us whose X-Forwarded-For we could believe: the client's
-	// address is the TCP peer. Without this gin would let any caller pick its own IP.
-	_ = r.SetTrustedProxies(nil)
+	// Unless a proxy is named, the client's address is the TCP peer: without this gin would
+	// let any caller pick its own IP. config.Load has checked the CIDRs.
+	_ = r.SetTrustedProxies(opts.TrustedProxies)
 	r.HandleMethodNotAllowed = true
 	r.Use(otelgin.Middleware(opts.Service), httpx.RequestID(), httpx.Observe(opts.Log), httpx.Recover(opts.Log),
 		cors(opts.CORSOrigins))
@@ -63,7 +67,7 @@ func New(opts Options) *gin.Engine {
 	ok := func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
 	r.GET("/health/live", ok)
 	r.GET("/health/ready", ok)
-	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
+	r.GET("/metrics", hideFromProxies(opts.TrustedProxies), gin.WrapH(promhttp.Handler()))
 
 	budgets := newRateLimit(opts.Limiter, opts.Limits, opts.Log)
 	fwd := proxy.New(opts.Routes, opts.UpstreamTimeout, opts.Log)
@@ -74,4 +78,26 @@ func New(opts Options) *gin.Engine {
 		httpx.WriteProblem(c, http.StatusMethodNotAllowed, "method not allowed on this route")
 	})
 	return r
+}
+
+// hideFromProxies answers 404 to a request that came through a trusted proxy: the test
+// server's Funnel publishes the gateway to the internet, and its metrics are for us only.
+func hideFromProxies(trusted []string) gin.HandlerFunc {
+	var prefixes []netip.Prefix
+	for _, cidr := range trusted {
+		if p, err := netip.ParsePrefix(cidr); err == nil {
+			prefixes = append(prefixes, p)
+		}
+	}
+	return func(c *gin.Context) {
+		if peer, err := netip.ParseAddr(c.RemoteIP()); err == nil {
+			for _, p := range prefixes {
+				if p.Contains(peer.Unmap()) {
+					httpx.WriteProblem(c, http.StatusNotFound, "no such route")
+					return
+				}
+			}
+		}
+		c.Next()
+	}
 }

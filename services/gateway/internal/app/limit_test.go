@@ -44,13 +44,14 @@ func freshRedis(t *testing.T) *redis.Options {
 	return opts
 }
 
-func limitedGateway(t *testing.T, redisOpts *redis.Options, limits limit.Limits, up *upstream, verifier app.TokenVerifier) string {
+func limitedGateway(t *testing.T, redisOpts *redis.Options, limits limit.Limits, up *upstream, verifier app.TokenVerifier, trusted ...string) string {
 	t.Helper()
 	u, _ := url.Parse(up.URL)
 	return startGateway(t, app.Options{
-		Verifier: verifier,
-		Limiter:  limit.New(redisOpts),
-		Limits:   limits,
+		Verifier:       verifier,
+		Limiter:        limit.New(redisOpts),
+		Limits:         limits,
+		TrustedProxies: trusted,
 		Routes: routes.Table{
 			{Prefix: "/v1/auth", Upstream: u},
 			{Prefix: "/v1/auth/email", Upstream: u, SignIn: true},
@@ -79,6 +80,40 @@ func TestSignInCallsHaveATighterPerIPBudget(t *testing.T) {
 	}
 	if up.hits.Load() != 4 {
 		t.Fatalf("service saw %d calls, want 4", up.hits.Load())
+	}
+}
+
+// Behind Tailscale Funnel every player reaches the gateway from the same peer; the proxy's
+// X-Forwarded-For then tells them apart, but only when that peer is named as a proxy.
+func TestANamedProxyGivesEachForwardedAddressItsOwnBudget(t *testing.T) {
+	from := func(gw, client string) int {
+		req, _ := http.NewRequest(http.MethodGet, gw+"/v1/auth/refresh", nil)
+		req.Header.Set("X-Forwarded-For", client)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	up := newUpstream(t, okJSON)
+	limits := limit.Limits{IP: 1, SignIn: 1, Guest: 1, User: 1}
+
+	behindProxy := limitedGateway(t, freshRedis(t), limits, up, nil, "127.0.0.1/32")
+	for _, client := range []string{"203.0.113.1", "203.0.113.2"} {
+		if s := from(behindProxy, client); s != http.StatusAccepted {
+			t.Fatalf("first call from %s: status %d", client, s)
+		}
+	}
+	if s := from(behindProxy, "203.0.113.1"); s != http.StatusTooManyRequests {
+		t.Fatalf("second call from 203.0.113.1: status %d, want 429", s)
+	}
+
+	// No proxy named: the header is the caller's claim and changes nothing.
+	direct := limitedGateway(t, freshRedis(t), limits, up, nil)
+	from(direct, "203.0.113.1")
+	if s := from(direct, "203.0.113.2"); s != http.StatusTooManyRequests {
+		t.Fatalf("a forged X-Forwarded-For got a fresh budget: status %d", s)
 	}
 }
 

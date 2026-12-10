@@ -1,0 +1,113 @@
+# The test server (ADR-21), laid over docker-compose.yml by `make prod-up`; never run it by hand.
+# The same images as `make up`, with every secret from .env.prod (made by `make prod-env`), the
+# data in this project's own volumes (apart from dev's), and one door: the gateway on
+# 127.0.0.1:${GATEWAY_PORT}, which `tailscale funnel` publishes over HTTPS. Nothing else is
+# published, not even on localhost. A missing secret stops `up` with its name (${VAR:?}).
+
+services:
+  postgres:
+    restart: unless-stopped
+    ports: !reset []
+
+  postgres-init:
+    environment:
+      # Each service's database password (init-databases.sh reads DB_PASSWORD_<database>).
+      DB_PASSWORD_auth_profile: ${AUTH_PROFILE_DB_PASSWORD:?set in .env.prod}
+      DB_PASSWORD_games: ${GAMES_DB_PASSWORD:?set in .env.prod}
+      DB_PASSWORD_puzzles: ${PUZZLES_DB_PASSWORD:?set in .env.prod}
+      DB_PASSWORD_review: ${REVIEW_DB_PASSWORD:?set in .env.prod}
+
+  redis:
+    restart: unless-stopped
+    ports: !reset []
+
+  rabbitmq:
+    restart: unless-stopped
+    # The node's name comes from the host name; a fixed one keeps the data volume readable.
+    hostname: rabbitmq
+    ports: !reset []
+    volumes: !override
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-rg.conf:ro
+      - rabbitdata:/var/lib/rabbitmq
+    configs:
+      - source: rabbitmq-definitions
+        target: /etc/rabbitmq/definitions.json
+
+  # Sign-in codes go out through the real mailbox; Mailpit stays a dev tool.
+  mailpit:
+    profiles: [dev-mail]
+
+  gateway:
+    environment:
+      CORS_ORIGINS: tauri://localhost,http://tauri.localhost
+      # Every player reaches the gateway through tailscaled, which replaces X-Forwarded-For
+      # with the player's address; Docker hands the connection over from the network's own
+      # gateway address (below), the only peer whose header is believed.
+      TRUSTED_PROXIES: 172.31.250.1/32
+    ports: !override ["127.0.0.1:${GATEWAY_PORT:?set in .env.prod}:8080"]
+
+  auth-profile:
+    depends_on: !override
+      postgres-init: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+    environment:
+      DATABASE_PASSWORD: ${AUTH_PROFILE_DB_PASSWORD}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set in .env.prod}
+      MAIL_HOST: ${MAIL_HOST:?set in .env.prod}
+      MAIL_PORT: ${MAIL_PORT:?set in .env.prod}
+      MAIL_USER: ${MAIL_USER:?set in .env.prod}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:?put the Gmail app password in .env.prod}
+      MAIL_STARTTLS: "true"
+      MAIL_FROM: ${MAIL_FROM:?set in .env.prod}
+      JWT_EPHEMERAL_KEY: "false"
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?set in .env.prod}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?set in .env.prod}
+    ports: !reset []
+
+  analysis:
+    ports: !reset []
+
+  games:
+    environment:
+      DATABASE_URL: postgres://games:${GAMES_DB_PASSWORD}@postgres:5432/games?sslmode=disable
+      RABBITMQ_URL: amqp://rg:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      # Empty leaves out the over-the-board index (a few GB); imports then crawl the broadcasts.
+      BROADCAST_DB_URL: ${BROADCAST_DB_URL-}
+    ports: !reset []
+
+  puzzles:
+    environment:
+      DATABASE_URL: postgres://puzzles:${PUZZLES_DB_PASSWORD}@postgres:5432/puzzles?sslmode=disable
+      RABBITMQ_URL: amqp://rg:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+    ports: !reset []
+
+  review:
+    environment:
+      DATABASE_URL: postgresql+psycopg://review:${REVIEW_DB_PASSWORD}@postgres:5432/review
+      RABBITMQ_URL: amqp://rg:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+    ports: !reset []
+
+configs:
+  # A blank node that imports definitions creates no default user, so the services' user is
+  # defined here with the hash of RABBITMQ_PASSWORD. The services declare the exchanges too.
+  rabbitmq-definitions:
+    content: |
+      {
+        "users": [{ "name": "rg", "password_hash": "${RABBITMQ_PASSWORD_HASH:?set in .env.prod}", "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": [] }],
+        "vhosts": [{ "name": "/" }],
+        "permissions": [{ "user": "rg", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*" }],
+        "exchanges": [
+          { "name": "rg.events", "vhost": "/", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+          { "name": "rg.dlx", "vhost": "/", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {} }
+        ]
+      }
+
+networks:
+  default:
+    ipam:
+      # Fixed so the gateway can name the one peer it trusts (TRUSTED_PROXIES above).
+      config: [{ subnet: 172.31.250.0/24, gateway: 172.31.250.1 }]
+
+volumes:
+  rabbitdata:

@@ -88,6 +88,10 @@ public class EmailSignIn {
 		if (sent.lastHour() >= this.settings.maxPerHour()) {
 			throw AuthProblem.tooManyCodes(Duration.ofHours(1));
 		}
+		if (this.codes.sentToday() >= this.settings.maxPerDayTotal()) {
+			log.warn("daily cap on sign-in mail reached; codes wait until it frees up");
+			throw AuthProblem.mailUnavailable();
+		}
 		UUID id = UuidV7.next();
 		String code = Secrets.signInCode();
 		this.codes.replace(id, email, hash(id, code), this.settings.attempts(), this.settings.ttl());

@@ -21,6 +21,8 @@ __pycache__/
 *.class
 # data
 data/raw/
+# the test server's database dumps (make prod-backup)
+backups/
 *.db
 *.sqlite
 # logs and local tooling

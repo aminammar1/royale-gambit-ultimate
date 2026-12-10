@@ -47,6 +47,13 @@ class EmailCodes {
 			.single();
 	}
 
+	/** Codes made in the last day, for every address. */
+	int sentToday() {
+		return this.jdbc.sql("SELECT count(*) FROM email_codes WHERE created_at > now() - interval '1 day'")
+			.query(Integer.class)
+			.single();
+	}
+
 	/** Saves a new code and retires every older one for the address, in one statement. */
 	void replace(UUID id, String email, byte[] hash, int attempts, Duration ttl) {
 		this.jdbc.sql("""

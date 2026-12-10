@@ -6,7 +6,8 @@ SERVICES := $(patsubst %/Makefile,%,$(wildcard services/*/Makefile))
 # S=<name> is services/<name>.
 svc = $(wildcard services/$(S))
 
-.PHONY: help env infra up watch down logs check check-svc fmt-svc check-desktop smoke ps clean
+.PHONY: help env infra up watch down logs check check-svc fmt-svc check-desktop smoke ps clean \
+	prod-env prod-up prod-down prod-logs prod-ps prod-backup
 
 help:
 	@grep -E '^## ' Makefile | sed 's/## //'
@@ -44,6 +45,34 @@ logs: .env
 ## ps             list running containers
 ps: .env
 	$(COMPOSE) --profile '*' ps
+
+## prod-env       the test server's .env.prod, with fresh secrets (once; ADR-21)
+## prod-up        start the test server: the gateway on 127.0.0.1:GATEWAY_PORT, for tailscale funnel
+## prod-down      stop the test server (its data stays in its own volumes)
+## prod-logs S=<svc>  follow one test-server service
+## prod-ps        list the test server's containers
+## prod-backup    dump the test server's databases into backups/ (outside git)
+# Its own project name: its containers and volumes are apart from dev's, and `make down` leaves it.
+PROD := docker compose -p royale-gambit-test --env-file .env.prod -f infra/compose/docker-compose.yml \
+	-f infra/compose/docker-compose.prod.yml --profile full
+prod-env: .env.prod
+.env.prod:
+	sh infra/compose/prod-env.sh infra/compose/test-server.env.example .env.prod
+prod-up:
+	@test -f .env.prod || { echo "No .env.prod: run make prod-env, then add the Gmail app password."; exit 1; }
+	$(PROD) up -d --build --wait
+	@$(PROD) ps --format 'table {{.Service}}\t{{.Status}}'
+prod-down:
+	$(PROD) down
+prod-logs:
+	$(PROD) logs -f $(S)
+prod-ps:
+	$(PROD) ps
+prod-backup:
+	@# The dumps hold players' emails and sign-in tokens: readable by you only.
+	umask 077; mkdir -p backups && chmod 700 backups && \
+		$(PROD) exec -T postgres pg_dumpall -U postgres | gzip > backups/royale-gambit-$$(date +%Y%m%d-%H%M).sql.gz
+	@ls -lh backups | tail -n 1
 
 ## check          every check (all services + desktop)
 check: $(addprefix check-,$(SERVICES)) check-desktop

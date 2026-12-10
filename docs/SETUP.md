@@ -37,3 +37,13 @@ The app calls one address, the gateway's. It is chosen in this order:
 3. Otherwise the local stack, `http://localhost:8080`.
 
 The web layer calls that address itself, so it must also be in the CSP's `connect-src` in `apps/desktop/src-tauri/tauri.conf.json`. A build with an `RG_GATEWAY_URL` that is missing there stops with a message saying what to add (`build.rs`). Today's test server is `https://royalegambit.tailbe4469.ts.net`. Moving to another host means a new address there, a new build, and testers installing it again.
+
+## The test server (ADR-21)
+
+Friends' installers talk to a stack on the developer's own machine, published by Tailscale Funnel.
+
+1. `make prod-env` once: writes `.env.prod` with fresh secrets. Put the Gmail app password in `MAIL_PASSWORD`, and keep a copy of the file in a password manager (the JWT key and database passwords are what the data and sign-ins depend on).
+2. `make prod-up`: builds and starts it, the gateway on `127.0.0.1:8090` only. `make prod-ps`, `make prod-logs S=<service>`, `make prod-down` (data stays), `make prod-backup`.
+3. `sudo tailscale funnel --bg 8090`: publishes it as `https://royalegambit.tailbe4469.ts.net`, in place of the tailnet-only `tailscale serve` of the dev gateway. `tailscale funnel status` shows it; `sudo tailscale funnel --https=443 off` takes it down.
+
+The dev stack (`make up`, port 8080) can run beside it.

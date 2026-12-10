@@ -34,6 +34,7 @@ The token is forwarded unchanged, and the service verifies it again. Redis check
 | `JWT_ISSUER` | `royale-gambit` | |
 | `REDIS_URL` | (required) | rate-limit counters; if Redis is down, requests pass with a warning |
 | `CORS_ORIGINS` | none | comma-separated, e.g. `http://localhost:1420,tauri://localhost` |
+| `TRUSTED_PROXIES` | none | comma-separated CIDRs whose `X-Forwarded-For` names the client, only for a proxy that replaces that header (the test server's Tailscale Funnel); with none, the client is the TCP peer |
 | `RATE_IP_PER_MIN`, `RATE_SIGNIN_PER_MIN`, `RATE_GUEST_PER_MIN`, `RATE_USER_PER_MIN` | 300, 20, 60, 300 | requests per minute |
 | `UPSTREAM_TIMEOUT` | `10s` | time for a service to start answering (streams may then run on); `/v1/analysis` gets 30 s and `/v1/games` 60 s, so a large archive can be deleted in one call |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | export spans when set |
