@@ -1,6 +1,6 @@
 [package]
 name = "royale-gambit-desktop"
-version = "0.1.0"
+version = "1.0.0"
 description = "Royale Gambit Ultimate: a chess training app that looks like a vintage chess newspaper"
 authors = ["Mohamed Amine Ammar"]
 license = "GPL-3.0-or-later"
