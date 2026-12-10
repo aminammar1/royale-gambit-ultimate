@@ -71,7 +71,9 @@ jobs:
       fail-fast: false
       matrix:
         # macOS is off for now (Mac runners too busy); add macos-latest back here to test Mac changes.
-        os: [ubuntu-latest]
+        # Pinned: the ubuntu-latest image (26.04) has no Ubuntu archive in its apt sources, so
+        # WebKitGTK cannot install (2026-12-10). Move up once a newer image installs it.
+        os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
