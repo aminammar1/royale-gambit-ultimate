@@ -45,5 +45,6 @@ Friends' installers talk to a stack on the developer's own machine, published by
 1. `make prod-env` once: writes `.env.prod` with fresh secrets. Put the Gmail app password in `MAIL_PASSWORD`, and keep a copy of the file in a password manager (the JWT key and database passwords are what the data and sign-ins depend on).
 2. `make prod-up`: builds and starts it, the gateway on `127.0.0.1:8090` only. `make prod-ps`, `make prod-logs S=<service>`, `make prod-down` (data stays), `make prod-backup`.
 3. `sudo tailscale funnel --bg 8090`: publishes it as `https://royalegambit.tailbe4469.ts.net`, in place of the tailnet-only `tailscale serve` of the dev gateway. `tailscale funnel status` shows it; `sudo tailscale funnel --https=443 off` takes it down.
+4. After a reboot nothing needs doing: Docker and tailscaled start at boot, the containers restart on their own (`unless-stopped`) and Funnel's `--bg` setting is kept. `make prod-status` checks all three (containers, Funnel to port 8090, the public address answering) and prints the command to run for whatever is not.
 
 The dev stack (`make up`, port 8080) can run beside it.

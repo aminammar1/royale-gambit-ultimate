@@ -7,7 +7,7 @@ SERVICES := $(patsubst %/Makefile,%,$(wildcard services/*/Makefile))
 svc = $(wildcard services/$(S))
 
 .PHONY: help env infra up watch down logs check check-svc fmt-svc check-desktop smoke ps clean \
-	prod-env prod-up prod-down prod-logs prod-ps prod-backup
+	prod-env prod-up prod-down prod-logs prod-ps prod-backup prod-status
 
 help:
 	@grep -E '^## ' Makefile | sed 's/## //'
@@ -52,6 +52,7 @@ ps: .env
 ## prod-logs S=<svc>  follow one test-server service
 ## prod-ps        list the test server's containers
 ## prod-backup    dump the test server's databases into backups/ (outside git)
+## prod-status    after a reboot: is the test server up, published, and answering? says what to run if not
 # Its own project name: its containers and volumes are apart from dev's, and `make down` leaves it.
 PROD := docker compose -p royale-gambit-test --env-file .env.prod -f infra/compose/docker-compose.yml \
 	-f infra/compose/docker-compose.prod.yml --profile full
@@ -68,6 +69,19 @@ prod-logs:
 	$(PROD) logs -f $(S)
 prod-ps:
 	$(PROD) ps
+PROD_URL := https://royalegambit.tailbe4469.ts.net
+prod-status:
+	@test -f .env.prod || { echo "No .env.prod: run make prod-env, then add the Gmail app password."; exit 1; }
+	@$(PROD) ps --format 'table {{.Service}}\t{{.Status}}'
+	@port=$$(sed -n 's/^GATEWAY_PORT=//p' .env.prod); \
+	if tailscale funnel status 2>/dev/null | grep -q "Funnel on"; then \
+		tailscale funnel status 2>/dev/null | grep -q "127.0.0.1:$$port" \
+			&& echo "Funnel: on, to 127.0.0.1:$$port" \
+			|| echo "Funnel: on but NOT to port $$port. Run: sudo tailscale serve reset && sudo tailscale funnel --bg $$port"; \
+	else echo "Funnel: off. Run: sudo tailscale funnel --bg $$port"; fi
+	@curl -fsS -o /dev/null -m 10 $(PROD_URL)/health/ready \
+		&& echo "Public $(PROD_URL): answering" \
+		|| echo "Public $(PROD_URL): NOT answering. Containers down? Run: make prod-up"
 prod-backup:
 	@# The dumps hold players' emails and sign-in tokens: readable by you only.
 	umask 077; mkdir -p backups && chmod 700 backups && \
