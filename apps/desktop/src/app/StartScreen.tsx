@@ -29,7 +29,7 @@ function preloadPortraits(): Promise<unknown> {
 }
 
 /**
- * The intro: a newsreel of the eighteen champions, one hard cut each, the year printed large
+ * The intro: a newsreel of the nineteen champions, one hard cut each, the year printed large
  * beneath. Any key or click skips it.
  */
 function Newsreel({ onDone }: { onDone: () => void }) {

@@ -1,7 +1,7 @@
 """Turn the champion photos into small halftone WebP portraits for the desktop app (DESIGN.md).
 
 Fill assets/wc-pictures/champions.json first: map each photo file to its champion number
-(1 Steinitz ... 18 Gukesh, as in apps/desktop/src/app/champions.ts), or leave null to skip.
+(1 Steinitz ... 19 Sindarov, as in apps/desktop/src/app/champions.ts), or leave null to skip.
 A number alone crops the centre; {"no": 17, "focus": [0.49, 0.3], "size": 0.6} crops a square
 of `size` x the photo's short side around the face at `focus` (fractions of width and height).
 

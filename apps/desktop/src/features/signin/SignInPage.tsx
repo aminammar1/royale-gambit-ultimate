@@ -15,10 +15,10 @@ import { Flag } from "../../ui/Flag";
 import { Portrait } from "../../ui/Portrait";
 import { EmailCodeForm, Notice } from "../account/EmailCodeForm";
 
-/** The left page: all eighteen world champions, three rows of six, like a newspaper photo spread. */
+/** The left page: all nineteen world champions, three rows of seven, like a newspaper photo spread. */
 function ChampionsWall() {
   return (
-    <ol aria-label="The world champions" className="mt-6 grid grid-cols-6 gap-x-3 gap-y-4">
+    <ol aria-label="The world champions" className="mt-6 grid grid-cols-7 gap-x-3 gap-y-4">
       {CHAMPIONS.map((champion) => (
         <li key={champion.no}>
           <figure title={`${champion.name}, world champion from ${champion.since}`}>
@@ -96,7 +96,8 @@ export function SignInPage() {
         </header>
         <ChampionsWall />
         <p className="mt-5 max-w-[38rem] border-t border-rule pt-3 font-body text-[length:var(--text-sm)] text-ink-2">
-          Every undisputed world champion, from Steinitz in 1886 to Gukesh in 2024.
+          Every undisputed world champion, from {CHAMPIONS[0].short} in {CHAMPIONS[0].since} to{" "}
+          {CHAMPIONS[CHAMPIONS.length - 1].short} in {CHAMPIONS[CHAMPIONS.length - 1].since}.
         </p>
       </section>
 
