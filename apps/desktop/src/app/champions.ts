@@ -27,6 +27,7 @@ const NAMES: ReadonlyArray<[string, string, number]> = [
   ["Magnus Carlsen", "Carlsen", 2013],
   ["Ding Liren", "Ding", 2023],
   ["Gukesh Dommaraju", "Gukesh", 2024],
+  ["Javokhir Sindarov", "Sindarov", 2026],
 ];
 
 // Halftone portraits are made offline by scripts/halftone.py as src/assets/champions/NN.webp.

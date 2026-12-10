@@ -8,6 +8,7 @@ import { AccountsPanel } from "../account/AccountsPanel";
 import { sessionLine } from "../account/cards";
 import { useIdentities } from "../account/identities";
 import { Masthead } from "../../ui/Masthead";
+import { version } from "../../../package.json";
 
 function EditionCard({ value, label }: { value: "day" | "night"; label: string }) {
   const choice = useEditionStore((s) => s.choice);
@@ -89,6 +90,22 @@ export function SettingsPage() {
                 </Link>
               </dd>
             </div>
+          </dl>
+          <h2 className="mt-10 border-b border-ink pb-3 font-masthead text-[length:var(--text-2xl)] font-bold">
+            About
+          </h2>
+          <dl className="font-body text-[length:var(--text-md)]">
+            {[
+              ["Version", version],
+              ["Licence", "GPL-3.0 or later"],
+              ["Engine", "Stockfish 19 (GPL-3.0)"],
+              ["Source", "github.com/aminammar1/royale-gambit-ultimate"],
+            ].map(([k, v]) => (
+              <div key={k} className="flex items-center justify-between border-b border-rule py-3">
+                <dt className="label text-ink">{k}</dt>
+                <dd className="text-ink-2 select-text">{v}</dd>
+              </div>
+            ))}
           </dl>
         </section>
         <AccountsPanel />

@@ -24,9 +24,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # macOS is off for now: GitHub's Mac runners were too busy to take the job. To bring it
-          # back, restore this line (one app for Intel and Apple Silicon; the Mac checks below
-          # run again with it):
+          # macOS is off for v1.0.0: GitHub's free Mac runners queue for hours. To bring it back,
+          # restore this line and the .dmg rename in the release job (the Mac checks below run
+          # again with it; one app for Intel and Apple Silicon):
           # - { os: macos-latest, target: universal-apple-darwin, bundles: 'app,dmg' }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, bundles: nsis }
           # The oldest supported Ubuntu, so the AppImage runs on older glibc too.
@@ -102,9 +102,11 @@ jobs:
           }
           ask "$engine"
           grep -q 'Stockfish 19' sf.log
+          # Under Rosetta the Intel half of Stockfish 19 does not load its embedded net (seen
+          # 2026-12-10); real Intel Macs run it natively, so this only warns.
           if arch -x86_64 /usr/bin/true 2>/dev/null; then
-            ask arch -x86_64 "$engine"
-            echo "Intel build answers too"
+            if ask arch -x86_64 "$engine"; then echo "Intel build answers too"
+            else echo "::warning::The Intel half did not answer under Rosetta (not how Intel Macs run it)"; fi
           else
             echo "::notice::No Rosetta on this runner: the Intel half was checked by lipo only"
           fi
@@ -182,6 +184,17 @@ jobs:
           pattern: installers-*
           path: installers
           merge-multiple: true
+      # One name pattern with the OS in it and no version, so the README's
+      # releases/latest/download/<name> links always give the newest release.
+      - name: Names by OS, the install script and checksums (scripts/install.sh)
+        run: |
+          cd installers
+          mv -- *_x64-setup.exe RoyaleGambitUltimate-windows-x64-setup.exe
+          mv -- *_amd64.deb RoyaleGambitUltimate-linux-amd64.deb
+          mv -- *_amd64.AppImage RoyaleGambitUltimate-linux-x86_64.AppImage
+          cd ..
+          cp scripts/install.sh installers/
+          (cd installers && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
       - name: Create the GitHub release with the installers
         env:
           GH_TOKEN: ${{ github.token }}

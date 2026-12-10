@@ -28,7 +28,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
   - M2: piece sets, sounds, arrows and highlights done; saved themes and following the system for Day/Night are not.
   - M3: the local Stockfish 19 runs the Analysis page (infinite search, Full or Light load), the server engine is the fallback; variations are not built.
   - Live accuracy on the Analysis page: built (2026-12-09, below M3).
-  - M7: Home, Profile, sign-in and the card are done; the outbox, settings sync, About, installers and the v1.0 tag are not.
+  - M7: Home, Profile, sign-in, the card, About (Settings) and the Windows and Linux installers (`docs/RELEASE.md`) are done; the outbox, settings sync, signed installers and the v1.0.0 tag are not.
   - M11: Lichess sign-in done; Chess.com is not.
   - M12: Explorer done; the champions' games wait on a source.
 - **Left for v1.0, in the suggested order:**
