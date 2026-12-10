@@ -188,10 +188,12 @@ jobs:
       # releases/latest/download/<name> links always give the newest release.
       - name: Names by OS, the install script and checksums (scripts/install.sh)
         run: |
+          # The artifacts keep Tauri's bundle folders (nsis/, deb/, appimage/): flatten them.
           cd installers
-          mv -- *_x64-setup.exe RoyaleGambitUltimate-windows-x64-setup.exe
-          mv -- *_amd64.deb RoyaleGambitUltimate-linux-amd64.deb
-          mv -- *_amd64.AppImage RoyaleGambitUltimate-linux-x86_64.AppImage
+          mv -- "$(find . -name '*_x64-setup.exe')" RoyaleGambitUltimate-windows-x64-setup.exe
+          mv -- "$(find . -name '*_amd64.deb')" RoyaleGambitUltimate-linux-amd64.deb
+          mv -- "$(find . -name '*_amd64.AppImage')" RoyaleGambitUltimate-linux-x86_64.AppImage
+          find . -mindepth 1 -type d -empty -delete
           cd ..
           cp scripts/install.sh installers/
           (cd installers && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
