@@ -25,7 +25,7 @@ if [ "${1:-}" = "--uninstall" ]; then
   exit 0
 fi
 
-[ "$(uname -s)" = Linux ] || die "this script is for Linux. Windows: download the .exe from https://github.com/$REPO/releases"
+[ "$(uname -s)" = Linux ] || die "this script is for Linux. Windows (.exe) and macOS (.dmg): download from https://github.com/$REPO/releases/latest"
 [ "$(uname -m)" = x86_64 ] || die "only x86_64 is built for now (this machine is $(uname -m))"
 command -v curl >/dev/null || die "curl is needed"
 

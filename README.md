@@ -6,13 +6,15 @@ Play at one board with a friend, analyse any position with Stockfish 19, see bot
 
 ![The title screen, Night Edition](docs/screenshots/title-night.webp)
 
-> **Status:** v1.0.0 is the first test release, for Windows and Linux. A macOS build comes later. The online features run on a test server, which may be down at times; everything local keeps working.
+> **Status:** v1.0.0 is the first test release, for Windows, macOS and Linux. The online features run on a test server, which may be down at times; everything local keeps working.
 
 ## Download and install
 
 Every release is on the [Releases](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest) page, with a `SHA256SUMS` file to check the downloads.
 
 **Windows 10 and 11:** download `Royale Gambit Ultimate_<version>_x64-setup.exe` and open it. It installs for your user only (no administrator rights), then opens the app; it is in the Start menu after that. The installer is not signed yet, so Windows SmartScreen may warn the first time: choose **More info**, then **Run anyway**. Uninstall it from Settings → Apps.
+
+**macOS (Apple Silicon and Intel):** download `Royale Gambit Ultimate_<version>_universal.dmg`, open it and drag the app into Applications. The app is not notarized by Apple yet, so the first launch is blocked: open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** next to Royale Gambit Ultimate (or run `xattr -dr com.apple.quarantine "/Applications/Royale Gambit Ultimate.app"` in Terminal). After that it opens normally.
 
 **Linux (x86_64), one command:**
 ```sh
