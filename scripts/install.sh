@@ -7,7 +7,7 @@
 set -eu
 
 REPO=aminammar1/royale-gambit-ultimate
-NAME=RoyaleGambitUltimate-x86_64.AppImage
+NAME=RoyaleGambitUltimate-linux-x86_64.AppImage
 ID=dev.royalegambit.ultimate
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}
 APP=$DATA/royale-gambit-ultimate/$NAME

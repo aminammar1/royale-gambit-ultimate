@@ -180,9 +180,16 @@ jobs:
           pattern: installers-*
           path: installers
           merge-multiple: true
-      - name: A fixed AppImage name, the install script and checksums (scripts/install.sh)
+      # One name pattern with the OS in it and no version, so the README's
+      # releases/latest/download/<name> links always give the newest release.
+      - name: Names by OS, the install script and checksums (scripts/install.sh)
         run: |
-          mv installers/*_amd64.AppImage installers/RoyaleGambitUltimate-x86_64.AppImage
+          cd installers
+          mv -- *_x64-setup.exe RoyaleGambitUltimate-windows-x64-setup.exe
+          mv -- *_universal.dmg RoyaleGambitUltimate-macos-universal.dmg
+          mv -- *_amd64.deb RoyaleGambitUltimate-linux-amd64.deb
+          mv -- *_amd64.AppImage RoyaleGambitUltimate-linux-x86_64.AppImage
+          cd ..
           cp scripts/install.sh installers/
           (cd installers && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
       - name: Create the GitHub release with the installers

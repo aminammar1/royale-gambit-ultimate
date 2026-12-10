@@ -7,7 +7,7 @@
 1. **Version.** Set the same version in `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json` and `apps/desktop/src-tauri/Cargo.toml` (then `cargo check` updates `Cargo.lock`). Settings → About shows it.
 2. **Server.** The test server is up and public: `make prod-status` is all green.
 3. **Try the installers first.** Actions → release → Run workflow, on the branch to release. The installers are kept as the run's artifacts for a week. Install the `.exe` on Windows, the AppImage on Linux and, when someone has a Mac, the `.dmg` and go once through sign-in, a puzzle, a game and its review against the live server.
-4. **Tag.** On `main`, after the branch is merged: `git tag v<version>` and `git push origin v<version>`. The tag must equal the app's version with a `v` (`v1.0.0`, not `v1`): the release job checks it and stops otherwise. The tag builds the installers again, pushes the service images to GHCR under the same tag, and publishes a GitHub release with generated notes. A `v0.*` tag is marked as a pre-release.
+4. **Tag.** On `main`, after the branch is merged: `git tag v<version>` and `git push origin v<version>`. The tag must equal the app's version with a `v` (`v1.0.0`, not `v1`): the release job checks it and stops otherwise. The tag builds the installers again, pushes the service images to GHCR under the same tag, and publishes a GitHub release with generated notes. The release job renames the installers by OS without the version (`RoyaleGambitUltimate-windows-x64-setup.exe`, `-macos-universal.dmg`, `-linux-amd64.deb`, `-linux-x86_64.AppImage`), so the README's `releases/latest/download/` links always give the newest one, and adds `install.sh` and `SHA256SUMS`. A `v0.*` tag is marked as a pre-release.
 
 ## Signing
 

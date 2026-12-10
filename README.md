@@ -10,11 +10,18 @@ Play at one board with a friend, analyse any position with Stockfish 19, see bot
 
 ## Download and install
 
-Every release is on the [Releases](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest) page, with a `SHA256SUMS` file to check the downloads.
+| System | Download |
+| --- | --- |
+| Windows 10 and 11 (64-bit) | [RoyaleGambitUltimate-windows-x64-setup.exe](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/RoyaleGambitUltimate-windows-x64-setup.exe) |
+| macOS, Apple Silicon and Intel | [RoyaleGambitUltimate-macos-universal.dmg](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/RoyaleGambitUltimate-macos-universal.dmg) |
+| Linux, any distribution (x86_64) | [RoyaleGambitUltimate-linux-x86_64.AppImage](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/RoyaleGambitUltimate-linux-x86_64.AppImage), or the one-line install below |
+| Debian, Ubuntu (amd64) | [RoyaleGambitUltimate-linux-amd64.deb](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/RoyaleGambitUltimate-linux-amd64.deb) |
 
-**Windows 10 and 11:** download `Royale Gambit Ultimate_<version>_x64-setup.exe` and open it. It installs for your user only (no administrator rights), then opens the app; it is in the Start menu after that. The installer is not signed yet, so Windows SmartScreen may warn the first time: choose **More info**, then **Run anyway**. Uninstall it from Settings → Apps.
+These links always give the newest version. Every release, its notes and a `SHA256SUMS` file to check the downloads are on the [Releases](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest) page.
 
-**macOS (Apple Silicon and Intel):** download `Royale Gambit Ultimate_<version>_universal.dmg`, open it and drag the app into Applications. The app is not notarized by Apple yet, so the first launch is blocked: open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** next to Royale Gambit Ultimate (or run `xattr -dr com.apple.quarantine "/Applications/Royale Gambit Ultimate.app"` in Terminal). After that it opens normally.
+**Windows:** open the `.exe`. It installs for your user only (no administrator rights), then opens the app; it is in the Start menu after that. The installer is not signed yet, so Windows SmartScreen may warn the first time: choose **More info**, then **Run anyway**. Uninstall it from Settings → Apps.
+
+**macOS:** open the `.dmg` and drag the app into Applications. The app is not notarized by Apple yet, so the first launch is blocked: open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** next to Royale Gambit Ultimate (or run `xattr -dr com.apple.quarantine "/Applications/Royale Gambit Ultimate.app"` in Terminal). After that it opens normally.
 
 **Linux (x86_64), one command:**
 ```sh
@@ -22,7 +29,7 @@ curl -fsSL https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/
 ```
 The [script](scripts/install.sh) needs no root. It downloads the AppImage, checks it against `SHA256SUMS`, puts it in `~/.local/share/royale-gambit-ultimate/`, links `royale-gambit-ultimate` in `~/.local/bin`, and adds the app and its icon to your applications menu. Run it again to update. To remove it: `curl -fsSL https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/install.sh | sh -s -- --uninstall`. Your games and settings stay in `~/.local/share/dev.royalegambit.ultimate`.
 
-**Linux, by hand:** on Debian or Ubuntu, install the `.deb` with `sudo apt install ./Royale*.deb`. On any distribution, download `RoyaleGambitUltimate-x86_64.AppImage`, run `chmod +x` on it and open it. AppImages need FUSE 2: `libfuse2` on Debian and Ubuntu (`libfuse2t64` on 24.04), `fuse-libs` on Fedora, `fuse2` on Arch.
+**Linux, by hand:** on Debian or Ubuntu, install the `.deb` with `sudo apt install ./RoyaleGambitUltimate-linux-amd64.deb`. On any distribution, download the AppImage, run `chmod +x RoyaleGambitUltimate-linux-x86_64.AppImage` and open it. AppImages need FUSE 2: `libfuse2` on Debian and Ubuntu (`libfuse2t64` on 24.04), `fuse-libs` on Fedora, `fuse2` on Arch.
 
 Stockfish 19 comes inside the app on every system. You don't need to install it.
 
