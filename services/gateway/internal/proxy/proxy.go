@@ -50,6 +50,9 @@ func New(table routes.Table, timeout time.Duration, log *slog.Logger) *Proxy {
 
 	p := &Proxy{byPrefix: make(map[string]*httputil.ReverseProxy, len(table))}
 	for _, route := range table {
+		if route.Upstream == nil {
+			continue // a closed path never reaches Forward
+		}
 		p.byPrefix[route.Prefix] = &httputil.ReverseProxy{
 			Transport:     transportFor(route.Timeout),
 			FlushInterval: -1, // pass server-sent events through as they come
@@ -63,6 +66,10 @@ func New(table routes.Table, timeout time.Duration, log *slog.Logger) *Proxy {
 				otel.GetTextMapPropagator().Inject(pr.In.Context(), propagation.HeaderCarrier(pr.Out.Header))
 			},
 			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+				if httpx.BodyTooLarge(r) {
+					httpx.WriteProblemTo(w, r, http.StatusRequestEntityTooLarge, "the request body is too large")
+					return
+				}
 				if errors.Is(err, context.Canceled) {
 					w.WriteHeader(statusClientClosed)
 					return

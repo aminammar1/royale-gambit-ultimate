@@ -20,8 +20,8 @@ const (
 
 // Route sends every path under Prefix to Upstream, unchanged.
 type Route struct {
-	Prefix   string // no trailing slash; matches Prefix itself and anything under Prefix/
-	Upstream *url.URL
+	Prefix   string   // no trailing slash; matches Prefix itself and anything under Prefix/
+	Upstream *url.URL // nil: the path is closed to callers (404), though a longer prefix may open it
 	Auth     Auth
 	// SignIn marks the routes anonymous callers use to get a token; they get a tighter
 	// per-IP rate limit.
@@ -29,7 +29,15 @@ type Route struct {
 	// Timeout is how long the service may take to start answering; 0 means the gateway's
 	// default. A stream may then run for as long as it likes.
 	Timeout time.Duration
+	// MaxBody is the most a request body may hold; 0 means DefaultMaxBody.
+	MaxBody int64
 }
+
+// DefaultMaxBody covers every JSON body but a PGN upload.
+const DefaultMaxBody = 1 << 20
+
+// UploadMaxBody is a PGN part (the app sends 4.5 MB, games takes 5 MB) with its JSON around it.
+const UploadMaxBody = 8 << 20
 
 // Table is the full routing table. Order does not matter: the longest prefix wins.
 type Table []Route
@@ -77,10 +85,13 @@ func Build(u Upstreams) Table {
 		// Engine time is the costliest thing we give away: a token (a guest's is fine) and the
 		// per-user rate limit, always.
 		{Prefix: "/v1/analysis", Upstream: u.Analysis, Auth: Required, Timeout: AnalysisTimeout},
+		// Batches are for the review service, which calls analysis directly: one batch holds
+		// every engine for many minutes, so the app has no way in.
+		{Prefix: "/v1/analysis/batch"},
 		// A player's own library (M8): a token always, a guest's included.
-		{Prefix: "/v1/games", Upstream: u.Games, Auth: Required, Timeout: GamesTimeout},
+		{Prefix: "/v1/games", Upstream: u.Games, Auth: Required, Timeout: GamesTimeout, MaxBody: UploadMaxBody},
 		// Its databases: deleting a large one takes as long as deleting many games.
-		{Prefix: "/v1/collections", Upstream: u.Games, Auth: Required, Timeout: GamesTimeout},
+		{Prefix: "/v1/collections", Upstream: u.Games, Auth: Required, Timeout: GamesTimeout, MaxBody: UploadMaxBody},
 		{Prefix: "/v1/imports", Upstream: u.Games, Auth: Required},
 		// The opening explorer (M12): a guest's token is enough for the masters database.
 		{Prefix: "/v1/explorer", Upstream: u.Games, Auth: Required},

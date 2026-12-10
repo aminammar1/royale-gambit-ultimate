@@ -10,6 +10,7 @@ package app
 import (
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -66,7 +67,7 @@ func New(opts Options) *gin.Engine {
 	ok := func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
 	r.GET("/health/live", ok)
 	r.GET("/health/ready", ok)
-	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
+	r.GET("/metrics", hideFromProxies(opts.TrustedProxies), gin.WrapH(promhttp.Handler()))
 
 	budgets := newRateLimit(opts.Limiter, opts.Limits, opts.Log)
 	fwd := proxy.New(opts.Routes, opts.UpstreamTimeout, opts.Log)
@@ -77,4 +78,26 @@ func New(opts Options) *gin.Engine {
 		httpx.WriteProblem(c, http.StatusMethodNotAllowed, "method not allowed on this route")
 	})
 	return r
+}
+
+// hideFromProxies answers 404 to a request that came through a trusted proxy: the test
+// server's Funnel publishes the gateway to the internet, and its metrics are for us only.
+func hideFromProxies(trusted []string) gin.HandlerFunc {
+	var prefixes []netip.Prefix
+	for _, cidr := range trusted {
+		if p, err := netip.ParsePrefix(cidr); err == nil {
+			prefixes = append(prefixes, p)
+		}
+	}
+	return func(c *gin.Context) {
+		if peer, err := netip.ParseAddr(c.RemoteIP()); err == nil {
+			for _, p := range prefixes {
+				if p.Contains(peer.Unmap()) {
+					httpx.WriteProblem(c, http.StatusNotFound, "no such route")
+					return
+				}
+			}
+		}
+		c.Next()
+	}
 }

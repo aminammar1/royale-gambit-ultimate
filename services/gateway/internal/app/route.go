@@ -36,10 +36,20 @@ func route(table routes.Table) gin.HandlerFunc {
 			return
 		}
 		match, ok := table.Match(p)
-		if !ok {
+		if !ok || match.Upstream == nil {
 			httpx.WriteProblem(c, http.StatusNotFound, "no such route")
 			return
 		}
+		limit := match.MaxBody
+		if limit == 0 {
+			limit = routes.DefaultMaxBody
+		}
+		if c.Request.ContentLength > limit {
+			httpx.WriteProblem(c, http.StatusRequestEntityTooLarge, "the request body is too large")
+			return
+		}
+		// A body sent without a length is cut at the limit too; the proxy then answers 413.
+		c.Request = httpx.CapBody(c.Writer, c.Request, limit)
 		c.Set(routeKey, match)
 		httpx.SetRouteLabel(c, match.Prefix)
 		c.Next()

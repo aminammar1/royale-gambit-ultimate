@@ -57,7 +57,11 @@ func TestTheTableGuardsWhatNeedsGuarding(t *testing.T) {
 			t.Errorf("%s: got %+v (found %v), want auth %v sign-in %v", c.path, r, ok, c.auth, c.signIn)
 		}
 	}
-	for _, path := range []string{"/v1/analysis/positions", "/v1/analysis/batch"} {
+	// Batches are the review service's, which calls analysis directly: closed to the app.
+	if r, ok := table.Match("/v1/analysis/batch"); !ok || r.Upstream != nil {
+		t.Errorf("/v1/analysis/batch is open: %+v", r)
+	}
+	for _, path := range []string{"/v1/analysis/positions"} {
 		r, ok := table.Match(path)
 		if !ok || r.Upstream != analysis || r.Auth != routes.Required || r.SignIn || r.Timeout != routes.AnalysisTimeout {
 			t.Errorf("%s: got %+v (found %v)", path, r, ok)
