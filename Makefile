@@ -69,8 +69,9 @@ prod-logs:
 prod-ps:
 	$(PROD) ps
 prod-backup:
-	mkdir -p backups
-	$(PROD) exec -T postgres pg_dumpall -U postgres | gzip > backups/royale-gambit-$$(date +%Y%m%d-%H%M).sql.gz
+	@# The dumps hold players' emails and sign-in tokens: readable by you only.
+	umask 077; mkdir -p backups && chmod 700 backups && \
+		$(PROD) exec -T postgres pg_dumpall -U postgres | gzip > backups/royale-gambit-$$(date +%Y%m%d-%H%M).sql.gz
 	@ls -lh backups | tail -n 1
 
 ## check          every check (all services + desktop)

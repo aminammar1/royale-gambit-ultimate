@@ -93,6 +93,7 @@ impl<K: Keychain> Session<K> {
             .gateway
             .lichess_start(&redirect_uri, bearer.as_deref())
             .await?;
+        check_sign_in_page(&flow.authorize_url)?;
         open_browser(&flow.authorize_url)?;
         // No lock while the player is on lichess.org: refreshes go on meanwhile.
         let code = loopback::await_redirect(listener, &flow.state, timeout).await?;
@@ -204,6 +205,17 @@ impl From<TokenPair> for Account {
     }
 }
 
+/// The system opener is handed only the provider's own HTTPS sign-in page, whatever the
+/// server answers: a `file:` or other app URL there would run on the player's machine.
+fn check_sign_in_page(authorize_url: &str) -> Result<()> {
+    match url::Url::parse(authorize_url) {
+        Ok(u) if u.scheme() == "https" && u.host_str() == Some("lichess.org") => Ok(()),
+        _ => Err(AuthError::unexpected(
+            "the sign-in page address is not one we trust",
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -215,6 +227,21 @@ mod tests {
 
     use super::*;
     use crate::auth::keychain::MemoryKeychain;
+
+    #[test]
+    fn only_the_providers_https_sign_in_page_is_opened() {
+        assert!(check_sign_in_page("https://lichess.org/oauth?client_id=x").is_ok());
+        for bad in [
+            "http://lichess.org/oauth",
+            "https://lichess.org.evil.example/oauth",
+            "https://evil.example/?https://lichess.org",
+            "file:///etc/passwd",
+            "ms-settings:privacy",
+            "not a url",
+        ] {
+            assert!(check_sign_in_page(bad).is_err(), "{bad} was accepted");
+        }
+    }
 
     fn pair(refresh: &str, role: &str) -> serde_json::Value {
         json!({
