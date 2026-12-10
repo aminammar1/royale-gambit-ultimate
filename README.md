@@ -6,7 +6,23 @@ Play at one board with a friend, analyse any position with Stockfish 19, see bot
 
 ![The title screen, Night Edition](docs/screenshots/title-night.webp)
 
-> **Status:** in active development, heading to a first test release (v0.9.0). The desktop app runs on Windows, macOS and Linux. Installers will appear on the [Releases](https://github.com/aminammar1/royale-gambit-ultimate/releases) page; until then, build it from source (below).
+> **Status:** v1.0.0 is the first test release, for Windows and Linux. A macOS build comes later. The online features run on a test server, which may be down at times; everything local keeps working.
+
+## Download and install
+
+Every release is on the [Releases](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest) page, with a `SHA256SUMS` file to check the downloads.
+
+**Windows 10 and 11:** download `Royale Gambit Ultimate_<version>_x64-setup.exe` and open it. It installs for your user only (no administrator rights), then opens the app; it is in the Start menu after that. The installer is not signed yet, so Windows SmartScreen may warn the first time: choose **More info**, then **Run anyway**. Uninstall it from Settings → Apps.
+
+**Linux (x86_64), one command:**
+```sh
+curl -fsSL https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/install.sh | sh
+```
+The [script](scripts/install.sh) needs no root. It downloads the AppImage, checks it against `SHA256SUMS`, puts it in `~/.local/share/royale-gambit-ultimate/`, links `royale-gambit-ultimate` in `~/.local/bin`, and adds the app and its icon to your applications menu. Run it again to update. To remove it: `curl -fsSL https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/install.sh | sh -s -- --uninstall`. Your games and settings stay in `~/.local/share/dev.royalegambit.ultimate`.
+
+**Linux, by hand:** on Debian or Ubuntu, install the `.deb` with `sudo apt install ./Royale*.deb`. On any distribution, download `RoyaleGambitUltimate-x86_64.AppImage`, run `chmod +x` on it and open it. AppImages need FUSE 2: `libfuse2` on Debian and Ubuntu (`libfuse2t64` on 24.04), `fuse-libs` on Fedora, `fuse2` on Arch.
+
+Stockfish 19 comes inside the app on every system. You don't need to install it.
 
 ---
 

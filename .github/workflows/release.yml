@@ -182,6 +182,11 @@ jobs:
           pattern: installers-*
           path: installers
           merge-multiple: true
+      - name: A fixed AppImage name, the install script and checksums (scripts/install.sh)
+        run: |
+          mv installers/*_amd64.AppImage installers/RoyaleGambitUltimate-x86_64.AppImage
+          cp scripts/install.sh installers/
+          (cd installers && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
       - name: Create the GitHub release with the installers
         env:
           GH_TOKEN: ${{ github.token }}
