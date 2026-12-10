@@ -166,6 +166,26 @@ class EmailSignInIntegrationTest {
 	}
 
 	@Test
+	void theDailyCapForAllAddressesTogetherStopsTheMail() {
+		String email = freshEmail();
+		String filler = "cap-filler-" + UUID.randomUUID() + "@example.com";
+		this.jdbc
+			.sql("INSERT INTO email_codes (id, email, code_hash, attempts_left, expires_at, consumed_at) "
+					+ "SELECT gen_random_uuid(), :email, '\\x00'::bytea, 0, now(), now() FROM generate_series(1, 200)")
+			.param("email", filler)
+			.update();
+		try {
+			assertThat(this.http.problem(this.auth.requestCode(email), 503).get("type").asString())
+				.isEqualTo("https://royale-gambit.dev/problems/mail-unavailable");
+			assertThat(this.mailbox.subjectsFor(email)).isEmpty();
+		}
+		finally {
+			this.jdbc.sql("DELETE FROM email_codes WHERE email = :email").param("email", filler).update();
+		}
+		assertThat(this.auth.requestCode(email).statusCode()).isEqualTo(202);
+	}
+
+	@Test
 	void aCodeThatCouldNotBeMailedDoesNotBlockTheRetry() {
 		String email = freshEmail();
 		var docker = this.mailpit.getDockerClient();

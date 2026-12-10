@@ -17,10 +17,13 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxPerDay codes one address may get per day; with {@code attempts} this caps
  * guessing at maxPerDay x attempts tries a day, whatever IPs the guesses come from
  * @param from sender address (env MAIL_FROM)
+ * @param maxPerDayTotal codes mailed per day to all addresses together, so a script that
+ * rotates addresses cannot use up the mailbox's own daily sending limit
  */
 @ConfigurationProperties("auth.email-code")
 public record EmailCodeSettings(@DefaultValue("10m") Duration ttl, @DefaultValue("5") int attempts,
 		@DefaultValue("60s") Duration resendCooldown, @DefaultValue("5") int maxPerHour,
-		@DefaultValue("10") int maxPerDay, @DefaultValue("Royale Gambit <no-reply@royale-gambit.dev>") String from) {
+		@DefaultValue("10") int maxPerDay, @DefaultValue("Royale Gambit <no-reply@royale-gambit.dev>") String from,
+		@DefaultValue("200") int maxPerDayTotal) {
 
 }
