@@ -20,7 +20,7 @@ Services needed: gateway, auth-profile, analysis, review, puzzles.
 7. **Light "Day Edition" and dark "Night Edition" themes.**
 
 ## Later versions
-The full plan is in `ROADMAP.md`: Platform (gateway, auth), v1.0 Train, v1.1 Library, v1.2 Bots, v1.3 Connected (Lichess/Chess.com sign-in, opening explorer), v1.4 Lessons (Learn, YouTube), v1.5 Kids mode, v2.0 Production, v2.1 AI coach, v3.0 Mobile. The backend is microservices from the start (see `ARCHITECTURE.md`).
+The full plan is in `ROADMAP.md`: Platform (gateway, auth), v1.0 Train, v1.1 Library, v1.2 Polish, v1.3 Bots, v1.4 Connected (Lichess/Chess.com sign-in, opening explorer), v1.5 Lessons (Learn, YouTube), v1.6 Kids mode, v2.0 Production, v2.1 AI coach, v3.0 Mobile. The backend is microservices from the start (see `ARCHITECTURE.md`).
 
 ## Quality bar
 - Fast cold start; 60 fps piece drag and animation; engine output never blocks the UI.
