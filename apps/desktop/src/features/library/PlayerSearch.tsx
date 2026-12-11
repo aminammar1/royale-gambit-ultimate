@@ -127,12 +127,12 @@ export function PlayerSearch({
 
   return (
     <div className="relative">
-      <label className="flex items-center gap-4 border-2 border-ink bg-paper px-5 py-3.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink">
-        <SearchIcon aria-hidden className="size-6 shrink-0 text-ink-2" strokeWidth={1.5} />
+      <label className="flex h-[2.125rem] items-center gap-2 rounded-[var(--radius)] border border-ink bg-paper px-2.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink">
+        <SearchIcon aria-hidden className="size-4 shrink-0 text-ink-2" strokeWidth={1.6} />
         <span className="sr-only">Search a player, an opening or an event</span>
         {player ? (
-          <span className="label flex shrink-0 items-center gap-1.5 border border-ink bg-ink py-1 pr-1 pl-2.5 text-paper">
-            {player}
+          <span className="label flex max-w-[45%] shrink-0 items-center gap-1 rounded-[var(--radius)] bg-ink py-0.5 pr-0.5 pl-2 text-paper">
+            <span className="truncate">{player}</span>
             <button
               type="button"
               onClick={onClearPlayer}
@@ -180,10 +180,10 @@ export function PlayerSearch({
               ? `Search ${within}: a player, an opening, an event…`
               : player
                 ? `Search ${player}'s games: an opening, an event…`
-                : "A player, a Lichess or Chess.com username, an opening…"
+                : "Player, username, opening or event"
           }
           maxLength={100}
-          className="w-full min-w-0 bg-transparent font-body text-[length:var(--text-2xl)] text-ink outline-none placeholder:text-ink-2/70"
+          className="w-full min-w-0 bg-transparent font-body text-[length:var(--text-md)] text-ink outline-none placeholder:text-ink-2/70"
         />
       </label>
       {shown ? (
@@ -193,7 +193,7 @@ export function PlayerSearch({
           aria-label="Players"
           // Keep the box focused while a suggestion is clicked.
           onMouseDown={(e) => e.preventDefault()}
-          className="absolute inset-x-0 top-full z-20 max-h-[28rem] overflow-y-auto border-2 border-t-0 border-ink bg-paper"
+          className="absolute top-full left-0 z-20 mt-1 max-h-[28rem] w-[max(100%,28rem)] overflow-y-auto rounded-[var(--radius)] border border-ink bg-paper"
         >
           {rows.map((row, i) => (
             <li key={row.key} role="presentation">

@@ -57,8 +57,8 @@ export function SettingsPage() {
           sessionLine(status, identities),
         ]}
       />
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] py-8">
-        <section className="pr-8">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] py-8 max-[1023px]:grid-cols-1 max-[1023px]:gap-y-10">
+        <section className="pr-8 max-[1023px]:pr-0">
           <h2 className="border-b border-ink pb-3 font-masthead text-[length:var(--text-2xl)] font-bold">Edition</h2>
           <div className="mt-5 flex gap-4">
             <EditionCard value="day" label="Day edition" />
@@ -101,9 +101,9 @@ export function SettingsPage() {
               ["Engine", "Stockfish 19 (GPL-3.0)"],
               ["Source", "github.com/aminammar1/royale-gambit-ultimate"],
             ].map(([k, v]) => (
-              <div key={k} className="flex items-center justify-between border-b border-rule py-3">
+              <div key={k} className="flex items-center justify-between gap-4 border-b border-rule py-3">
                 <dt className="label text-ink">{k}</dt>
-                <dd className="text-ink-2 select-text">{v}</dd>
+                <dd className="min-w-0 text-right break-all text-ink-2 select-text">{v}</dd>
               </div>
             ))}
           </dl>

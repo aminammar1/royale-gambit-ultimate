@@ -7,6 +7,33 @@ pub mod engine;
 
 use tauri::Manager;
 
+/// The window's opening size in `tauri.conf.json`, in logical pixels.
+const OPENING_SIZE: (f64, f64) = (1440.0, 900.0);
+
+/// Whether a window of `OPENING_SIZE` (plus its frame) would overflow a monitor work area of
+/// `width` by `height` logical pixels: a 1080p screen at 125% or 150% scale is only 1536 by 864
+/// or 1280 by 720 of them.
+fn overflows(width: f64, height: f64) -> bool {
+    width < OPENING_SIZE.0 + 16.0 || height < OPENING_SIZE.1 + 48.0
+}
+
+/// Opens maximized where the opening size would not fit the screen, so no edge is cut off.
+fn fit_window(app: &tauri::App) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let Ok(Some(monitor)) = window.current_monitor() else {
+        return;
+    };
+    let area = monitor
+        .work_area()
+        .size
+        .to_logical::<f64>(monitor.scale_factor());
+    if overflows(area.width, area.height) {
+        let _ = window.maximize();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let session = auth::session::Session::new(
@@ -21,6 +48,7 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             app.manage(db::Database::open(&dir.join("royale-gambit.sqlite3"))?);
             app.manage(engine::Engines::start());
+            fit_window(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -63,4 +91,18 @@ pub fn run() {
             tauri::async_runtime::block_on(engine.shutdown());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::overflows;
+
+    #[test]
+    fn small_or_scaled_screens_open_maximized() {
+        assert!(overflows(1280.0, 680.0)); // 1080p at 150%, taskbar below
+        assert!(overflows(1536.0, 824.0)); // 1080p at 125%
+        assert!(overflows(1366.0, 728.0)); // a common laptop
+        assert!(!overflows(1920.0, 1040.0)); // 1080p at 100%
+        assert!(!overflows(2560.0, 1400.0));
+    }
 }

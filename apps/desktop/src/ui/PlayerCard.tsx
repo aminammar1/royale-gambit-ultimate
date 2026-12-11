@@ -60,7 +60,10 @@ export function PlayerCard({ cardNo, username, country, issuedAt, draft = false,
         {stats ? (
           <dl className="grid grid-cols-2 border-y border-ink">
             {stats.map((s, i) => (
-              <div key={s.label} className={`border-rule px-3 py-2.5 ${i % 2 ? "border-l" : ""} ${i > 1 ? "border-t" : ""}`}>
+              <div
+                key={s.label}
+                className={`border-rule px-3 py-2.5 ${i % 2 ? "border-l" : ""} ${i > 1 ? "border-t" : ""}`}
+              >
                 <dt className="label text-ink-2">{s.label}</dt>
                 <dd className="numeric mt-1 text-[length:var(--text-2xl)] text-ink">{s.value}</dd>
                 <dd className="font-body text-[length:var(--text-sm)] text-ink-2">{s.note}</dd>
