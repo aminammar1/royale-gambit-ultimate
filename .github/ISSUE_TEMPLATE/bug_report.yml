@@ -1,0 +1,58 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Analysis
+        2. Paste this PGN …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Settings → About.
+      placeholder: "1.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows
+        - Linux (.deb)
+        - Linux (AppImage)
+        - macOS
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Screen and display scale
+      description: For layout problems, e.g. "1920×1080 at 150%".
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Edition
+      options:
+        - Day
+        - Night
+        - Not relevant
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or logs
+      description: Drop images here. Leave out anything private (email addresses, tokens).

@@ -12,7 +12,7 @@ type Props = {
 export function Masthead({ kicker, title, dateline, actions }: Props) {
   return (
     <header className="pt-8">
-      <div className="flex items-end justify-between gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <p className="label text-ink-2">{kicker}</p>
           <h1 className="mt-1 font-masthead text-[length:var(--text-masthead)] leading-[1.05] font-black tracking-[-0.01em] text-ink max-[1279px]:text-[2.5rem]">

@@ -155,7 +155,7 @@ export function AccountsPanel() {
   };
 
   return (
-    <section className="border-l border-rule pl-8">
+    <section className="border-l border-rule pl-8 max-[1023px]:border-l-0 max-[1023px]:pl-0">
       <h2 className="border-b border-ink pb-3 font-masthead text-[length:var(--text-2xl)] font-bold">
         Accounts &amp; sync
       </h2>

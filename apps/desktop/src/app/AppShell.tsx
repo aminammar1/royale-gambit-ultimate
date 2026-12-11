@@ -10,8 +10,10 @@ export function AppShell() {
     <div className="flex h-full">
       <SideNav />
       <main className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] px-14 max-[1279px]:px-8">
+        {/* On wide and ultrawide screens the page stays a newspaper column, centred. */}
         <motion.div
           key={pathname}
+          className="mx-auto max-w-[var(--page-max)]"
           initial={reduce ? false : { opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}

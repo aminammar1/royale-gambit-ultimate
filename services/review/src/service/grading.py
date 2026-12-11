@@ -46,6 +46,10 @@ class Params:
     b: float
     c: float
     w: float
+    # How b and c move with the mover's rating, per 1000 points from 1500 (method fit-v3):
+    # 0 for both is one curve for every player.
+    b_slope: float = 0.0
+    c_slope: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -178,17 +182,27 @@ def position_score(lines: list[Line], board: chess.Board, claimed: bool = False)
     return lines[0].score if lines else {"cp": 0}
 
 
-def move_accuracy(before: float, after: float, p: Params) -> float:
-    """A move's accuracy from the mover's win% before and after it."""
+def move_accuracy(before: float, after: float, p: Params, rating: int | None = None) -> float:
+    """A move's accuracy from the mover's win% before and after it. With the mover's rating, the
+    curve is the rating's (docs/review/game-review-method.md §4.1); without it, the 1500 one."""
     if after >= before:
         return 100.0
-    return max(0.0, min(100.0, p.a * math.exp(-p.b * (before - after)) + p.c))
+    b, c = p.b, p.c
+    if rating is not None:
+        step = (rating - 1500) / 1000
+        b *= max(0.2, 1 + p.b_slope * step)
+        c *= max(0.0, 1 + p.c_slope * step)
+    return max(0.0, min(100.0, p.a * math.exp(-b * (before - after)) + c))
 
 
 def side_accuracies(
-    wps: list[float], white_first: bool, params: Params
+    wps: list[float],
+    white_first: bool,
+    params: Params,
+    ratings: tuple[int | None, int | None] = (None, None),
 ) -> tuple[float | None, float | None]:
-    """Each side's game accuracy from the White-view win% of every position, the start included."""
+    """Each side's game accuracy from the White-view win% of every position, the start included.
+    `ratings`: White's and Black's, for the move-accuracy curve."""
     if len(wps) < 2:
         return None, None
     size = max(2, min(8, (len(wps) - 1) // 10))
@@ -196,13 +210,13 @@ def side_accuracies(
     windows += [wps[i : i + size] for i in range(len(wps) - size + 1)] or [wps]
     weights = [max(0.5, min(12.0, statistics.pstdev(w))) for w in windows]
     out: list[float | None] = []
-    for white in (True, False):
+    for white, rating in ((True, ratings[0]), (False, ratings[1])):
         accs: list[tuple[float, float]] = []
         for i in range(len(wps) - 1):
             if ((i % 2 == 0) == white_first) != white:
                 continue
             before, after = (wps[i], wps[i + 1]) if white else (100 - wps[i], 100 - wps[i + 1])
-            accs.append((move_accuracy(before, after, params), weights[i]))
+            accs.append((move_accuracy(before, after, params, rating), weights[i]))
         if not accs:
             out.append(None)
             continue
@@ -328,9 +342,11 @@ def grade(
     positions: list[list[Line]],
     params: Params,
     drawn: bool = False,
+    elos: tuple[int | None, int | None] = (None, None),
 ) -> list[Ply]:
     """Every move whose positions before and after are both known, in order. `drawn`: the game
-    ended in a draw, so a draw by claim at its last position counts."""
+    ended in a draw, so a draw by claim at its last position counts. `elos`: White's and Black's
+    ratings, for each move's accuracy."""
     board = chess.Board(start_fen)
     table = openings()
     plies: list[Ply] = []
@@ -410,7 +426,9 @@ def grade(
                 eval_after=after_score,
                 wp_before=round(wp_before, 2),
                 wp_after=round(wp_after, 2),
-                accuracy=round(move_accuracy(wp_before, wp_after, params), 2),
+                accuracy=round(
+                    move_accuracy(wp_before, wp_after, params, elos[0 if mover_white else 1]), 2
+                ),
                 best_uci=best_move.uci(),
                 best_san=board.san(best_move) if best_move in board.legal_moves else san,
                 best_score=before_score,
@@ -440,7 +458,7 @@ def summarize(
         wps.append(win_pct(score_cp(position_score(positions[i], board, i == drawn_at))))
         if i < len(plies):
             board.push(chess.Move.from_uci(plies[i].uci))
-    white_acc, black_acc = side_accuracies(wps, chess.Board(start_fen).turn, params)
+    white_acc, black_acc = side_accuracies(wps, chess.Board(start_fen).turn, params, elos)
     sides = []
     for color, acc, other, other_elo in (
         ("w", white_acc, black_acc, elos[1]),

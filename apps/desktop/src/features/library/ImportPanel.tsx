@@ -284,12 +284,8 @@ export function ImportPanel({ imports, into }: { imports: Importing; into?: { id
     button.current?.focus({ preventScroll: true });
   }, [form.filled]);
   return (
-    <section aria-labelledby="import-games">
-      <h3 id="import-games" className="label border-b border-ink pb-2 text-ink-2">
-        Import games
-      </h3>
+    <section aria-label="Import games">
       <form
-        className="mt-3"
         onSubmit={(e) => {
           e.preventDefault();
           send();

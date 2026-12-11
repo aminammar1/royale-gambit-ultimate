@@ -1,21 +1,23 @@
 {
   "description": "The accuracy and game-rating constants the review service uses (docs/ENGINE.md, docs/review/game-review-method.md), fitted by services/review/scripts/calibrate.py to reference accuracies of archived games, each rating band weighing the same. `fit` says how close they come for a player the fit never saw (each player left out in turn), overall and by band.",
-  "method": "fit-v2",
+  "method": "fit-v3",
   "depth": 18,
   "multipv": 2,
   "accuracy": {
-    "a": 89.84087338322212,
-    "b": 0.08986586180719404,
-    "c": 16.596929423708357,
-    "w": 0.20777806572757282
+    "a": 87.38983824730145,
+    "b": 0.10310539023703916,
+    "c": 19.32843844083312,
+    "w": 0.19273743044021754,
+    "b_slope": 0.17880328169257378,
+    "c_slope": 0.33219735919787524
   },
   "rating": {
-    "r0": 71.79456254666255,
-    "r1": 0.9586770680137227,
-    "r2": 8.542868140934864
+    "r0": 67.67010027832774,
+    "r1": 0.9606853242785574,
+    "r2": 9.940045806834533
   },
   "fit": {
-    "date": "2026-12-08",
+    "date": "2026-12-11",
     "games": 828,
     "ratings": [173, 3483],
     "accounts": [
@@ -39,43 +41,43 @@
       "sardoche"
     ],
     "players": 18,
-    "accuracy_mae": 4.57,
-    "game_rating_mae": 153,
+    "accuracy_mae": 4.2,
+    "game_rating_mae": 157,
     "bands": {
       "under 800": {
         "sides": 91,
-        "accuracy_mae": 7.27,
-        "game_rating_mae": 149
+        "accuracy_mae": 6.52,
+        "game_rating_mae": 151
       },
       "800-1199": {
         "sides": 97,
-        "accuracy_mae": 8.58,
-        "game_rating_mae": 186
+        "accuracy_mae": 9.11,
+        "game_rating_mae": 181
       },
       "1200-1599": {
         "sides": 543,
-        "accuracy_mae": 5.39,
-        "game_rating_mae": 187
+        "accuracy_mae": 5.38,
+        "game_rating_mae": 202
       },
       "1600-1999": {
         "sides": 18,
-        "accuracy_mae": 3.63,
-        "game_rating_mae": 180
+        "accuracy_mae": 3.37,
+        "game_rating_mae": 194
       },
       "2000-2399": {
         "sides": 180,
-        "accuracy_mae": 4.51,
-        "game_rating_mae": 86
+        "accuracy_mae": 3.9,
+        "game_rating_mae": 89
       },
       "2400-2799": {
         "sides": 168,
-        "accuracy_mae": 3.73,
-        "game_rating_mae": 98
+        "accuracy_mae": 3.21,
+        "game_rating_mae": 96
       },
       "2800+": {
         "sides": 559,
-        "accuracy_mae": 2.95,
-        "game_rating_mae": 153
+        "accuracy_mae": 2.25,
+        "game_rating_mae": 151
       }
     },
     "accuracy_mae_with_default_constants": 6.15

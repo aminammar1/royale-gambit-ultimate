@@ -93,8 +93,8 @@ export const SPEED_NAMES: Record<Speed, string> = {
 
 /** The catalogue's count: every match when all are shown, else how many of them: "30 of 1,284 cards". */
 export function countLabel(shown: number, total: number): string {
-  const cards = `${total.toLocaleString("en-GB")} ${total === 1 ? "card" : "cards"}`;
-  return shown < total ? `${shown.toLocaleString("en-GB")} of ${cards}` : cards;
+  const all = `${total.toLocaleString("en-GB")} ${total === 1 ? "game" : "games"}`;
+  return shown < total ? `${shown.toLocaleString("en-GB")} of ${all}` : all;
 }
 
 /** The players' ratings as the card prints them, White's first: "2882 – 2805"; "" when neither is known. */

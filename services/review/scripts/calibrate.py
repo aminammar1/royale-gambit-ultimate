@@ -13,7 +13,8 @@ Run it in the toolchain with the stack up (`make up`), from services/review:
     uv run python scripts/calibrate.py --analysis http://host.docker.internal:8084 \\
         --out /src/calibration.json name1 name2 ...
 
-The searched positions are kept in --cache, so a second fit costs no engine time.
+The searched positions are kept in --cache, so a second fit costs no engine time; with
+--cached it reads only the cache (no archive, no engine), for the usernames given.
 """
 
 import argparse
@@ -44,7 +45,8 @@ type Sample = dict[str, Any]  # one game: wps, white_first, reference accuracies
 
 
 def accuracies(sample: Sample, p: grading.Params) -> tuple[float | None, float | None]:
-    return grading.side_accuracies(sample["wps"], sample["white_first"], p)
+    ratings = (sample["white_rating"], sample["black_rating"])
+    return grading.side_accuracies(sample["wps"], sample["white_first"], p, ratings)
 
 
 # Rating bands: each weighs the same in the fit, and the error is given for each.
@@ -80,7 +82,7 @@ def side_bands(samples: list[Sample]) -> list[str]:
 def residuals(
     x: np.ndarray, samples: list[Sample], weights: np.ndarray | None = None
 ) -> np.ndarray:
-    p = grading.Params(a=x[0], b=x[1], c=x[2], w=x[3])
+    p = grading.Params(*(float(v) for v in x))
     out = []
     for s in samples:
         # A side that never moved has no accuracy, so nothing to fit.
@@ -92,17 +94,16 @@ def residuals(
 
 def fit_accuracy(samples: list[Sample], weighted: bool = True) -> grading.Params:
     """Least squares from the default constants, each rating band weighing the same; a > 0, b > 0,
-    w in [0, 1]."""
-    start = [103.1668100711649, 0.04354415386753951, -2.166924740191411, 0.5]
+    w in [0, 1], and b and c moving with the mover's rating (fit-v3)."""
+    start = [103.1668100711649, 0.04354415386753951, -2.166924740191411, 0.5, 0.0, 0.0]
     weights = weights_of(side_bands(samples)) if weighted else None
     found = least_squares(
         residuals,
         start,
         args=(samples, weights),
-        bounds=([1, 1e-4, -50, 0], [300, 1, 50, 1]),
+        bounds=([1, 1e-4, -50, 0, -0.8, -1], [300, 1, 50, 1, 2, 2]),
     )
-    a, b, c, w = (float(v) for v in found.x)
-    return grading.Params(a=a, b=b, c=c, w=w)
+    return grading.Params(*(float(v) for v in found.x))
 
 
 def rating_rows(
@@ -135,7 +136,8 @@ def errors(
     samples: list[Sample], p: grading.Params, rating: dict[str, float]
 ) -> tuple[float, float]:
     """Mean absolute error of the accuracies and of the game ratings."""
-    acc = float(np.mean(np.abs(residuals(np.array([p.a, p.b, p.c, p.w]), samples))))
+    x = np.array([p.a, p.b, p.c, p.w, p.b_slope, p.c_slope])
+    acc = float(np.mean(np.abs(residuals(x, samples))))
     x, y, _ = rating_rows(samples, p)
     guess = [grading.game_rating(row[2], 0.0, round(row[1]), rating) or 0 for row in x]
     return acc, float(np.mean(np.abs(np.array(guess) - y)))
@@ -287,6 +289,24 @@ async def collect(args: argparse.Namespace) -> list[Sample]:
     return samples
 
 
+def cached(args: argparse.Namespace) -> list[Sample]:
+    """The cache's games of the usernames given, each under the first of them that played it, as
+    `collect` files them; no archive and no engine is asked."""
+    cache: dict[str, Any] = json.loads(args.cache.read_text())
+    listed = [given.partition(":")[0].lower() for given in args.usernames]
+    samples = []
+    for entry in cache.values():
+        game = entry["game"]
+        players = {game[side]["username"].lower() for side in ("white", "black")}
+        owners = [user for user in listed if user in players]
+        if owners:
+            sample = sample_of(game, entry["positions"])
+            samples.append(
+                {**sample, "account": owners[0], "accounts": sorted(players & set(listed))}
+            )
+    return samples
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("usernames", nargs="+", help="name, or name:games for its own count")
@@ -294,9 +314,11 @@ def main() -> None:
     parser.add_argument("--per-user", type=int, default=100)
     parser.add_argument("--cache", type=Path, default=Path("calibration-cache.json"))
     parser.add_argument("--out", type=Path, default=Path("calibration.json"))
+    parser.add_argument("--cached", action="store_true", help="fit the cached games only")
     args = parser.parse_args()
 
-    out = report(asyncio.run(collect(args)))
+    samples = cached(args) if args.cached else asyncio.run(collect(args))
+    out = report(samples)
     args.out.write_text(json.dumps(out, indent=1) + "\n")
     print(json.dumps(out["fit"]), datetime.now(UTC).isoformat(), file=sys.stderr)
 
@@ -318,10 +340,17 @@ def report(samples: list[Sample]) -> dict[str, Any]:
             "weighing the same. `fit` says how close they come for a player the fit never saw "
             "(each player left out in turn), overall and by band."
         ),
-        "method": "fit-v2",
+        "method": "fit-v3",
         "depth": cal.depth,
         "multipv": cal.multipv,
-        "accuracy": {"a": params.a, "b": params.b, "c": params.c, "w": params.w},
+        "accuracy": {
+            "a": params.a,
+            "b": params.b,
+            "c": params.c,
+            "w": params.w,
+            "b_slope": params.b_slope,
+            "c_slope": params.c_slope,
+        },
         "rating": rating,
         "fit": {
             "date": date.today().isoformat(),

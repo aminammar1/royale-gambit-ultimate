@@ -128,3 +128,11 @@ def test_data_copies_match_contracts() -> None:
     for tsv in sorted((CONTRACTS / "fixtures" / "openings").glob("*.tsv")):
         assert (data / "openings" / tsv.name).read_bytes() == tsv.read_bytes(), tsv.name
     assert (data / "calibration.json").read_bytes() == (FIXTURES / "calibration.json").read_bytes()
+
+
+def test_move_accuracy_follows_the_movers_rating() -> None:
+    # The same 20-point loss on the fit-v3 curve (hand-computed; grading.test.ts checks the same).
+    p = Params(a=90.0, b=0.09, c=16.0, w=0.2, b_slope=0.2, c_slope=0.3)
+    got = [grading.move_accuracy(60, 40, p, r) for r in (None, 1500, 2500, 500)]
+    assert got == pytest.approx([30.8769, 30.8769, 31.1793, 32.5235], abs=1e-4)
+    assert grading.move_accuracy(40, 60, p, 500) == 100.0
