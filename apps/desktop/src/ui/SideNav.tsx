@@ -80,13 +80,13 @@ export function SideNav() {
       }`}
     >
       <div className={`flex items-center ${rail ? "flex-col gap-2" : "gap-2.5 pl-0.5"}`}>
-        <img src={logo} alt="Royale Gambit" className="size-9 shrink-0 object-contain" draggable={false} />
+        <img src={logo} alt="Royale Gambit" className="size-10 shrink-0 object-contain" draggable={false} />
         {!rail && (
           <div className="min-w-0 flex-1">
-            <p className="truncate font-masthead text-[length:var(--text-md)] leading-tight font-black">
+            <p className="truncate font-masthead text-[length:var(--text-lg)] leading-tight font-black">
               Royale Gambit
             </p>
-            <p className="mt-0.5 truncate font-label text-[0.625rem] tracking-[0.12em] text-ink-2 uppercase">
+            <p className="mt-0.5 truncate font-label text-[0.6875rem] tracking-[0.12em] text-ink-2 uppercase">
               {edition === "day" ? "Day" : "Night"} edition
             </p>
           </div>
@@ -98,9 +98,9 @@ export function SideNav() {
             aria-label={choice ? "Widen the nav" : "Narrow the nav"}
             aria-keyshortcuts="Control+B"
             title={`${choice ? "Widen" : "Narrow"} the nav (Ctrl B)`}
-            className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius)] text-ink-2 transition-colors duration-150 hover:bg-ink/[0.045] hover:text-ink"
+            className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius)] text-ink-2 transition-colors duration-150 hover:bg-ink/[0.045] hover:text-ink"
           >
-            <Toggle aria-hidden size={18} strokeWidth={1.5} />
+            <Toggle aria-hidden size={20} strokeWidth={1.5} />
           </button>
         )}
       </div>
@@ -112,7 +112,7 @@ export function SideNav() {
             gi > 0 && <div aria-hidden className="mx-3 my-2 h-px shrink-0 bg-rule" />
           ) : (
             <p
-              className={`label flex h-6 shrink-0 items-end px-2.5 pb-1.5 text-[0.625rem] text-ink-2 ${gi ? "mt-3" : ""}`}
+              className={`label flex h-7 shrink-0 items-end px-3 pb-1.5 text-[0.6875rem] text-ink-2 ${gi ? "mt-3" : ""}`}
             >
               {group}
             </p>
@@ -135,7 +135,7 @@ export function SideNav() {
                     onBlur={() => setTip(undefined)}
                     className={({ isActive }) =>
                       `group relative flex items-center rounded-[var(--radius)] transition-colors duration-150 ${
-                        rail ? "h-10 justify-center" : "h-9 gap-3 px-2.5"
+                        rail ? "h-11 justify-center" : "h-[2.625rem] gap-3.5 px-3"
                       } ${isActive ? "text-ink" : "text-ink-2 hover:bg-ink/[0.045] hover:text-ink"}`
                     }
                   >
@@ -149,13 +149,11 @@ export function SideNav() {
                             className="absolute inset-0 rounded-[var(--radius)] bg-paper-2 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:bg-ink"
                           />
                         )}
-                        <Icon aria-hidden size={18} strokeWidth={1.5} className="relative shrink-0" />
+                        <Icon aria-hidden size={20} strokeWidth={1.5} className="relative shrink-0" />
                         {!rail && (
                           <>
-                            <span className="relative font-label text-[length:var(--text-sm)] font-medium">
-                              {label}
-                            </span>
-                            <span className="numeric relative ml-auto text-[0.6875rem] text-ink-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
+                            <span className="relative font-label text-[0.9375rem] font-medium">{label}</span>
+                            <span className="numeric relative ml-auto text-[length:var(--text-xs)] text-ink-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
                               {shortcut(section)}
                             </span>
                           </>

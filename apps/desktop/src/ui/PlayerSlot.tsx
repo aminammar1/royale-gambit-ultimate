@@ -35,14 +35,14 @@ export function PlayerSlot({ rail }: { rail: boolean }) {
       title={signedIn ? "Account settings" : "Sign in"}
       aria-label={rail ? `${name}, ${line}` : undefined}
       className={`group flex items-center rounded-[var(--radius)] transition-colors duration-150 hover:bg-ink/[0.045] ${
-        rail ? "justify-center py-1" : "h-12 gap-2.5 px-2"
+        rail ? "justify-center py-1" : "h-14 gap-3 px-2"
       }`}
     >
       {/* The flag fills its frame, like a printed flag tile; the country code is its tooltip. */}
       <span
         title={card ? alpha3 : undefined}
         aria-hidden
-        className="flex h-6 w-9 shrink-0 items-center justify-center overflow-hidden border border-ink-2 group-hover:border-ink"
+        className="flex h-7 w-10 shrink-0 items-center justify-center overflow-hidden border border-ink-2 group-hover:border-ink"
       >
         {card ? (
           <Flag code={card.country} fill />
@@ -52,8 +52,8 @@ export function PlayerSlot({ rail }: { rail: boolean }) {
       </span>
       {!rail && (
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="truncate font-masthead text-[0.9375rem] leading-tight font-bold">{name}</span>
-          <span className="numeric truncate text-[0.6875rem] text-ink-2 group-hover:text-ink">{line}</span>
+          <span className="truncate font-masthead text-[length:var(--text-md)] leading-tight font-bold">{name}</span>
+          <span className="numeric truncate text-[length:var(--text-xs)] text-ink-2 group-hover:text-ink">{line}</span>
         </span>
       )}
     </Link>

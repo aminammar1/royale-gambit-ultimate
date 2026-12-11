@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect } from "react";
 import { CHAMPIONS } from "../app/champions";
@@ -6,7 +6,7 @@ import { useRotating } from "../app/useRotating";
 import { Portrait } from "./Portrait";
 
 const control =
-  "flex h-7 w-5 items-center justify-center rounded-[var(--radius)] text-ink-2 transition-colors duration-150 hover:bg-ink/[0.045] hover:text-ink";
+  "flex h-8 w-6 items-center justify-center rounded-[var(--radius)] text-ink-2 transition-colors duration-150 hover:bg-ink/[0.045] hover:text-ink";
 const EVERY_MS = 7000;
 const EASE = [0.2, 0, 0, 1] as const;
 
@@ -24,8 +24,8 @@ function usePreloadedPortraits() {
 
 /**
  * Nav widget: the world champions in turn, one framed portrait every few seconds, on one compact
- * row. It holds while the pointer or focus is on it, and Pause stops it. On the rail, the portrait
- * alone, which steps on a click.
+ * row. It holds while the pointer or focus is on it, and a click on the portrait pauses it. On the
+ * rail, the portrait alone, which steps on a click.
  */
 export function HallOfChampions({ rail }: { rail: boolean }) {
   const reduce = useReducedMotion();
@@ -66,42 +66,46 @@ export function HallOfChampions({ rail }: { rail: boolean }) {
           aria-label={`${champion.name}, world champion ${champion.since}. Next champion`}
           className="mx-auto flex flex-col items-center"
         >
-          {portrait("h-[2.375rem] w-[1.875rem]")}
+          {portrait("h-[2.875rem] w-[2.375rem]")}
         </button>
       ) : (
-        <div className="flex items-center gap-2.5">
-          {portrait("h-[2.625rem] w-[2.125rem]")}
-          <div className="min-w-0 flex-1" aria-live={paused ? "polite" : "off"}>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div key={champion.no} {...caption}>
-                <p className="truncate font-label text-[0.625rem] tracking-[0.12em] text-ink-2 uppercase">
-                  No. {champion.no} · {champion.since}
-                </p>
-                <p className="mt-0.5 truncate font-masthead text-[0.9375rem] leading-tight font-bold">
-                  {champion.short}
-                </p>
-              </motion.div>
-            </AnimatePresence>
-          </div>
-          <button type="button" onClick={() => step(-1)} aria-label="Previous champion" className={control}>
-            <ChevronLeft aria-hidden size={15} strokeWidth={1.5} />
-          </button>
-          <button type="button" onClick={() => step(1)} aria-label="Next champion" className={control}>
-            <ChevronRight aria-hidden size={15} strokeWidth={1.5} />
-          </button>
+        <div className="flex items-center gap-3">
+          {/* The portrait is the pause: one control fewer on the row, as the board draws it. */}
           <button
             type="button"
             onClick={togglePaused}
             aria-label={paused ? "Play the champions" : "Pause the champions"}
             aria-pressed={paused}
-            className={control}
+            title={paused ? "Paused. Click to go on" : "Click to pause"}
+            className="group relative shrink-0"
           >
-            {paused ? (
-              <Play aria-hidden size={12} strokeWidth={1.5} />
-            ) : (
-              <Pause aria-hidden size={12} strokeWidth={1.5} />
+            {portrait("h-[3.375rem] w-[2.75rem]")}
+            {paused && (
+              <span aria-hidden className="absolute right-0.5 bottom-0.5 bg-paper px-0.5 text-ink">
+                <Pause size={10} strokeWidth={2} />
+              </span>
             )}
           </button>
+          <div className="min-w-0 flex-1" aria-live={paused ? "polite" : "off"}>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div key={champion.no} {...caption}>
+                <p className="truncate font-label text-[0.6875rem] tracking-[0.12em] text-ink-2 uppercase">
+                  No. {champion.no} · {champion.since}
+                </p>
+                <p className="mt-0.5 truncate font-masthead text-[length:var(--text-md)] leading-tight font-bold">
+                  {champion.short}
+                </p>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+          <div className="flex shrink-0">
+            <button type="button" onClick={() => step(-1)} aria-label="Previous champion" className={control}>
+              <ChevronLeft aria-hidden size={16} strokeWidth={1.5} />
+            </button>
+            <button type="button" onClick={() => step(1)} aria-label="Next champion" className={control}>
+              <ChevronRight aria-hidden size={16} strokeWidth={1.5} />
+            </button>
+          </div>
         </div>
       )}
     </section>
