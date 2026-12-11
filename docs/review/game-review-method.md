@@ -1,7 +1,7 @@
 ---
 title: "How Royale Gambit grades a game"
 subtitle: "The game review: winning chances, move classes, accuracy and game rating"
-date: "December 2026 · method fit-v2"
+date: "December 2026 · method fit-v3"
 ---
 
 # What this document covers
@@ -142,11 +142,20 @@ A(\ell) =
 \end{cases}
 $$
 
-With the constants this version uses (section 6):
+$b$ and $c$ depend on the mover's rating $R$ (method `fit-v3`, section 6.6):
+
+$$
+b(R) = b \cdot \max\!\left(0.2,\ 1 + s_b \tfrac{R - 1500}{1000}\right), \qquad
+c(R) = c \cdot \max\!\left(0,\ 1 + s_c \tfrac{R - 1500}{1000}\right)
+$$
+
+Without a rating (a pasted position, an unrated game) the 1500 curve is used. With the constants this version uses (section 6):
 
 | Loss $\ell$ | 0 | 2 | 5 | 10 | 20 | 40 |
 |---|---|---|---|---|---|---|
-| Accuracy $A$ | 100 | 91.7 | 73.9 | 53.2 | 31.5 | 19.1 |
+| $A$ at 800 | 100 | 87.8 | 70.5 | 50.3 | 29.2 | 17.2 |
+| $A$ at 1500, or no rating | 100 | 90.4 | 71.5 | 50.5 | 30.4 | 20.7 |
+| $A$ at 2400 | 100 | 93.9 | 73.1 | 51.5 | 33.1 | 25.8 |
 
 The exponential shape is deliberate. The step from a perfect move to a slightly worse one is the step that separates strong play from good play, so it should cost the most. Beyond a certain loss the position is changed anyway, and losing more says little more about the player.
 
@@ -245,6 +254,10 @@ Two forms of the rating line were compared on the same held-out fits: $r_1$ fitt
 
 | Constant | Value |
 |---|---|
+The constants of `fit-v2` (2026-12-08); section 6.6 gives those of `fit-v3`, in use since 2026-12-11.
+
+| Constant | Value |
+|---|---|
 | $a$ | 89.84 |
 | $b$ | 0.0899 |
 | $c$ | 16.60 |
@@ -286,7 +299,45 @@ uv run python scripts/calibrate.py --analysis http://analysis:8084 \
     --cache cache.json --out calibration.json --per-user 30 name1 name2:300 ...
 ```
 
-`name:count` takes more games from one player. The searches of the 828 games of section 6.4 are kept outside git in `data/raw/review-calibration-cache.json` (24 MB): pass it as `--cache` and only new games cost engine time. The result goes to `contracts/fixtures/review/calibration.json` and its copy in `src/service/data/`; a test keeps the two equal.
+`name:count` takes more games from one player. To try a formula on the cached games alone (no archive, no engine), add `--cached`; `scripts/experiments.py` measures several shapes side by side the same way (section 6.6). The searches of the 828 games of section 6.4 are kept outside git in `data/raw/review-calibration-cache.json` (24 MB): pass it as `--cache` and only new games cost engine time. The result goes to `contracts/fixtures/review/calibration.json` and its copy in `src/service/data/`; a test keeps the two equal.
+
+## 6.6 fit-v3: the curve follows the mover's rating
+
+Six changes were tried on the same 828 games, each fitted and measured with each player held out, as above (`scripts/experiments.py`, cached searches, no engine time). The error of `fit-v2` refitted there is 4.57, as in section 6.4, so the numbers compare directly.
+
+| Change | Accuracy error | Kept |
+|---|---|---|
+| None (`fit-v2`) | 4.57 | |
+| Win % slope $k$ following the two players' mean rating | 4.53 | no |
+| Win % slope $k$ following the mover's rating | 4.53 | no |
+| Book moves scored 100 | 4.58 | no |
+| The second of two blunders in a row weighed less | 4.57 | no (the fit put the weight back at 1) |
+| $b$ following the mover's rating | 4.54 | no |
+| **$b$ and $c$ following the mover's rating** | **4.20** | **yes** |
+
+The win % curve that depends on rating (section 8, the first idea) barely moved the error and made 800–1199 worse (9.18), so the win % curve stays one for everyone. Moving the move-accuracy curve with the mover's rating did help, once its floor $c$ could move too. The fit gives a stronger player a little more for the same loss and a higher floor: the reference grades strong players' games more generously than one curve can. It is what the reference does, not a principle of chess, which is why it is fitted and not chosen.
+
+| Constant | Value |
+|---|---|
+| $a$ | 87.39 |
+| $b$, $s_b$ | 0.1031, 0.179 |
+| $c$, $s_c$ | 19.33, 0.332 |
+| $w$ | 0.19 |
+| $r_0,\ r_1,\ r_2$ | 67.7, 0.961, 9.94 |
+| Accuracy error, each player held out | 4.20 points per player per game (`fit-v2`: 4.57) |
+| Game rating error, each player held out | 157 rating points (`fit-v2`: 153) |
+
+| Rating band | Sides | Accuracy error | Before | Game rating error | Before |
+|---|---|---|---|---|---|
+| under 800 | 91 | 6.52 | 7.27 | 151 | 149 |
+| 800–1199 | 97 | 9.11 | 8.58 | 181 | 186 |
+| 1200–1599 | 543 | 5.38 | 5.39 | 202 | 187 |
+| 1600–1999 | 18 | 3.37 | 3.63 | 194 | 180 |
+| 2000–2399 | 180 | 3.90 | 4.51 | 89 | 86 |
+| 2400–2799 | 168 | 3.21 | 3.73 | 96 | 98 |
+| 2800 and up | 559 | 2.25 | 2.95 | 151 | 153 |
+
+What it costs: 800–1199 is half a point worse, and the game rating is 4 points worse overall (it is read from the accuracy gap, which now moves with both ratings). Every other band is closer. The thin bands (800–1199 and 1600–1999) are still where more players would help most.
 
 # 7. A worked example
 
@@ -295,7 +346,7 @@ White is at +0.50 and plays a move after which the engine says −1.20.
 - Before: $W(+50) = 54.6$, White's win %.
 - After: $W(-120) = 39.1$.
 - Loss: $\ell = 54.6 - 39.1 = 15.5$ points, between 10 and 20: a **Mistake**.
-- Move accuracy: $A(15.5) = a \cdot e^{-15.5\,b} + c = 38.9$.
+- Move accuracy, for a player at 1500 or with no rating: $A(15.5) = a \cdot e^{-15.5\,b} + c = 37.0$.
 
 Had the engine's second line been −3.00 for White ($W = 24.9$) while the best kept +0.50, the best move would have been the only good one: $54.6 - 24.9 = 29.7 \ge 10$. Playing it would have been **Great**.
 
@@ -303,7 +354,7 @@ Had the engine's second line been −3.00 for White ($W = 24.9$) while the best 
 
 The method is honest about what it does not know.
 
-- **One curve for every player.** The win % curve is the same at 800 and at 2400, but a +2 position is far easier to win at 2400. A curve that depends on the players' ratings would grade a beginner's slip more kindly and a master's more strictly.
+- **One win % curve for every player.** The win % curve is the same at 800 and at 2400, though a +2 position is far easier to win at 2400. A curve that follows the ratings was tried and did not help (section 6.6); the move-accuracy curve follows the mover's rating instead. Stockfish's own win/draw/loss estimate, which knows nothing of the players either, needs a new search of the games (the cache has none) and is the next thing to try.
 - **Depth 18.** Deep tactics, past about nine moves each, are out of sight. A sacrifice whose point lies deeper is graded as the engine sees it at depth 18.
 - **Two lines.** Great looks only at the second-best move. A third line would tell an only move from one of two good ones more surely.
 - **The sacrifice test is local.** "Left to be taken" judges the piece by who attacks and defends it, not by a full exchange calculation. A static exchange evaluation over every capture on the square would catch the rare offer it misses and drop the rare one it wrongly counts.

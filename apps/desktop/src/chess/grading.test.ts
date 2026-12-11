@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   gameRating,
   grade,
+  moveAccuracy,
   phase,
   positionScore,
   pyRound,
@@ -142,5 +143,14 @@ describe("the review math, against the review service's golden cases", () => {
 
   it("keeps the calibration equal to the review service's", () => {
     expect(JSON.parse(calibrationCopy)).toEqual(JSON.parse(calibrationRaw));
+  });
+});
+
+describe("the move-accuracy curve", () => {
+  it("follows the mover's rating (the review service's test checks the same numbers)", () => {
+    const p: Params = { a: 90, b: 0.09, c: 16, w: 0.2, b_slope: 0.2, c_slope: 0.3 };
+    const got = [null, 1500, 2500, 500].map((r) => moveAccuracy(60, 40, p, r));
+    [30.8769, 30.8769, 31.1793, 32.5235].forEach((want, i) => expect(got[i]).toBeCloseTo(want, 4));
+    expect(moveAccuracy(40, 60, p, 500)).toBe(100);
   });
 });
