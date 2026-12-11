@@ -12,7 +12,7 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | **Platform** | Monorepo, contracts, gateway, auth | P1–P2 | ☑ |
 | **v1.0** | Train: board, local game, analysis, review, puzzles, profile | M0–M7 | ◐ (M3 variations, rest of M7 left) |
 | **v1.1** | Library: import and search games | M8–M9 | ☑ (built before v1.0) |
-| **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ☐ |
+| **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.0 out; colours wait on the Windows test) |
 | **v1.3** | Bots | M10 | ☐ |
 | **v1.4** | Connected: Lichess and Chess.com sign-in, opening explorer | M11–M12 | ☐ |
 | **v1.5** | Lessons: Learn and YouTube mode | M13–M14 | ☐ |
@@ -35,7 +35,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - **Left for v1.0, in the suggested order:**
   1. M3 variations (main line plus one level of side lines).
   2. The rest of M7.
-- **Next (Amine, 2026-12-11): v1.2 Polish,** a fix release after v1.0.1 (below).
+- **v1.2 Polish (2026-12-11):** v1.2.0 tagged with the screens, start screen, sidebar, Library pages and accuracy; the colours wait on the Windows test (below).
 - **After v1.0:** M10 bots, M11 Chess.com, M13–M18.
 
 ---
@@ -204,6 +204,14 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Library in separate pages:** My games, Databases and Players, with Import as a side panel, from a new design board, in place of one page with a shelf, cards and a right column.
 - **Accuracy:** a win% curve that depends on the players' ratings, Book moves scored 100, a softer second blunder in a row, more players in 1600–1999; each kept only if the held-out error drops (`docs/review/game-review-method.md` §6.5). The review and the live accuracy change together (ADR-08).
 **Accept:** screenshots of every page across the screen sizes in both editions; the colours match between dev, the AppImage and Windows; the held-out errors before and after each accuracy change; the Windows installer tested at 125% or 150%.
+
+*Built 2026-12-11, tagged v1.2.0:*
+- **Screens:** the window opens maximized when 1440×900 does not fit the monitor (1080p at 125% or 150%); pages stop at 120 rem on ultrawide screens; Analysis and Settings stack below 1024 px; checked at 768×1024, 1024×768, 1280×720, 1366×768, 3440×1440 and 5120×1440 with no sideways overflow.
+- **Start screen:** cuts 125 → 350 ms, last frame 1.2 s, portraits about 40 % smaller in seven slower rows.
+- **Sidebar** (`design/newsprint/part-left-navigation-v1.2.png`): groups Train · Archive · You, a gliding current-page mark, a rail the player chooses (Ctrl+B, kept in settings) and always below 1200 px, tooltips on the rail, Ctrl+1–8, compact champion and player rows.
+- **Library** (`design/newsprint/library-v1.2.png`): My games, Databases and Players as tabs and routes, games as rows (cards as an option), filters as chips on one sticky row, Import as a side panel with the archive's size. Left: the Players list's record and openings columns (one request a player), a database's size and last change (not in the API).
+- **Accuracy (method fit-v3):** the move-accuracy curve follows the mover's rating; held-out error 4.57 → 4.20. The win% curve by rating (4.53), Book moves at 100 (4.58) and a softer second blunder (4.57) did not help and were dropped (`docs/review/game-review-method.md` §6.6). Left: more players in 1600–1999.
+- **Left for v1.2.x:** the colours across Windows, the AppImage and dev, from Amine's Windows screenshots; the first-run edition (Day or follow the system).
 
 ---
 
