@@ -241,6 +241,10 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 
 *Planned for v2 (Amine, 2026-12-09), in no milestone yet:* **engines of the player's choice.** Settings → Engines lists the bundled Stockfish 19 (always there, the default and the fallback) and any UCI engine the player adds with the system's file picker. The Rust core runs it, needs `uciok` within about 5 s, and keeps its name and options in a local table (never synced; the web layer names an engine by id, never by path). Only the options an engine announces are set (no MultiPV: one line; no UCI_Chess960: 960 games go to Stockfish). The same work shows what the computer has (cores, the load's threads and hash), defaults Load to Light on two cores or fewer, and shows the engine's speed. **Grading always uses the bundled Stockfish** (Amine, 2026-12-09): live accuracy and offline review are fitted on its scores, so a chosen engine gives analysis lines only.
 
+*To fix for v2 (found testing the v1.0.1 AppImage on Linux, 2026-12-11):*
+1. **Colours differ from `pnpm tauri:dev`.** The AppImage bundles its own WebKitGTK (2.50, from the Ubuntu 22.04 build runner) and forces GTK's Adwaita theme (`GTK_THEME=Adwaita:dark|light`, from the desktop's colour scheme), while dev uses the system's WebKitGTK (2.54) and theme. Compare the tokens side by side in both editions, and check what Day/Night "follow the system" picks under the AppImage.
+2. **The sign-in code arrives as a plain email,** not the newspaper page (`services/auth-profile/src/main/resources/mail/sign-in-code.html`). The mail is multipart (text and HTML); find out whether the HTML part reaches Gmail (raw message, "Show original") or the test server runs an older image. The mail host name fix (PR #39) needs `auth-profile` recreated on the test server.
+
 ## M16: Deploy and operate
 - Pick the deployment target (EC2 or a simpler platform) in an ADR. Images to a registry; staging and production; secrets management; TLS; managed Postgres with backups and a tested restore; observability (traces, metrics, dashboards, alerts); auto-update channel for the desktop app; opt-in crash reporting; rollback documented.
 **Accept:** a push to main deploys to staging; production deploy needs approval; a rollback and a database restore each tested once; alerts fire on a forced failure.
@@ -256,6 +260,8 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 ---
 
 # v3.0: Mobile
+
+*Not before some months (Amine, 2026-12-11): mobile waits until the desktop versions are done.*
 
 ## M18: Mobile
 - Tauri 2 mobile targets (iOS, Android) from the same codebase; responsive board-first layouts, touch, safe areas. Local Stockfish only if it performs; otherwise the `analysis` service is the engine on mobile (this is why that service exists).
