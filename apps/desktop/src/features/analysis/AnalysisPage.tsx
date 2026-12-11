@@ -392,10 +392,10 @@ export function AnalysisPage() {
         }
       />
 
-      <div className="grid gap-y-8 py-6 [grid-template-areas:'moves_board_engine'] grid-cols-[17rem_minmax(0,1fr)_19rem] max-[1439px]:grid-cols-[minmax(0,1fr)_18rem] max-[1439px]:[grid-template-areas:'board_engine''board_moves']">
+      <div className="grid gap-y-8 py-6 [grid-template-areas:'moves_board_engine'] grid-cols-[17rem_minmax(0,1fr)_19rem] max-[1439px]:grid-cols-[minmax(0,1fr)_18rem] max-[1439px]:[grid-template-areas:'board_engine''board_moves'] max-[1023px]:grid-cols-1 max-[1023px]:[grid-template-areas:'board''engine''moves']">
         <section
           aria-label="Moves"
-          className="relative border-rule [grid-area:moves] max-[1439px]:border-l max-[1439px]:pl-6"
+          className="relative border-rule [grid-area:moves] max-[1439px]:border-l max-[1439px]:pl-6 max-[1023px]:border-l-0 max-[1023px]:pl-0"
         >
           {/* On wide windows the column is a panel as tall as the board beside it: the score sheet
               scrolls inside it and the actions sit at its foot, level with the move buttons. */}
@@ -497,9 +497,9 @@ export function AnalysisPage() {
 
         <section
           aria-label="Board"
-          className="border-rule px-6 [grid-area:board] min-[1440px]:border-x max-[1439px]:pr-6 max-[1439px]:pl-0"
+          className="border-rule px-6 [grid-area:board] min-[1440px]:border-x max-[1439px]:pr-6 max-[1439px]:pl-0 max-[1023px]:pr-0"
         >
-          <div className="mx-auto flex w-full max-w-[min(100%,calc(100vh-14rem))] items-stretch gap-3">
+          <div className="mx-auto flex w-full max-w-[min(100%,calc(100vh-17rem))] items-stretch gap-3">
             <EvalBar
               score={barLine?.score}
               wdl={barLine?.wdl}
@@ -529,7 +529,7 @@ export function AnalysisPage() {
             </div>
           </div>
 
-          <div className="mx-auto mt-4 flex max-w-[min(100%,calc(100vh-14rem))] items-center justify-between border-t border-rule pt-4">
+          <div className="mx-auto mt-4 flex max-w-[min(100%,calc(100vh-17rem))] items-center justify-between border-t border-rule pt-4">
             <div className="flex gap-2">
               <button
                 type="button"
@@ -576,7 +576,7 @@ export function AnalysisPage() {
           </div>
         </section>
 
-        <aside className="pl-5 [grid-area:engine] max-[1439px]:border-l max-[1439px]:border-rule">
+        <aside className="pl-5 [grid-area:engine] max-[1439px]:border-l max-[1439px]:border-rule max-[1023px]:border-l-0 max-[1023px]:pl-0">
           {/* Engine and Explorer, as tabs (board explorer-panel.png); the engine keeps searching either way. */}
           <div role="tablist" aria-label="Engine or explorer" className="mb-4 flex gap-6 border-b border-rule">
             {(

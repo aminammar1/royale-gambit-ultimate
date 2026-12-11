@@ -147,8 +147,8 @@ export function BoardSettingsPage() {
           </>
         }
       />
-      <div className="grid grid-cols-[25rem_minmax(0,1fr)_16rem] py-8 max-[1279px]:grid-cols-[23rem_minmax(0,1fr)] max-[1279px]:gap-y-8">
-        <section aria-labelledby="squares" className="pr-6">
+      <div className="grid grid-cols-[25rem_minmax(0,1fr)_16rem] py-8 max-[1279px]:grid-cols-[23rem_minmax(0,1fr)] max-[1279px]:gap-y-8 max-[1023px]:grid-cols-1">
+        <section aria-labelledby="squares" className="pr-6 max-[1023px]:pr-0">
           <h2 id="squares" className="border-b border-ink pb-3 font-masthead text-[length:var(--text-2xl)] font-bold">
             Square colours
           </h2>
@@ -204,7 +204,10 @@ export function BoardSettingsPage() {
           </p>
         </section>
 
-        <section aria-label="Preview" className="border-x border-rule px-6 max-[1279px]:border-r-0">
+        <section
+          aria-label="Preview"
+          className="border-x border-rule px-6 max-[1279px]:border-r-0 max-[1023px]:border-x-0 max-[1023px]:px-0"
+        >
           {/* Kept in view while the settings beside it scroll, so each change shows on it. */}
           <div className="sticky top-6 mx-auto max-w-[min(100%,calc(100vh-15rem))]">
             {game ? (
@@ -235,7 +238,10 @@ export function BoardSettingsPage() {
           </div>
         </section>
 
-        <section aria-labelledby="display" className="pl-6 max-[1279px]:col-span-2 max-[1279px]:pl-0">
+        <section
+          aria-labelledby="display"
+          className="pl-6 max-[1279px]:col-span-2 max-[1279px]:pl-0 max-[1023px]:col-span-1"
+        >
           <h2 id="display" className="border-b border-ink pb-3 font-masthead text-[length:var(--text-2xl)] font-bold">
             Display
           </h2>

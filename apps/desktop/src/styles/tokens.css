@@ -122,6 +122,8 @@
   --tracking-label: 0.06em;
   --nav-width: 15rem;
   --nav-rail: 5rem;
+  /* The widest a page grows: ultrawide screens keep it centred instead of stretching rows across. */
+  --page-max: 120rem;
 
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --duration: 180ms;
