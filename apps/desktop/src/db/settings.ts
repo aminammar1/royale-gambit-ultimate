@@ -118,6 +118,8 @@ type SettingsState = {
   /** The player's own names in their games (Lichess and Chess.com usernames): the Library opens on them. */
   myNames: string[];
   reviewed: Record<string, Reviewed>;
+  /** The nav is narrowed to its icons (the button at its top, or Ctrl+B). */
+  navCollapsed: boolean;
 };
 
 export const DEFAULTS: Omit<SettingsState, "loaded"> = {
@@ -136,6 +138,7 @@ export const DEFAULTS: Omit<SettingsState, "loaded"> = {
   arrowStyle: "printed",
   myNames: [],
   reviewed: {},
+  navCollapsed: false,
 };
 
 export const useSettings = create<SettingsState>(() => ({ loaded: false, ...DEFAULTS }));
@@ -210,6 +213,7 @@ export function fromRows(rows: Record<string, string>): Omit<SettingsState, "loa
     arrowStyle: ARROW_STYLES.find((a) => a === rows.board_arrow_style) ?? DEFAULTS.arrowStyle,
     myNames: namesOf(rows.library_my_names),
     reviewed: reviewedOf(rows.reviewed_games),
+    navCollapsed: rows.nav_collapsed === "on",
   };
 }
 
@@ -238,6 +242,10 @@ export const settingsDb = {
     } catch {
       useSettings.setState({ loaded: true });
     }
+  },
+  setNavCollapsed: (collapsed: boolean) => {
+    useSettings.setState({ navCollapsed: collapsed });
+    void save("nav_collapsed", collapsed ? "on" : "off");
   },
   setBoardTheme: (theme: BoardTheme) => {
     useSettings.setState({ boardTheme: theme });
