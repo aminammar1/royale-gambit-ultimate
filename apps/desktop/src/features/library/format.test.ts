@@ -141,10 +141,10 @@ describe("an import that found nothing, and one over the board", () => {
 
 describe("the catalogue's count and a card's ratings", () => {
   it("says how many match, and how many of them are shown", () => {
-    expect(countLabel(30, 1284)).toBe("30 of 1,284 cards");
-    expect(countLabel(7, 7)).toBe("7 cards");
-    expect(countLabel(1, 1)).toBe("1 card");
-    expect(countLabel(0, 0)).toBe("0 cards");
+    expect(countLabel(30, 1284)).toBe("30 of 1,284 games");
+    expect(countLabel(7, 7)).toBe("7 games");
+    expect(countLabel(1, 1)).toBe("1 game");
+    expect(countLabel(0, 0)).toBe("0 games");
   });
 
   it("prints White's rating first, and leaves the line empty when neither is known", () => {
