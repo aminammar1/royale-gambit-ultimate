@@ -10,7 +10,21 @@ import { editionDate } from "./editionDate";
 import { CHAMPION_QUOTES } from "./quotes";
 
 const EASE = [0.2, 0, 0, 1] as const;
-const CUT_MS = 125;
+// Tuning: how long each champion holds in the newsreel, and how long the last one stays.
+const CUT_MS = 350;
+const LAST_MS = 1200;
+// The poster wall: a portrait's size, and the rows, each a starting champion and the seconds a
+// full pass (half the strip) takes. Each row drifts at about 60% of v1.0.1's speed.
+const WALL_PORTRAIT = "h-[16vh] w-[12.8vh]";
+const WALL_ROWS: ReadonlyArray<{ from: number; seconds: number }> = [
+  { from: 0, seconds: 250 },
+  { from: 3, seconds: 200 },
+  { from: 6, seconds: 290 },
+  { from: 9, seconds: 220 },
+  { from: 12, seconds: 270 },
+  { from: 15, seconds: 210 },
+  { from: 17, seconds: 260 },
+];
 const SERVER_LINE = {
   checking: "Calling the server…",
   reachable: "Server online",
@@ -45,7 +59,7 @@ function Newsreel({ onDone }: { onDone: () => void }) {
         return;
       }
       setIndex(i);
-      timer = setTimeout(() => cut(i + 1), i === CHAMPIONS.length - 1 ? 600 : CUT_MS);
+      timer = setTimeout(() => cut(i + 1), i === CHAMPIONS.length - 1 ? LAST_MS : CUT_MS);
     };
     void preloadPortraits().then(() => cut(0));
     return () => {
@@ -94,7 +108,10 @@ function Newsreel({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** One row of the poster wall: the champions, twice over, sliding one way or the other. */
+/**
+ * One row of the poster wall, sliding one way or the other. The strip is two equal halves (the
+ * marquee moves it by one half), each the champions twice, so it outruns a 5120 px ultrawide window.
+ */
 function Row({ champions, seconds, reverse }: { champions: readonly Champion[]; seconds: number; reverse?: boolean }) {
   return (
     <div className="overflow-hidden">
@@ -102,8 +119,8 @@ function Row({ champions, seconds, reverse }: { champions: readonly Champion[]; 
         className="flex w-max gap-3 motion-reduce:animate-none"
         style={{ animation: `marquee ${seconds}s linear infinite${reverse ? " reverse" : ""}` }}
       >
-        {[...champions, ...champions].map((c, i) => (
-          <Portrait key={`${c.no}-${i}`} champion={c} className="h-[26vh] w-[20vh] shrink-0" />
+        {[...champions, ...champions, ...champions, ...champions].map((c, i) => (
+          <Portrait key={`${c.no}-${i}`} champion={c} className={`${WALL_PORTRAIT} shrink-0`} />
         ))}
       </div>
     </div>
@@ -139,15 +156,14 @@ function TitlePage({ ready, onStart }: { ready: boolean; onStart: () => void }) 
       exit={reduce ? undefined : { opacity: 0 }}
       transition={{ duration: 0.24, ease: EASE }}
     >
-      {/* The poster wall: four rows, tilted, larger than the window so no edge shows. */}
+      {/* The poster wall: rows of small portraits, tilted, larger than the window so no edge shows. */}
       <div
         aria-hidden
         className="absolute inset-[-20%] flex -rotate-[7deg] flex-col justify-center gap-3 opacity-[0.55] grayscale [[data-edition=night]_&]:opacity-[0.4]"
       >
-        <Row champions={CHAMPIONS} seconds={120} />
-        <Row champions={rotated(5)} seconds={95} reverse />
-        <Row champions={rotated(10)} seconds={140} />
-        <Row champions={rotated(14)} seconds={105} reverse />
+        {WALL_ROWS.map(({ from, seconds }, i) => (
+          <Row key={from} champions={rotated(from)} seconds={seconds} reverse={i % 2 === 1} />
+        ))}
       </div>
       {/* The paper washes in: solid behind the words, the portraits clear at the edges. */}
       <div
