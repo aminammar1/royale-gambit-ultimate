@@ -1,0 +1,29 @@
+name: Feature request
+description: An idea for the app.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The situation and what is missing or hard today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How it could work. Pictures or links to other apps that do it well help.
+  - type: dropdown
+    id: section
+    attributes:
+      label: Section
+      options:
+        - Home
+        - Play
+        - Analysis
+        - Review
+        - Puzzles
+        - Library
+        - Settings or Profile
+        - Something new

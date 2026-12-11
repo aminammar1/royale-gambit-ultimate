@@ -1,0 +1,23 @@
+name: Accessibility barrier
+description: Something you cannot use, or can use only with difficulty.
+labels: [accessibility]
+body:
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What stops you
+      description: The page, what you tried to do, and what happened.
+    validations:
+      required: true
+  - type: input
+    id: assistive
+    attributes:
+      label: Assistive technology
+      description: e.g. NVDA, Orca, VoiceOver, keyboard only, magnifier, switch access.
+  - type: input
+    id: system
+    attributes:
+      label: System and app version
+      placeholder: "Windows 11, 1.2.0"
+    validations:
+      required: true

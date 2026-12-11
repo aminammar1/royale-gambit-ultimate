@@ -129,6 +129,11 @@ The app talks to the local gateway at `http://localhost:8080`. Sign-in codes sen
 
 Contributions are welcome: bug reports, ideas and pull requests. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to start, the house rules and the checks to run.
 
+- Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+- Security problems are reported privately, as [`SECURITY.md`](SECURITY.md) explains, never in a public issue.
+- What the app does for accessibility, and what it does not do yet: [`ACCESSIBILITY.md`](ACCESSIBILITY.md).
+- Issues use forms: bug report, feature request or accessibility barrier.
+
 ---
 
 ## Licence
