@@ -6,7 +6,7 @@ import { useRotating } from "../app/useRotating";
 import { Portrait } from "./Portrait";
 
 const control =
-  "flex h-8 w-6 items-center justify-center rounded-[var(--radius)] text-ink-2 transition-colors duration-150 hover:bg-ink/[0.045] hover:text-ink";
+  "flex h-8 w-6 items-center justify-center rounded-[var(--radius)] text-ink-2 hover:bg-ink/[0.045] hover:text-ink";
 const EVERY_MS = 7000;
 const EASE = [0.2, 0, 0, 1] as const;
 

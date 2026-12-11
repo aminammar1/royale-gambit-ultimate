@@ -1,5 +1,4 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
 import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
 import { NavLink, useNavigate } from "react-router";
 import logo from "../assets/logo.png";
@@ -49,7 +48,7 @@ function useShortcuts() {
   }, [navigate]);
 }
 
-type Tip = { label: string; key: string; top: number };
+type Tip = { label: string; top: number };
 
 /**
  * Left nav, grouped Train · Archive · You. The current page's paper-2 fill and ink bar glide from
@@ -60,15 +59,13 @@ export function SideNav() {
   const choice = useSettings((s) => s.navCollapsed);
   const narrow = useNarrow();
   const rail = choice || narrow;
-  const reduce = useReducedMotion();
   const edition = useEdition();
   const [tip, setTip] = useState<Tip>();
   useShortcuts();
 
-  const shortcut = (s: Section) => `Ctrl ${SECTIONS.indexOf(s) + 1}`;
   const showTip = (s: Section) => (event: { currentTarget: HTMLElement }) => {
     const box = event.currentTarget.getBoundingClientRect();
-    setTip({ label: s.label, key: shortcut(s), top: box.top + box.height / 2 });
+    setTip({ label: s.label, top: box.top + box.height / 2 });
   };
   const Toggle = choice ? PanelLeftOpen : PanelLeftClose;
 
@@ -97,8 +94,8 @@ export function SideNav() {
             onClick={() => settingsDb.setNavCollapsed(!choice)}
             aria-label={choice ? "Widen the nav" : "Narrow the nav"}
             aria-keyshortcuts="Control+B"
-            title={`${choice ? "Widen" : "Narrow"} the nav (Ctrl B)`}
-            className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius)] text-ink-2 transition-colors duration-150 hover:bg-ink/[0.045] hover:text-ink"
+            title={`${choice ? "Widen" : "Narrow"} the nav`}
+            className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius)] text-ink-2 hover:bg-ink/[0.045] hover:text-ink"
           >
             <Toggle aria-hidden size={20} strokeWidth={1.5} />
           </button>
@@ -129,35 +126,30 @@ export function SideNav() {
                     end={path === "/"}
                     aria-label={rail ? label : undefined}
                     aria-keyshortcuts={`Control+${SECTIONS.indexOf(section) + 1}`}
-                    onMouseEnter={showTip(section)}
-                    onMouseLeave={() => setTip(undefined)}
-                    onFocus={showTip(section)}
-                    onBlur={() => setTip(undefined)}
+                    // The tooltip lives on the rail only: setting it re-renders the nav, which lagged the hover.
+                    {...(rail && {
+                      onMouseEnter: showTip(section),
+                      onMouseLeave: () => setTip(undefined),
+                      onFocus: showTip(section),
+                      onBlur: () => setTip(undefined),
+                    })}
                     className={({ isActive }) =>
-                      `group relative flex items-center rounded-[var(--radius)] transition-colors duration-150 ${
+                      `relative flex items-center rounded-[var(--radius)] ${
                         rail ? "h-11 justify-center" : "h-[2.625rem] gap-3.5 px-3"
                       } ${isActive ? "text-ink" : "text-ink-2 hover:bg-ink/[0.045] hover:text-ink"}`
                     }
                   >
                     {({ isActive }) => (
                       <>
+                        {/* The mark lands at once: a glide lagged behind the click while the page rendered. */}
                         {isActive && (
-                          <motion.span
-                            layoutId="nav-mark"
+                          <span
                             aria-hidden
-                            transition={reduce ? { duration: 0 } : { duration: 0.18, ease: [0.2, 0, 0, 1] }}
                             className="absolute inset-0 rounded-[var(--radius)] bg-paper-2 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:bg-ink"
                           />
                         )}
                         <Icon aria-hidden size={20} strokeWidth={1.5} className="relative shrink-0" />
-                        {!rail && (
-                          <>
-                            <span className="relative font-label text-[0.9375rem] font-medium">{label}</span>
-                            <span className="numeric relative ml-auto text-[length:var(--text-xs)] text-ink-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
-                              {shortcut(section)}
-                            </span>
-                          </>
-                        )}
+                        {!rail && <span className="relative font-label text-[0.9375rem] font-medium">{label}</span>}
                       </>
                     )}
                   </NavLink>
@@ -181,7 +173,6 @@ export function SideNav() {
           className="pointer-events-none fixed left-[calc(var(--nav-rail)-0.25rem)] z-50 flex -translate-y-1/2 items-center gap-2.5 rounded-[var(--radius)] bg-ink px-2.5 py-1.5 font-label text-[length:var(--text-sm)] font-medium whitespace-nowrap text-paper"
         >
           {tip.label}
-          <span className="numeric text-[0.6875rem] opacity-70">{tip.key}</span>
         </div>
       )}
     </nav>

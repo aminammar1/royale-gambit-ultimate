@@ -34,7 +34,7 @@ export function PlayerSlot({ rail }: { rail: boolean }) {
       to={signedIn ? "/settings" : "/sign-in"}
       title={signedIn ? "Account settings" : "Sign in"}
       aria-label={rail ? `${name}, ${line}` : undefined}
-      className={`group flex items-center rounded-[var(--radius)] transition-colors duration-150 hover:bg-ink/[0.045] ${
+      className={`group flex items-center rounded-[var(--radius)] hover:bg-ink/[0.045] ${
         rail ? "justify-center py-1" : "h-14 gap-3 px-2"
       }`}
     >
