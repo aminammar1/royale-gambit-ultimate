@@ -56,7 +56,12 @@ async function search(startFen: string, moves: readonly string[], signal: AbortS
   return result.lines.map(({ score, pv }) => ({ score, pv }));
 }
 
-const elo = (tag: string | undefined) => (tag && /^\d+$/.test(tag) ? Number(tag) : null);
+/** A rating tag as the review service reads it (api.py `_elo`): 1 to 3999, else none; a move's
+ * accuracy depends on it, so both must agree. */
+export const elo = (tag: string | undefined) => {
+  const n = tag && /^\d+$/.test(tag) ? Number(tag) : 0;
+  return n > 0 && n < 4000 ? n : null;
+};
 
 /**
  * Live accuracy (ADR-08, amended 2026-12-09): the game's positions are searched in order on the
@@ -108,17 +113,20 @@ export function useLiveReview(game: Game, enabled: boolean, book: OpeningTable |
     }
     if (!loadedLine.has(game.headers)) loadedLine.set(game.headers, signature);
     const drawn = game.headers.Result === "1/2-1/2" && loadedLine.get(game.headers) === signature;
+    const elos: [number | null, number | null] = [elo(game.headers.WhiteElo), elo(game.headers.BlackElo)];
+    // The ratings are in the key: a move's accuracy depends on its mover's rating.
+    const graded = `${game.startFen}|${elos.join()}`;
     let same = 0;
-    const before = lastGraded.get(game.startFen) ?? [];
+    const before = lastGraded.get(graded) ?? [];
     while (same < before.length && same < positions.length - 1 && before[same].uci === moves[same]) same++;
     // The last move kept is graded again: a draw claim after it can change it.
     const known = before.slice(0, Math.max(0, same - 1));
-    const plies = grade(game.startFen, moves, positions, calibration.accuracy, { drawn, book, known });
+    const plies = grade(game.startFen, moves, positions, calibration.accuracy, { drawn, book, known, elos });
     lastGraded.clear();
-    lastGraded.set(game.startFen, plies);
+    lastGraded.set(graded, plies);
     const summary = summarize(game.startFen, plies, positions, calibration.accuracy, calibration.rating, {
       drawnAt: drawn && positions.length === moves.length + 1 ? moves.length : undefined,
-      elos: [elo(game.headers.WhiteElo), elo(game.headers.BlackElo)],
+      elos,
     });
     return {
       plies,

@@ -61,7 +61,8 @@ def grade(row: dict[str, Any], positions: list[Any]) -> tuple[list[Any], dict[st
     cal = grading.calibration()
     known = [[grading.Line(ln["score"], ln["pv"]) for ln in p] for p in positions]
     drawn = row["result"] == "1/2-1/2"
-    plies = grading.grade(row["start_fen"], row["moves"], known, cal.accuracy, drawn)
+    elos = (row.get("white_elo"), row.get("black_elo"))
+    plies = grading.grade(row["start_fen"], row["moves"], known, cal.accuracy, drawn, elos)
     summary = grading.summarize(
         row["start_fen"],
         plies,
@@ -69,7 +70,7 @@ def grade(row: dict[str, Any], positions: list[Any]) -> tuple[list[Any], dict[st
         cal.accuracy,
         cal.rating,
         len(row["moves"]) if drawn else None,
-        (row.get("white_elo"), row.get("black_elo")),
+        elos,
         row["moves"],
     )
     return [ply_json(p) for p in plies], summary_json(summary)

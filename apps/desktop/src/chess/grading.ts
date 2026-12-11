@@ -38,7 +38,10 @@ export const PHASES = ["opening", "middlegame", "endgame"] as const;
 export type Phase = (typeof PHASES)[number];
 
 export type Line = { score: Score; pv: readonly string[] };
-export type Params = { a: number; b: number; c: number; w: number };
+/** `b_slope`, `c_slope`: how b and c move with the mover's rating, per 1000 points from 1500
+ * (method fit-v3); absent, one curve for every player. */
+export type Params = { a: number; b: number; c: number; w: number; b_slope?: number; c_slope?: number };
+type Elo = number | null;
 export type RatingParams = { r0: number; r1: number; r2: number };
 
 /** A graded move, shaped as the review contract's `Ply`. */
@@ -134,10 +137,17 @@ export function positionScore(lines: readonly Line[], board: Chess, seen: Seen, 
   return lines[0]?.score ?? { cp: 0 };
 }
 
-/** A move's accuracy from the mover's win% before and after it. */
-export function moveAccuracy(before: number, after: number, p: Params): number {
+/** A move's accuracy from the mover's win% before and after it. With the mover's rating, the
+ * curve is the rating's (docs/review/game-review-method.md §4.1); without it, the 1500 one. */
+export function moveAccuracy(before: number, after: number, p: Params, rating: Elo = null): number {
   if (after >= before) return 100;
-  return Math.max(0, Math.min(100, p.a * Math.exp(-p.b * (before - after)) + p.c));
+  let { b, c } = p;
+  if (rating !== null) {
+    const step = (rating - 1500) / 1000;
+    b *= Math.max(0.2, 1 + (p.b_slope ?? 0) * step);
+    c *= Math.max(0, 1 + (p.c_slope ?? 0) * step);
+  }
+  return Math.max(0, Math.min(100, p.a * Math.exp(-b * (before - after)) + c));
 }
 
 const pstdev = (xs: readonly number[]) => {
@@ -145,11 +155,13 @@ const pstdev = (xs: readonly number[]) => {
   return Math.sqrt(xs.reduce((a, x) => a + (x - mean) ** 2, 0) / xs.length);
 };
 
-/** Each side's game accuracy from the White-view win% of every position, the start included. */
+/** Each side's game accuracy from the White-view win% of every position, the start included.
+ * `ratings`: White's and Black's, for the move-accuracy curve. */
 export function sideAccuracies(
   wps: readonly number[],
   whiteFirst: boolean,
   params: Params,
+  ratings: [Elo, Elo] = [null, null],
 ): [number | null, number | null] {
   if (wps.length < 2) return [null, null];
   const size = Math.max(2, Math.min(8, Math.floor((wps.length - 1) / 10)));
@@ -163,7 +175,7 @@ export function sideAccuracies(
     for (let i = 0; i < wps.length - 1; i++) {
       if (((i % 2 === 0) === whiteFirst) !== white) continue;
       const [before, after] = white ? [wps[i], wps[i + 1]] : [100 - wps[i], 100 - wps[i + 1]];
-      accs.push([moveAccuracy(before, after, params), weights[i]]);
+      accs.push([moveAccuracy(before, after, params, ratings[white ? 0 : 1]), weights[i]]);
     }
     if (accs.length === 0) {
       out.push(null);
@@ -290,13 +302,19 @@ function mateClass(before: Score, after: Score, mated: boolean, moverWhite: bool
 /** Every move whose positions before and after are both known, in order. `drawn`: the game ended
  * in a draw, so a draw by claim at its last position counts. `book`: the openings table. `known`:
  * moves of the same start and positions graded before, kept as they are (a live game grades only
- * its new moves; the last move graded is to be left out, as a draw claim can change it). */
+ * its new moves; the last move graded is to be left out, as a draw claim can change it). `elos`:
+ * White's and Black's ratings, for each move's accuracy. */
 export function grade(
   startFen: string,
   moves: readonly string[],
   positions: readonly (readonly Line[])[],
   params: Params,
-  { drawn = false, book, known = [] }: { drawn?: boolean; book?: OpeningTable; known?: readonly GradedPly[] } = {},
+  {
+    drawn = false,
+    book,
+    known = [],
+    elos = [null, null],
+  }: { drawn?: boolean; book?: OpeningTable; known?: readonly GradedPly[]; elos?: [Elo, Elo] } = {},
 ): GradedPly[] {
   let board = new Chess(startFen);
   const seen: Seen = new Map([[positionKey(board.fen()), 1]]);
@@ -380,7 +398,7 @@ export function grade(
       eval_after: afterScore,
       wp_before: round2(wpBefore),
       wp_after: round2(wpAfter),
-      accuracy: round2(moveAccuracy(wpBefore, wpAfter, params)),
+      accuracy: round2(moveAccuracy(wpBefore, wpAfter, params, elos[moverWhite ? 0 : 1])),
       best: { uci: top, san: best ? best.san : move.san, score: beforeScore },
     });
     prev = move;
@@ -399,7 +417,7 @@ export function summarize(
   positions: readonly (readonly Line[])[],
   params: Params,
   rating: RatingParams | null,
-  { drawnAt, elos = [null, null] }: { drawnAt?: number; elos?: [number | null, number | null] } = {},
+  { drawnAt, elos = [null, null] }: { drawnAt?: number; elos?: [Elo, Elo] } = {},
 ): Summary {
   const board = new Chess(startFen);
   const seen: Seen = new Map([[positionKey(board.fen()), 1]]);
@@ -411,7 +429,7 @@ export function summarize(
       seen.set(positionKey(board.fen()), count(seen, board.fen()) + 1);
     }
   }
-  const [whiteAcc, blackAcc] = sideAccuracies(wps, new Chess(startFen).turn() === "w", params);
+  const [whiteAcc, blackAcc] = sideAccuracies(wps, new Chess(startFen).turn() === "w", params, elos);
   const side = (color: Color, acc: number | null, other: number | null, otherElo: number | null): Side => {
     const own = plies.filter((p) => p.color === color);
     const counts = Object.fromEntries(CLASSES.map((c) => [c, own.filter((p) => p.class === c).length])) as Record<
