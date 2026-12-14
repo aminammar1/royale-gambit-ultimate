@@ -435,6 +435,7 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/ImportJob" } } }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
   /v1/imports/{id}:
     get:
