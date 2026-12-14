@@ -11,6 +11,8 @@ const { create, follow, cancel } = vi.hoisted(() => ({
 }));
 vi.mock("../../api", () => ({ review: { create, follow, cancel }, games: { get: vi.fn() } }));
 vi.mock("../profile/myGames", () => ({ useMyGames: () => ({ list: [], loading: false }) }));
+const { reviewLocally } = vi.hoisted(() => ({ reviewLocally: vi.fn() }));
+vi.mock("./localReview", () => ({ reviewLocally }));
 
 import { MemoryRouter, Route, Routes } from "react-router";
 import { useSettings } from "../../db/settings";
@@ -183,8 +185,37 @@ describe("the Review page", () => {
     expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
   });
 
-  it("says it needs a connection when the server cannot be reached", async () => {
+  it("reviews on this computer when the review server cannot be reached", async () => {
+    for (const unreachable of [{ kind: "offline" }, { kind: "problem", status: 502, title: "Bad Gateway" }]) {
+      create.mockRejectedValue(unreachable);
+      reviewLocally.mockResolvedValue({ ...done, id: "local" });
+      renderReview();
+      expect(await screen.findByText(/Reviewed on this computer/)).toBeTruthy();
+      expect(screen.getAllByText("84.4").length).toBeGreaterThan(0);
+      expect(screen.getByRole("button", { name: "Try the server again" })).toBeTruthy();
+      cleanup();
+      reviewActions.clear();
+    }
+  });
+
+  it("reviews locally with the result the server would get: the board's when the tag is missing", async () => {
     create.mockRejectedValue({ kind: "offline" });
+    reviewLocally.mockResolvedValue({ ...done, id: "local" });
+    renderReview({ pgn: "1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8" });
+    expect(await screen.findByText(/Reviewed on this computer/)).toBeTruthy();
+    expect(reviewLocally.mock.calls[0][1]).toBe("1/2-1/2");
+  });
+
+  it("does not review locally when the server refuses the game", async () => {
+    create.mockRejectedValue({ kind: "problem", status: 422, title: "Unprocessable", detail: "Not a game" });
+    renderReview();
+    expect(await screen.findByText(/The review stopped/)).toBeTruthy();
+    expect(reviewLocally).not.toHaveBeenCalled();
+  });
+
+  it("says it needs a connection when neither the server nor this computer can review", async () => {
+    create.mockRejectedValue({ kind: "offline" });
+    reviewLocally.mockRejectedValue({ kind: "offline" });
     renderReview();
     expect(await screen.findByText(/Needs connection/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();

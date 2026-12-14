@@ -22,6 +22,7 @@ import (
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/broker"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/cache"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/config"
+	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/countries"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/explorer"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/importer"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/otbindex"
@@ -158,12 +159,26 @@ func run() error {
 		errc <- fmt.Errorf("review consumer: %w", mq.Consume(ctx, reviews.Queue, reviews.Event, 10, filer.Handle))
 	}()
 
+	// The archives' players' countries, looked up in the background once their games are filed.
+	directory := &players.Directory{Lichess: cfg.LichessURL, ChessCom: cfg.ChessComURL, UserAgent: cfg.UserAgent, Cache: answers}
+	running.Add(1)
+	go func() {
+		defer running.Done()
+		(&countries.Resolver{
+			Store:    db,
+			Lichess:  (&sites.Lichess{Base: cfg.LichessURL, UserAgent: cfg.UserAgent}).Flags,
+			ChessCom: (&sites.ChessCom{Base: cfg.ChessComURL, UserAgent: cfg.UserAgent}).Country,
+			Fide:     directory.Federation,
+			Log:      log, Idle: time.Minute,
+		}).Run(ctx)
+	}()
+
 	srv := &http.Server{
 		Addr: ":" + cfg.Port,
 		Handler: app.New(app.Options{
 			Service: cfg.ServiceName, Store: db, Broker: mq, Verifier: verifier, Log: log, MaxImport: cfg.MaxImport,
 			Explorer: explore,
-			Players:  &players.Directory{Lichess: cfg.LichessURL, ChessCom: cfg.ChessComURL, UserAgent: cfg.UserAgent, Cache: answers},
+			Players:  directory,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		// Requests live in ctx, so stopping ends the import streams instead of waiting on them.

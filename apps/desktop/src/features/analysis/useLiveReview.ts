@@ -5,7 +5,7 @@ import type { Game } from "../../chess/game";
 import { grade, summarize, type GradedPly, type Line, type Summary } from "../../chess/grading";
 import type { OpeningTable } from "../../chess/openings";
 import calibration from "../../chess/review-calibration.json";
-import { analyseLocal } from "../../engine/local";
+import { analyseLocal, type EngineSlot } from "../../engine/local";
 
 /** The game graded as far as the engine has gone: both sides' accuracy, each move's class. */
 export type LiveReview = {
@@ -36,7 +36,12 @@ const sorted = (lines: Map<number, EngineLine>): Line[] =>
   [...lines.values()].sort((a, b) => a.multipv - b.multipv).map(({ score, pv }) => ({ score, pv }));
 
 /** One position at the review's depth and lines (calibration.json), as `review` searches it. */
-async function search(startFen: string, moves: readonly string[], signal: AbortSignal): Promise<Line[]> {
+async function search(
+  startFen: string,
+  moves: readonly string[],
+  signal: AbortSignal,
+  slot: EngineSlot = "grading",
+): Promise<Line[]> {
   const { depth, multipv } = calibration;
   if (!localUnavailable) {
     const lines = new Map<number, EngineLine>();
@@ -44,7 +49,7 @@ async function search(startFen: string, moves: readonly string[], signal: AbortS
       await analyseLocal(
         { fen: startFen, moves, chess960: false, depth, multipv, load: "light" },
         { signal, onInfo: (l) => lines.set(l.multipv, l) },
-        "grading",
+        slot,
       );
       return sorted(lines);
     } catch (error) {
@@ -54,6 +59,28 @@ async function search(startFen: string, moves: readonly string[], signal: AbortS
   }
   const result = await client.analyse({ fen: startFen, moves: [...moves], depth, multipv }, { signal });
   return result.lines.map(({ score, pv }) => ({ score, pv }));
+}
+
+/** One position's lines for grading, searched once: a game graded on the Analysis page reviews at
+ * once on the Review page, and the other way round. */
+export async function gradingLines(
+  startFen: string,
+  moves: readonly string[],
+  signal: AbortSignal,
+  slot: EngineSlot,
+): Promise<Line[]> {
+  const key = keyOf(startFen, moves);
+  const known = searched.get(key);
+  if (known) return known;
+  const lines = await search(startFen, moves, signal, slot);
+  remember(key, lines);
+  return lines;
+}
+
+function remember(key: string, lines: Line[]) {
+  searched.delete(key);
+  searched.set(key, lines);
+  if (searched.size > KEEP) searched.delete(searched.keys().next().value as string);
 }
 
 /** A rating tag as the review service reads it (api.py `_elo`): 1 to 3999, else none; a move's
@@ -85,10 +112,7 @@ export function useLiveReview(game: Game, enabled: boolean, book: OpeningTable |
         const key = keyOf(game.startFen, moves.slice(0, i));
         if (searched.has(key)) continue;
         try {
-          const lines = await search(game.startFen, moves.slice(0, i), abort.signal);
-          searched.delete(key);
-          searched.set(key, lines);
-          if (searched.size > KEEP) searched.delete(searched.keys().next().value as string);
+          remember(key, await search(game.startFen, moves.slice(0, i), abort.signal));
           setFailed(undefined);
         } catch (error) {
           if (!abort.signal.aborted) setFailed({ signature, message: describeError(toApiError(error)) });

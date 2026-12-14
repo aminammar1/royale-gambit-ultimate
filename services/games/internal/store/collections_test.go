@@ -61,7 +61,7 @@ func TestDatabasesKeepTheirGamesApart(t *testing.T) {
 		t.Fatalf("rename: %+v %v", c, err)
 	}
 
-	sh, err := db.Shelves(ctx, owner, []string{"amine"})
+	sh, err := db.Shelves(ctx, owner, []string{"amine"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -111,10 +111,24 @@ func (s *Store) SaveInto(ctx context.Context, owner, collection uuid.UUID, games
 
 // Shelves counts the archive's drawers (contract: Shelves).
 type Shelves struct {
-	Archive  int          `json:"archive"`
-	Mine     []MineCount  `json:"mine"`
-	Players  []ShelfCount `json:"players"`
-	Openings []ShelfCount `json:"openings"`
+	Archive   int            `json:"archive"`
+	Mine      []MineCount    `json:"mine"`
+	Players   []ShelfPlayer  `json:"players"`
+	Countries []CountryCount `json:"countries"`
+	Openings  []ShelfCount   `json:"openings"`
+}
+
+// ShelfPlayer is a player of the archive, their games and their country (nil when not known).
+type ShelfPlayer struct {
+	Name    string  `json:"name"`
+	Games   int     `json:"games"`
+	Country *string `json:"country"`
+}
+
+// CountryCount is how many of the archive's players come from one country.
+type CountryCount struct {
+	Country string `json:"country"`
+	Players int    `json:"players"`
 }
 
 // MineCount is how many of the owner's own games one of their names has from one source.
@@ -131,8 +145,9 @@ type ShelfCount struct {
 }
 
 // Shelves counts owner's archive: their own games (names, case ignored) by source and by opening
-// family, and the players with the most games, their own names left out.
-func (s *Store) Shelves(ctx context.Context, owner uuid.UUID, names []string) (Shelves, error) {
+// family, and the players with the most games, their own names left out, with their countries;
+// country, when given, keeps that country's players only.
+func (s *Store) Shelves(ctx context.Context, owner uuid.UUID, names []string, country string) (Shelves, error) {
 	sh := Shelves{Mine: []MineCount{}}
 	lower := make([]string, len(names))
 	for i, n := range names {
@@ -165,13 +180,36 @@ func (s *Store) Shelves(ctx context.Context, owner uuid.UUID, names []string) (S
 			return sh, err
 		}
 	}
-	var err error
-	// The name each player last had, for the case to show.
-	if sh.Players, err = counts(`SELECT (array_agg(name ORDER BY at DESC))[1], count(*) FROM (
-			SELECT white AS name, sort_at AS at `+archive+` UNION ALL SELECT black, sort_at `+archive+`
-		) p WHERE NOT lower(name) = ANY($2) AND name NOT IN ('', '?')
-		GROUP BY lower(name) ORDER BY count(*) DESC, lower(name) LIMIT 40`, owner, lower); err != nil {
+	// Each player once: the name and country of their newest game that has one, for the case to show.
+	const players = `WITH players AS (
+		SELECT (array_agg(side.name ORDER BY at DESC))[1] AS name, count(*) AS games,
+			(array_agg(coalesce(f.country, u.country) ORDER BY at DESC) FILTER (WHERE coalesce(f.country, u.country) IS NOT NULL))[1] AS country
+		FROM (SELECT white AS name, sort_at AS at, source, white_fide_id AS fide ` + archive + `
+			UNION ALL SELECT black, sort_at, source, black_fide_id ` + archive + `) side ` + countryOf + `
+		WHERE NOT lower(side.name) = ANY($2) AND side.name NOT IN ('', '?')
+		GROUP BY lower(side.name))`
+	rows, err := s.pool.Query(ctx, players+` SELECT name, games, country FROM players
+		WHERE $3 = '' OR country = $3 ORDER BY games DESC, lower(name) LIMIT CASE WHEN $3 = '' THEN 40 ELSE 200 END`,
+		owner, lower, country)
+	if err != nil {
 		return sh, err
+	}
+	if sh.Players, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ShelfPlayer]); err != nil {
+		return sh, err
+	}
+	rows, err = s.pool.Query(ctx, players+` SELECT country, count(*) FROM players WHERE country IS NOT NULL
+		GROUP BY country ORDER BY count(*) DESC, country`, owner, lower)
+	if err != nil {
+		return sh, err
+	}
+	if sh.Countries, err = pgx.CollectRows(rows, pgx.RowToStructByPos[CountryCount]); err != nil {
+		return sh, err
+	}
+	if sh.Players == nil {
+		sh.Players = []ShelfPlayer{}
+	}
+	if sh.Countries == nil {
+		sh.Countries = []CountryCount{}
 	}
 	which := archive
 	args := []any{owner}

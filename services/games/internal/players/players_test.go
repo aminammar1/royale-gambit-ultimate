@@ -55,6 +55,10 @@ func sites(t *testing.T, calls *int) (*httptest.Server, *players.Directory) {
 		case "/api/fide/player/1503014":
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": 1503014, "name": "Carlsen, Magnus",
 				"photo": map[string]any{"small": srv.URL + "/img/s.webp", "medium": srv.URL + "/img/m.webp", "credit": "Someone"}})
+		case "/api/fide/player/1":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": 1, "name": "Someone, Norwegian", "federation": "NOR"})
+		case "/api/fide/player/503":
+			w.WriteHeader(http.StatusServiceUnavailable)
 		case "/api/fide/player/7":
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": 7, "name": "No Photo",
 				"photo": map[string]any{"small": "https://evil.example/x.webp"}})
@@ -318,3 +322,21 @@ func TestChessComRatingsHaveNoHistory(t *testing.T) {
 }
 
 func ptr(n int) *int { return &n }
+
+func TestFederationTellsNoneFromAFailure(t *testing.T) {
+	calls := 0
+	_, d := sites(t, &calls)
+	ctx := context.Background()
+	if fed, err := d.Federation(ctx, "1"); err != nil || fed != "NOR" {
+		t.Fatalf("known: %q %v", fed, err)
+	}
+	if fed, err := d.Federation(ctx, "7"); err != nil || fed != "" {
+		t.Fatalf("no federation given: %q %v", fed, err)
+	}
+	if fed, err := d.Federation(ctx, "404404"); err != nil || fed != "" {
+		t.Fatalf("unknown to FIDE: %q %v", fed, err)
+	}
+	if _, err := d.Federation(ctx, "503"); err == nil {
+		t.Fatal("a failure was taken for no federation")
+	}
+}

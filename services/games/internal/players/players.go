@@ -141,6 +141,21 @@ func (d *Directory) Fide(ctx context.Context, id string) (FidePlayer, error) {
 	return p.public(), nil
 }
 
+// Federation answers a FIDE player's federation ("NOR"); "" when FIDE knows no such player or
+// none is given. Any other failure is an error, so the caller can ask again later.
+func (d *Directory) Federation(ctx context.Context, id string) (string, error) {
+	p, err := d.Fide(ctx, id)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return "", nil
+	case err != nil:
+		return "", err
+	case p.Federation == nil:
+		return "", nil
+	}
+	return *p.Federation, nil
+}
+
 // Image is a picture and its media type.
 type Image struct {
 	Type  string

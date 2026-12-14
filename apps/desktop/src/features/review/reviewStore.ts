@@ -4,6 +4,7 @@ import { toApiError, type ApiError } from "../../api/problem";
 import type { Review } from "../../api/review";
 import { load, toPgn, type Game } from "../../chess/game";
 import { settingsDb } from "../../db/settings";
+import { reviewLocally } from "./localReview";
 import { applyEvent } from "./reviewState";
 
 /** What the panel beside the board shows: the summary, or the moves one by one. */
@@ -16,6 +17,8 @@ type ReviewState = {
   /** The Library's id when the game came from there, so its card can show the accuracies. */
   gameId?: string;
   review?: Review;
+  /** The review runs on this computer: the review server could not be reached. */
+  local?: boolean;
   error?: ApiError;
   /** Why a game handed to the page (or fetched from the Library) could not be opened. */
   openError?: string;
@@ -34,14 +37,19 @@ export const useReview = create<ReviewState>(() => EMPTY);
 
 let following: AbortController | undefined;
 
-/** Starts (or finds) the review of the game on show and follows it to its end. */
+/** The review server cannot be reached: no connection, no answer, or the gateway finds no server. */
+export const unreachable = (e: ApiError) =>
+  e.kind === "offline" || e.kind === "timedOut" || (e.kind === "problem" && e.status >= 502 && e.status <= 504);
+
+/** Starts (or finds) the review of the game on show and follows it to its end; when the review
+ * server cannot be reached, the game is reviewed on this computer instead. */
 async function follow(): Promise<void> {
   const { pgn, gameId } = useReview.getState();
   if (!pgn) return;
   following?.abort();
   const mine = new AbortController();
   following = mine;
-  useReview.setState({ error: undefined });
+  useReview.setState({ error: undefined, local: false });
   try {
     let r = await reviews.create(pgn, gameId);
     if (mine.signal.aborted) return;
@@ -55,7 +63,30 @@ async function follow(): Promise<void> {
       settingsDb.setReviewed(keys, { id: r.id, white: r.summary.white.accuracy, black: r.summary.black.accuracy });
     }
   } catch (e) {
-    if (!mine.signal.aborted) useReview.setState({ error: toApiError(e) });
+    if (mine.signal.aborted) return;
+    const error = toApiError(e);
+    if (unreachable(error)) await followLocally(mine.signal);
+    else useReview.setState({ error });
+  }
+}
+
+async function followLocally(signal: AbortSignal): Promise<void> {
+  const { game, pgn, gameId } = useReview.getState();
+  if (!game || !pgn) return;
+  useReview.setState({ local: true, review: undefined });
+  // The result the server would have been sent, so a draw by claim counts as it would there.
+  const result = (/\[Result "([^"]*)"\]/.exec(pgn)?.[1] ?? "*") as Review["result"];
+  try {
+    const done = await reviewLocally(
+      game,
+      result,
+      gameId,
+      (review) => !signal.aborted && useReview.setState({ review }),
+      signal,
+    );
+    if (!signal.aborted) useReview.setState({ review: done });
+  } catch (e) {
+    if (!signal.aborted) useReview.setState({ error: toApiError(e) });
   }
 }
 
@@ -86,7 +117,13 @@ export const reviewActions = {
   retry: () => void follow(),
   /** Stops the engine; the moves graded so far stay. */
   async cancel() {
-    const id = useReview.getState().review?.id;
+    const { review, local } = useReview.getState();
+    if (local) {
+      following?.abort();
+      if (review) useReview.setState({ review: { ...review, status: "cancelled" } });
+      return;
+    }
+    const id = review?.id;
     if (!id) return;
     try {
       await reviews.cancel(id);

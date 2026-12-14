@@ -162,7 +162,10 @@ export function SideNav() {
 
       <div className="mt-auto flex flex-col gap-3 pt-6">
         <HallOfChampions rail={rail} />
-        <PlayerSlot rail={rail} />
+        {/* The same rule as above the champions: the account apart from the hall. */}
+        <div className="border-t border-rule pt-3">
+          <PlayerSlot rail={rail} />
+        </div>
       </div>
 
       {rail && tip && (

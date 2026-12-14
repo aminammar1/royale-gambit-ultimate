@@ -805,11 +805,16 @@ type PlayerStats struct {
 	// To prepare against a player: what they open with each colour.
 	OpeningsWhite []OpeningStats `json:"openings_white"`
 	OpeningsBlack []OpeningStats `json:"openings_black"`
+	// The player's standings against their opponents' countries, and the games whose opponent's
+	// country is not known.
+	Countries        []CountryStats `json:"countries"`
+	CountriesUnknown int            `json:"countries_unknown"`
 }
 
 // PlayerStats scores player (case ignored) in owner's games, from the player's side.
 func (s *Store) PlayerStats(ctx context.Context, owner uuid.UUID, player string) (PlayerStats, error) {
-	st := PlayerStats{Player: player, Openings: []OpeningStats{}, OpeningsWhite: []OpeningStats{}, OpeningsBlack: []OpeningStats{}}
+	st := PlayerStats{Player: player, Openings: []OpeningStats{}, OpeningsWhite: []OpeningStats{}, OpeningsBlack: []OpeningStats{},
+		Countries: []CountryStats{}}
 	const theirs = `FROM games WHERE owner_id = $1 AND collection_id IS NULL AND (lower(white) = lower($2) OR lower(black) = lower($2))`
 	// Win, draw, loss and unfinished from the player's side, as SQL over one game's row.
 	const score = `
@@ -869,7 +874,8 @@ func (s *Store) PlayerStats(ctx context.Context, owner uuid.UUID, player string)
 			return st, err
 		}
 	}
-	return st, nil
+	st.Countries, st.CountriesUnknown, err = s.countryStandings(ctx, owner, player)
+	return st, err
 }
 
 func (s *Store) openings(ctx context.Context, sql string, owner uuid.UUID, player string) ([]OpeningStats, error) {

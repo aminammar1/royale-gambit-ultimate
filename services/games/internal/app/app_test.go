@@ -754,6 +754,14 @@ func TestDatabasesRoutes(t *testing.T) {
 	if code, sh, _ := call(t, "GET", "/v1/games/shelves?names=Fischer", me, nil); code != 200 || sh["archive"] != float64(0) {
 		t.Fatalf("shelves: %d %v", code, sh)
 	}
+	if code, sh, _ := call(t, "GET", "/v1/games/shelves?country=GB-ENG", me, nil); code != 200 || sh["countries"] == nil {
+		t.Fatalf("shelves of a country: %d %v", code, sh)
+	}
+	for _, bad := range []string{"usa", ""} {
+		if code, body, _ := call(t, "GET", "/v1/games/shelves?country="+bad, me, nil); code != 400 || body["status"] != float64(400) {
+			t.Fatalf("country %q: %d %v", bad, code, body)
+		}
+	}
 	if code, body, _ := call(t, "PATCH", "/v1/collections/"+id, me, map[string]any{"name": "Sicilian"}); code != 200 || body["name"] != "Sicilian" {
 		t.Fatalf("rename: %d %v", code, body)
 	}

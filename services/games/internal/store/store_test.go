@@ -896,3 +896,106 @@ func TestAReviewIsFiledOnItsGame(t *testing.T) {
 		t.Fatalf("both, one reviewed: %+v", list)
 	}
 }
+
+func TestCountriesOfOpponentsAndPlayers(t *testing.T) {
+	ctx := context.Background()
+	owner := uuid.Must(uuid.NewV7())
+	save := func(source string, texts ...string) {
+		t.Helper()
+		if _, err := db.SaveGames(ctx, owner, source, nil, games(t, texts...)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("lichess", pgnOf("Me", "Nor1", "1-0", "2025.01.01", "1. e4"), pgnOf("Nor2", "me", "1/2-1/2", "2025.01.02", "1. d4"),
+		pgnOf("Ghost", "Me", "1-0", "2025.01.03", "1. c4"))
+	save("chesscom", pgnOf("Me", "Usa1", "0-1", "2025.01.04", "1. e4"))
+	save("otb", "[White \"Me\"]\n[Black \"Caruana, Fabiano\"]\n[Result \"1-0\"]\n[BlackFideId \"2020009\"]\n\n1. e4 e5 1-0\n")
+
+	missing := func(site string) []string {
+		t.Helper()
+		keys, err := db.MissingCountries(ctx, site, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return keys
+	}
+	if keys := missing("lichess"); !containsAll(keys, "me", "nor1", "nor2", "ghost") {
+		t.Fatalf("lichess keys %v", keys)
+	}
+	if keys := missing("fide"); !containsAll(keys, "2020009") {
+		t.Fatalf("fide keys %v", keys)
+	}
+	no, us := "NO", "US"
+	for site, found := range map[string]map[string]*string{
+		"lichess":  {"me": nil, "nor1": &no, "nor2": &no},
+		"chesscom": {"me": nil, "usa1": &us},
+		"fide":     {"2020009": &us},
+	} {
+		if err := db.SetCountries(ctx, site, found); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if keys := missing("lichess"); containsAll(keys, "nor1") || !containsAll(keys, "ghost") {
+		t.Fatalf("looked up again or forgotten: %v", keys)
+	}
+	// A failed look-up waits its turn, and never undoes a country found.
+	if err := db.RetryCountries(ctx, "lichess", []string{"ghost", "nor1"}, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if keys := missing("lichess"); containsAll(keys, "ghost") || containsAll(keys, "nor1") {
+		t.Fatalf("tried again too soon: %v", keys)
+	}
+	if err := db.RetryCountries(ctx, "lichess", []string{"ghost"}, time.Now().Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if keys := missing("lichess"); !containsAll(keys, "ghost") {
+		t.Fatalf("never tried again: %v", keys)
+	}
+
+	st, err := db.PlayerStats(ctx, owner, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []store.CountryStats{
+		{Country: "NO", Games: 2, Wins: 1, Draws: 1},
+		{Country: "US", Games: 2, Wins: 1, Losses: 1},
+	}
+	if fmt.Sprint(st.Countries) != fmt.Sprint(want) || st.CountriesUnknown != 1 {
+		t.Fatalf("countries %+v, unknown %d", st.Countries, st.CountriesUnknown)
+	}
+
+	sh, err := db.Shelves(ctx, owner, []string{"me"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(sh.Countries) != "[{NO 2} {US 2}]" {
+		t.Fatalf("countries %+v", sh.Countries)
+	}
+	sh, err = db.Shelves(ctx, owner, []string{"me"}, "US")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, p := range sh.Players {
+		if p.Country == nil || *p.Country != "US" {
+			t.Fatalf("player %+v", p)
+		}
+		names = append(names, p.Name)
+	}
+	if len(names) != 2 || !containsAll(names, "Usa1", "Caruana, Fabiano") {
+		t.Fatalf("US players %v", names)
+	}
+}
+
+func containsAll(list []string, want ...string) bool {
+	for _, w := range want {
+		found := false
+		for _, v := range list {
+			found = found || v == w
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}

@@ -39,7 +39,7 @@ Stockfish 19 comes inside the app on every system. You don't need to install it.
 | --- | --- |
 | **The front page**: the day's quote from a world champion, quick ways into each section, the daily puzzle as a chess column, and your recent games with both accuracies. | ![The front page, Night Edition](docs/screenshots/home-night.webp) |
 | **Analysis** with Stockfish 19 running on your computer: best move, the top three lines, an eval bar and arrows on the board. It works offline. **Live accuracy** grades every move as it is played or pasted, with both players' accuracy and an eval graph. | ![Analysis, Day Edition](docs/screenshots/analysis-day.webp) |
-| **Game review**: accuracy for each side, a game rating, the opening, accuracy by phase, key moments, and every move classed from Brilliant to Blunder. | ![Game review](docs/screenshots/review-day.webp) |
+| **Game review**: accuracy for each side, a game rating, the opening, accuracy by phase, key moments, and every move classed from Brilliant to Blunder. With no connection, the game is reviewed on your computer instead. | ![Game review](docs/screenshots/review-day.webp) |
 | **Play** at one board: clocks from bullet to classical, Chess960, odds games, positions you set up yourself, players kept on this computer with their own Elo ratings, and every finished game saved. | ![Play setup](docs/screenshots/play-day.webp) |
 | **Puzzles**: rated puzzles, a daily puzzle and its calendar, Storm, Rush, a ladder of twelve levels and themes. A starter pack works offline. | ![Puzzles](docs/screenshots/puzzles-day.webp) |
 | **Library**: import your games from Lichess, Chess.com or over-the-board tournaments, plus PGN files of up to 300 MB, and search them all. A player's card shows their record and the openings they play with each colour. | ![The archive, Night Edition](docs/screenshots/library-night.webp) |
@@ -53,23 +53,38 @@ Stockfish 19 comes inside the app on every system. You don't need to install it.
 - **Board themes and piece sets:** twelve boards, nine piece sets (two in 3D), arrows and highlights in your colours, soft board sounds.
 
 ### Works offline
-The app is local-first. Play, analysis, live accuracy, practice puzzles and your saved games work with no connection. The features that need the server show a clear "needs connection" note and never block the board: sign-in, review, rated puzzles, the library and the explorer.
+The app is local-first. Play, analysis, live accuracy, practice puzzles and your saved games work with no connection. A game review runs on your computer when the review server cannot be reached; it is shown but not saved to your account. The features that need the server show a clear "needs connection" note and never block the board: sign-in, rated puzzles, the library and the explorer.
+
+### Analysis grading and game review
+Both grade moves with the same method: Stockfish 19 at depth 18 with two lines, and the same formulas for classes, accuracy and game rating. Live accuracy on the Analysis page runs on the Stockfish inside the app, as you play or paste moves. The Review page asks the review server, which saves the review for the Library and your Profile. When the server is out of reach, the Review page uses the app's Stockfish too. The two can differ by about a point of accuracy, and a few moves can change class, because the engine's answer at a fixed depth depends a little on its earlier searches. The saved review is the server's. How each number is computed: [`docs/review/game-review-method.md`](docs/review/game-review-method.md).
 
 ---
 
 ## How it is built
 
+```mermaid
+flowchart LR
+  subgraph App["Desktop app (Tauri 2)"]
+    UI["React + TypeScript UI<br/>chess.js · grading.ts"]
+    Core["Rust core<br/>SQLite · OS keychain"]
+    SF["Stockfish 19<br/>analysis · grading · review"]
+    UI -- invoke --> Core --> SF
+  end
+  subgraph Server["Server (Docker)"]
+    GW[gateway]
+    AP["auth-profile<br/>Spring Boot"]
+    AN["analysis<br/>Go + Stockfish pool"]
+    GA["games<br/>Go"]
+    PZ["puzzles<br/>Go"]
+    RV["review<br/>FastAPI"]
+    DB[("PostgreSQL · Redis · RabbitMQ")]
+    GW --> AP & AN & GA & PZ & RV
+    RV -- "positions" --> AN
+    AP & AN & GA & PZ & RV --- DB
+  end
+  UI -- "HTTPS: REST, SSE" --> GW
 ```
- Desktop app (Tauri 2)                      Server (Docker)
- ┌────────────────────────────┐            ┌──────────────────────────────────────────┐
- │ React + TypeScript UI      │   HTTPS    │ gateway ─┬─ auth-profile  (Spring Boot)  │
- │ Rust core: SQLite,         │ ─────────► │          ├─ analysis      (Go, Stockfish)│
- │   OS keychain, Stockfish 19│  REST, SSE │          ├─ games         (Go)           │
- └────────────────────────────┘            │          ├─ puzzles       (Go)           │
-                                           │          └─ review        (FastAPI)      │
-                                           │ PostgreSQL · Redis · RabbitMQ            │
-                                           └──────────────────────────────────────────┘
-```
+
 
 | Part | Stack |
 | --- | --- |
@@ -86,7 +101,49 @@ Rules between the parts:
 - Engine scores always leave from White's point of view.
 - Chess rules come from maintained libraries and are never hand-written.
 
-More in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/DECISIONS.md`](docs/DECISIONS.md).
+**Game review and analysis.** The Analysis page grades on the app's own engine. The Review page asks the server, and falls back to the app's engine when the server is out of reach:
+
+```mermaid
+sequenceDiagram
+  participant P as Review page
+  participant L as App's Stockfish + grading.ts
+  participant G as gateway
+  participant R as review
+  participant A as analysis
+  P->>G: POST /v1/reviews (PGN)
+  G->>R: forward
+  R-->>P: 202, then each graded move over SSE
+  loop positions, ten at a time
+    R->>A: POST /v1/analysis/batch (depth 18, 2 lines)
+    A-->>R: lines, from White's view
+  end
+  R-->>P: done: accuracies, game rating, key moments (saved)
+  alt server out of reach (offline, timeout, 502-504)
+    P->>L: each position at depth 18, 2 lines
+    L-->>P: the same classes and accuracies (shown, not saved)
+  end
+```
+
+**Sign-in.** An emailed code (or Lichess) gives a 15-minute access token and a refresh token, kept in the OS keychain. The gateway and every service that holds user data check the token's signature themselves, with keys from `auth-profile`:
+
+```mermaid
+sequenceDiagram
+  participant C as Desktop app
+  participant G as gateway
+  participant A as auth-profile
+  participant S as a service
+  C->>G: POST /v1/auth/email/start (email)
+  G->>A: forward, A mails a six-digit code
+  C->>G: POST /v1/auth/email/verify (code)
+  A-->>C: access token (15 min) + refresh token
+  Note over C: refresh token in the OS keychain
+  C->>G: a request with the access token
+  G->>G: check the signature (cached JWKS)
+  G->>S: forward
+  S->>S: check it again, read the user id
+```
+
+More in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/diagrams/`](docs/diagrams) and [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 ---
 

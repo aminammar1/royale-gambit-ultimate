@@ -12,7 +12,7 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | **Platform** | Monorepo, contracts, gateway, auth | P1–P2 | ☑ |
 | **v1.0** | Train: board, local game, analysis, review, puzzles, profile | M0–M7 | ◐ (M3 variations, rest of M7 left) |
 | **v1.1** | Library: import and search games | M8–M9 | ☑ (built before v1.0) |
-| **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.0 out; colours wait on the Windows test) |
+| **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.0 out, v1.2.1 fixes ready; colours wait on the Windows test) |
 | **v1.3** | Bots | M10 | ☐ |
 | **v1.4** | Connected: Lichess and Chess.com sign-in, opening explorer | M11–M12 | ☐ |
 | **v1.5** | Lessons: Learn and YouTube mode | M13–M14 | ☐ |
@@ -23,12 +23,12 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 
 Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4 ☑ · M5 ☑ · M6 ☑ · M7 ◐ · M8 ☑ · M9 ☑ · M10 ☐ · M11 ◐ · M12 ◐ (◐ = partly built, out of order; see each milestone's notes)
 
-**Where we are (2026-12-07, after PRs #15–#18 merged, CI on Node 24 in #20):**
+**Where we are (2026-12-14, v1.2.1 on its branch, waiting on the Windows and Mac tests):**
 - **Built:** P1, P2, M0, M1, M4, M5, M6 (plus Storm, Rush, ladder, themes, the daily calendar), M8, M9.
 - **Mostly built:**
   - M2: piece sets, sounds, arrows and highlights done; saved themes and following the system for Day/Night are not.
   - M3: the local Stockfish 19 runs the Analysis page (infinite search, Full or Light load), the server engine is the fallback; variations are not built.
-  - Live accuracy on the Analysis page: built (2026-12-09, below M3).
+  - Live accuracy on the Analysis page: built (2026-12-09, below M3); the Review page reviews on the local engine when the server is out of reach (2026-12-14, v1.2.1).
   - M7: Home, Profile, sign-in, the card, About (Settings) and the Windows and Linux installers (`docs/RELEASE.md`) are done; the outbox, settings sync, signed installers and the v1.0.0 tag are not.
   - M11: Lichess sign-in done; Chess.com is not.
   - M12: Explorer done; the champions' games wait on a source.
@@ -36,6 +36,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
   1. M3 variations (main line plus one level of side lines).
   2. The rest of M7.
 - **v1.2 Polish (2026-12-11):** v1.2.0 tagged with the screens, start screen, sidebar, Library pages and accuracy; the colours wait on the Windows test (below).
+- **v1.2.1 (2026-12-14):** fixes for short and scaled screens, the sign-in mail, the nav, the macOS engine, countries in the Library, and the offline review (below, under v1.2). Tagged after the Windows and Mac tests.
 - **After v1.0:** M10 bots, M11 Chess.com, M13–M18.
 
 ---
@@ -104,7 +105,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 
 *Local engine built (2026-12-09, Amine: native Stockfish 19 only, with a load setting; Stockfish 19 Lite, the stockfish.js WebAssembly build, kept for later: M7 installer size, a fallback, or M18 mobile):* the release of `analysis` is bundled (`pnpm engine:fetch`, checksum per platform, `bundle.externalBin`), started by the Rust core with `tokio::process` rather than the shell plugin (ENGINE.md). One task owns the process: a new search stops the running one and waits for its `bestmove`, lines leave from White's view at most about ten a second per line, a process that dies is started again once, and `quit` then kill on exit. The page asks the local engine first and the server for the rest of the session when it cannot answer. Depth gains ∞ (until the position changes), and a Load choice sits under it: Full (every core but one, 256 MB) or Light (one core, 64 MB). Checked: the UCI fixtures of `analysis` pass in Rust; the real binary finds a best move, scores Black's mate in one as −1 for White, replaces an infinite search, and leaves no process after `quit`; the page keeps the screen's frame rate while lines stream (measured in Chromium through Vite, not yet in the app's own webview). Left for M3: variations (their own PR).
 
-*Live accuracy built (2026-12-09):* both accuracies, the eval graph and each move's class on the Analysis page update as moves are played or arrive, like a broadcast's live view; the base for Learn's YouTube and book training (M13, M14). A second local Stockfish grades the game (Light load, the review's depth 18 and two lines), the server engine when none runs; the review math is copied to TypeScript (`src/chess/grading.ts`, ADR-08 amended) and passes the review's golden cases. The game rating shows when the PGN gives the ratings. The openings table now holds the positions named lines pass through, for the Book class. Left: Chess960 (as the review), offline review of saved games on the same code.
+*Live accuracy built (2026-12-09):* both accuracies, the eval graph and each move's class on the Analysis page update as moves are played or arrive, like a broadcast's live view; the base for Learn's YouTube and book training (M13, M14). A second local Stockfish grades the game (Light load, the review's depth 18 and two lines), the server engine when none runs; the review math is copied to TypeScript (`src/chess/grading.ts`, ADR-08 amended) and passes the review's golden cases. The game rating shows when the PGN gives the ratings. The openings table now holds the positions named lines pass through, for the Book class. Left: Chess960 (as the review). *Done 2026-12-14 (v1.2.1):* offline review on the same code, the Review page's fallback.
 
 ## M4: `analysis` service
 - Go service from the template (the first Go service after the gateway): Stockfish process pool, priority queue (live over batch), `POST /v1/analysis/positions`, `POST /v1/analysis/batch`, SSE stream, Redis cache keyed by EPD + depth + multipv + engine version, White-normalized scores, pool restart on crash.
@@ -116,7 +117,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - FastAPI service from the template: `POST /v1/reviews` (PGN only; a game id is accepted from M8) returns 202; worker consumes `review.requested`, calls `analysis` per batch, computes win%, classification, accuracy, key moments (numbers, glyphs and the best move; no written commentary, that belongs to the coach in M17); SSE progress; cancel; `review.completed`.
 - Review page: board, eval graph (ink line, no fills), annotated score sheet with glyphs and red marks, key-moments list with "show best" arrows, progress and cancel.
 **Accept:** golden-file tests in `contracts/fixtures/review/` match hand-computed numbers; the blunder fixture flags the right ply; cancel leaves no running work; a job survives a worker restart; client shows a clear state when offline.
-*Done (2026-12-07).* Amine's choices: Chess.com's classes and bands (Brilliant to Blunder, Miss, Forced, Book), the moves filling in while the engine works, the class icons redrawn as ink stamps, and a score "like Chess.com" (an accuracy fitted to Chess.com's own numbers, plus a game-rating estimate). The service reviews at depth 18, two lines, through `analysis`, and streams each graded move; Lichess's accuracy (matched on 6 games) stands until the calibration runs. A 41-move game reviewed in about 30 s; cancel, ask again, and a restart mid-run all resume. The page opens on the start position, like Analysis; Review buttons on Play (after a game), Analysis, Profile and Home; Profile and Home show both accuracies of reviewed games when signed in. Left for later: the calibration run (needs Chess.com usernames), "train on puzzles from these mistakes", `games` consuming `review.completed` and "review all unreviewed" (M8/M9 follow-ups), offline review with the local engine (M3), Chess960 review. A guest's reviews last as long as the guest token (about 15 minutes); asking again re-reviews from the cache.
+*Done (2026-12-07).* Amine's choices: Chess.com's classes and bands (Brilliant to Blunder, Miss, Forced, Book), the moves filling in while the engine works, the class icons redrawn as ink stamps, and a score "like Chess.com" (an accuracy fitted to Chess.com's own numbers, plus a game-rating estimate). The service reviews at depth 18, two lines, through `analysis`, and streams each graded move; Lichess's accuracy (matched on 6 games) stands until the calibration runs. A 41-move game reviewed in about 30 s; cancel, ask again, and a restart mid-run all resume. The page opens on the start position, like Analysis; Review buttons on Play (after a game), Analysis, Profile and Home; Profile and Home show both accuracies of reviewed games when signed in. Left for later: the calibration run (needs Chess.com usernames), "train on puzzles from these mistakes", `games` consuming `review.completed` and "review all unreviewed" (M8/M9 follow-ups), offline review with the local engine (M3), Chess960 review (since done: the calibration, `review.completed` in `games`, "review all unreviewed" on 2026-12-08, the offline review on 2026-12-14). A guest's reviews last as long as the guest token (about 15 minutes); asking again re-reviews from the cache.
 *Finished (2026-12-08, Amine: "finish all the game review feature"):*
 - **Calibration:** accuracy fitted on 828 rated games of 18 players from 173 to 3483 (Amine's own and public accounts at every level, each band weighing the same), 4.57 points from Chess.com's per player per game for a player left out of the fit (6.15 with Lichess's constants). The story of the fit is in `docs/review/game-review-method.md`.
 - **Game rating:** shown, from the opponent's rating and the gap between the two accuracies (accuracy alone barely tracks strength), 153 rating points off for a player left out of the fit; none without the opponent's rating.
@@ -124,14 +125,14 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - **Profile, From the reviews:** accuracy and game rating over the reviewed games, by colour, speed and phase, game by game, moves of each class per game, openings by accuracy, and "Review unreviewed games" (25 at a time).
 - **Library:** `games` consumes `review.completed`; cards show both accuracies, and a Review filter keeps the reviewed or the unreviewed.
 - **Fixes:** older reviews are computed again by the current method when read; a resigned game keeps its result; the accuracies in Home's and Profile's game rows no longer break the row.
-- **Still left:** "train on puzzles from these mistakes" (not scheduled), offline review with the local engine (M3), Chess960 review, and a guest's reviews outliving the guest token.
+- **Still left:** "train on puzzles from these mistakes" (not scheduled), Chess960 review, and a guest's reviews outliving the guest token. *Done 2026-12-14:* offline review with the local engine.
 *Next tries to improve the review (Amine, 2026-12-08; each measured with `calibrate.py` on the cached searches, before and after, as `docs/review/game-review-method.md` §6.5 says):*
 1. **More players where the fit is thin:** 1600–1999 has 18 sides, under 1200 is the least accurate (about 8 points). Add club players there and refit; a refit of the cached games (`data/raw/review-calibration-cache.json`, outside git) takes about 20 minutes, new games about 3.5 a minute of engine time.
-2. **A win% curve that depends on the players' ratings:** a +2 position is easier to convert at 2400 than at 800. Likely the largest gain left for both accuracy and the classes.
+2. **A win% curve that depends on the players' ratings:** a +2 position is easier to convert at 2400 than at 800. Likely the largest gain left for both accuracy and the classes. *Tried in v1.2 (2026-12-11): no gain (held-out error 4.53 against fit-v3's 4.20), dropped; the move-accuracy curve follows the mover's rating instead.*
 3. **Engine depth and lines:** measure the error at depth 20–22 and with 3 lines (Great would see past the second-best move); keep the cheapest setting that helps.
 4. **Brilliant's "left to be taken" test:** a full exchange evaluation on the square instead of attackers and defenders.
 5. **Time use:** read the `%clk` comments of imported games and show time per move and time trouble beside the classes.
-6. **Offline review** on the local engine, on the live accuracy's code (built 2026-12-09, M3 notes).
+6. ☑ **Offline review** on the local engine, on the live accuracy's code: done 2026-12-14 (v1.2.1), the Review page's fallback (`docs/ENGINE.md`).
 
 ## M6: `puzzles` service and Puzzles page
 - Go service from the template; `scripts/build-puzzles` imports a balanced Lichess subset (I download `lichess_db_puzzle.csv.zst` into `data/raw/`); endpoints next, attempt, daily; Glicko-lite rating; event `puzzle.attempted`.
@@ -213,6 +214,14 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Accuracy (method fit-v3):** the move-accuracy curve follows the mover's rating; held-out error 4.57 → 4.20. The win% curve by rating (4.53), Book moves at 100 (4.58) and a softer second blunder (4.57) did not help and were dropped (`docs/review/game-review-method.md` §6.6). Left: more players in 1600–1999.
 - **Left for v1.2.x:** the colours across Windows, the AppImage and dev, from Amine's Windows screenshots; the first-run edition (Day or follow the system).
 
+*v1.2.1 (2026-12-14), fixes:*
+- **Short and scaled screens:** a page opens at its top (the shared scrolling column kept the last page's place, which hid the Puzzles title). Every size is in rem, so the root font size scales the whole page down on short windows: to 85 % at 100 % scale, to 75 % at 150 % and above. Settings has a Page size choice (Auto, 85 %, 100 %, 115 %). The window starts hidden and shows once it is sized; the minimum height is 360 px. Checked at 1366×768, 1536×864, 1920×1080 and 2560×1440, each at 100, 125, 150 and 175 %.
+- **Sign-in mail:** sent under the server's own name (`hostname` in the test compose), it lands in the inbox with SPF, DKIM and DMARC passing, and the HTML part arrives.
+- **Nav:** a rule between the champion row and the account.
+- **macOS:** the Intel half of the universal Stockfish reads its network from the Apple half at a fixed offset, which signing moved. The release job now patches the offset after signing and checks it (`scripts/mac-stockfish-net.mjs`). The Mac build runs only when asked (`workflow_dispatch` input `mac`).
+- **Offline review:** when the review server cannot be reached (offline, a timeout, the gateway answering 502 to 504), the Review page reviews the game on the app's Stockfish (its own `review` engine slot) with the same math and settings; shown, not saved. Checked against the server on two games: accuracies within 1.3 points, about nine moves in ten in the same class (`docs/ENGINE.md`). The README gains architecture diagrams.
+- **Library, countries:** a player's record shows their results against each opponent country as a league table, most wins first, and My games names the country the player wins most against. The Players page has a country column and filter. `games` looks the countries up in the background from each site's profile and from FIDE federations (`player_countries`, migration 0014).
+
 ---
 
 # v1.3: Bots
@@ -267,7 +276,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 *Planned for v2 (Amine, 2026-12-11), in no milestone yet:* **Book-learn**, an open-book interactive mode: a chess book read beside a live board, its positions and moves played on the board. What a book is (PDF, PGN, the app's own lesson files) and how it relates to Learn (M13, M14) are settled before building.
 
 *To fix for v2 (found testing the v1.0.1 AppImage on Linux, 2026-12-11; the colour item moved to v1.2):*
-1. **The sign-in code arrives as a plain email,** not the newspaper page (`services/auth-profile/src/main/resources/mail/sign-in-code.html`). The mail is multipart (text and HTML); find out whether the HTML part reaches Gmail (raw message, "Show original") or the test server runs an older image. The mail host name fix (PR #39) needs `auth-profile` recreated on the test server.
+1. *(Fixed in v1.2.1: the HTML part arrives, in the inbox.)* **The sign-in code arrives as a plain email,** not the newspaper page (`services/auth-profile/src/main/resources/mail/sign-in-code.html`). The mail is multipart (text and HTML); find out whether the HTML part reaches Gmail (raw message, "Show original") or the test server runs an older image. The mail host name fix (PR #39) needs `auth-profile` recreated on the test server.
 
 ## M16: Deploy and operate
 - Pick the deployment target (EC2 or a simpler platform) in an ADR. Images to a registry; staging and production; secrets management; TLS; managed Postgres with backups and a tested restore; observability (traces, metrics, dashboards, alerts); auto-update channel for the desktop app; opt-in crash reporting; rollback documented.

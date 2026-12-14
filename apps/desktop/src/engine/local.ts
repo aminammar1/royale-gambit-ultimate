@@ -7,8 +7,9 @@ export type EngineLoad = "full" | "light";
 /** The engine bundled with the app (scripts/fetch-stockfish.mjs pins the release). */
 export const LOCAL_ENGINE = { name: "Stockfish", version: "19" } as const;
 
-/** The Analysis page's engine, or the one grading the game's moves (live accuracy). */
-export type EngineSlot = "analysis" | "grading";
+/** The Analysis page's engine, the one grading the game's moves (live accuracy), or the Review
+ * page's when the review server cannot be reached. */
+export type EngineSlot = "analysis" | "grading" | "review";
 
 export type LocalRequest = {
   fen: string;
@@ -40,6 +41,8 @@ export function analyseLocal(
   slot: EngineSlot = "analysis",
 ): Promise<number> {
   return new Promise((resolve, reject) => {
+    // Stopped before it started: an abort already past would never reach the listener below.
+    if (signal.aborted) return reject(new DOMException("stopped", "AbortError"));
     let depth = 0;
     let id: number | undefined;
     let over = false;

@@ -9,6 +9,7 @@ import { useProfileLoad } from "../features/welcome/useProfileLoad";
 import { settingsDb } from "../db/settings";
 import { useApplyBoardTheme, useApplyEdition } from "./edition";
 import { gate, startPage } from "./gate";
+import { useApplyPageSize } from "./pageSize";
 import { useCardSync } from "./cardSync";
 import { StartScreen } from "./StartScreen";
 
@@ -22,6 +23,7 @@ let serverChecked = false;
 export function Root() {
   useApplyEdition();
   useApplyBoardTheme();
+  useApplyPageSize();
   useSessionStart();
   useProfileLoad();
   useCardSync();
