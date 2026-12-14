@@ -17,21 +17,23 @@ fn overflows(width: f64, height: f64) -> bool {
     width < OPENING_SIZE.0 + 16.0 || height < OPENING_SIZE.1 + 48.0
 }
 
-/// Opens maximized where the opening size would not fit the screen, so no edge is cut off.
+/// Opens maximized where the opening size would not fit the screen, so no edge is cut off. The
+/// window starts hidden (`tauri.conf.json`) and is shown once sized, so the page is never laid out
+/// for a window taller than the screen (WebView2 at 125% or 150% scale).
 fn fit_window(app: &tauri::App) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
-    let Ok(Some(monitor)) = window.current_monitor() else {
-        return;
-    };
-    let area = monitor
-        .work_area()
-        .size
-        .to_logical::<f64>(monitor.scale_factor());
-    if overflows(area.width, area.height) {
-        let _ = window.maximize();
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let area = monitor
+            .work_area()
+            .size
+            .to_logical::<f64>(monitor.scale_factor());
+        if overflows(area.width, area.height) {
+            let _ = window.maximize();
+        }
     }
+    let _ = window.show();
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

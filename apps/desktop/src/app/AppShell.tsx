@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from "motion/react";
+import { useLayoutEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router";
 import { SideNav } from "../ui/SideNav";
 
@@ -6,10 +7,18 @@ import { SideNav } from "../ui/SideNav";
 export function AppShell() {
   const { pathname } = useLocation();
   const reduce = useReducedMotion();
+  // One scrolling column serves every page: a new page starts at its top, not where the last one was left.
+  const column = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (column.current) column.current.scrollTop = 0;
+  }, [pathname]);
   return (
     <div className="flex h-full">
       <SideNav />
-      <main className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] px-14 max-[1279px]:px-8">
+      <main
+        ref={column}
+        className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] px-14 max-[1279px]:px-8"
+      >
         {/* On wide and ultrawide screens the page stays a newspaper column, centred. */}
         <motion.div
           key={pathname}
