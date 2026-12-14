@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { editionDate } from "../../app/editionDate";
-import { useSettings } from "../../db/settings";
+import { PAGE_SIZES, type PageSize, settingsDb, useSettings } from "../../db/settings";
 import { BOARD_THEME_NAMES } from "./boardThemes";
 import { type EditionChoice, useEdition, useEditionStore } from "../../app/edition";
 import { useSession } from "../../api/auth/session";
@@ -37,6 +37,8 @@ function EditionCard({ value, label }: { value: "day" | "night"; label: string }
   );
 }
 
+const PAGE_SIZE_NAMES: Record<PageSize, string> = { auto: "Auto", "85": "85%", "100": "100%", "115": "115%" };
+
 /** Settings. The edition switch is live from M0; accounts and links from P2; board and sounds arrive in M2. */
 export function SettingsPage() {
   const edition = useEdition();
@@ -45,6 +47,7 @@ export function SettingsPage() {
   const status = useSession((s) => s.status);
   const identities = useIdentities((s) => s.list);
   const boardTheme = useSettings((s) => s.boardTheme);
+  const pageSize = useSettings((s) => s.pageSize);
   return (
     <>
       <Masthead
@@ -88,6 +91,26 @@ export function SettingsPage() {
                 <Link to="/settings/board" className="label border border-ink-2 px-3 py-1 text-ink hover:border-ink">
                   {BOARD_THEME_NAMES[boardTheme]} · change
                 </Link>
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-4 border-b border-rule py-3">
+              <dt id="page-size" className="label text-ink">
+                Page size
+              </dt>
+              <dd role="radiogroup" aria-labelledby="page-size" className="flex">
+                {PAGE_SIZES.map((size) => (
+                  <button
+                    key={size}
+                    type="button"
+                    role="radio"
+                    aria-checked={pageSize === size}
+                    title={size === "auto" ? "Fitted to the window's height" : undefined}
+                    onClick={() => settingsDb.setPageSize(size)}
+                    className={`label -ml-px border px-3 py-1 first:ml-0 ${pageSize === size ? "relative border-ink bg-ink text-paper" : "border-ink-2 text-ink hover:border-ink"}`}
+                  >
+                    {PAGE_SIZE_NAMES[size]}
+                  </button>
+                ))}
               </dd>
             </div>
           </dl>

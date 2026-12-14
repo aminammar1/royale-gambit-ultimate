@@ -92,6 +92,10 @@ export type BoardDisplay = {
 
 export type EditionSetting = "system" | "day" | "night";
 
+/** How large pages print: fitted to the window's height ("auto") or a fixed share of the design size. */
+export const PAGE_SIZES = ["auto", "85", "100", "115"] as const;
+export type PageSize = (typeof PAGE_SIZES)[number];
+
 /** A finished review as game lists show it (Home, Profile), by the game's key: `key:<game key>`
  * (its moves' SHA-256, api/review.ts) or `game:<Library id>` for an import. */
 export type Reviewed = { id: string; white: number | null; black: number | null };
@@ -120,6 +124,7 @@ type SettingsState = {
   reviewed: Record<string, Reviewed>;
   /** The nav is narrowed to its icons (the button at its top, or Ctrl+B). */
   navCollapsed: boolean;
+  pageSize: PageSize;
 };
 
 export const DEFAULTS: Omit<SettingsState, "loaded"> = {
@@ -139,6 +144,7 @@ export const DEFAULTS: Omit<SettingsState, "loaded"> = {
   myNames: [],
   reviewed: {},
   navCollapsed: false,
+  pageSize: "auto",
 };
 
 export const useSettings = create<SettingsState>(() => ({ loaded: false, ...DEFAULTS }));
@@ -214,6 +220,7 @@ export function fromRows(rows: Record<string, string>): Omit<SettingsState, "loa
     myNames: namesOf(rows.library_my_names),
     reviewed: reviewedOf(rows.reviewed_games),
     navCollapsed: rows.nav_collapsed === "on",
+    pageSize: PAGE_SIZES.find((p) => p === rows.page_size) ?? DEFAULTS.pageSize,
   };
 }
 
@@ -246,6 +253,10 @@ export const settingsDb = {
   setNavCollapsed: (collapsed: boolean) => {
     useSettings.setState({ navCollapsed: collapsed });
     void save("nav_collapsed", collapsed ? "on" : "off");
+  },
+  setPageSize: (size: PageSize) => {
+    useSettings.setState({ pageSize: size });
+    void save("page_size", size);
   },
   setBoardTheme: (theme: BoardTheme) => {
     useSettings.setState({ boardTheme: theme });
