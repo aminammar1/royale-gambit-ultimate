@@ -213,6 +213,13 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Accuracy (method fit-v3):** the move-accuracy curve follows the mover's rating; held-out error 4.57 → 4.20. The win% curve by rating (4.53), Book moves at 100 (4.58) and a softer second blunder (4.57) did not help and were dropped (`docs/review/game-review-method.md` §6.6). Left: more players in 1600–1999.
 - **Left for v1.2.x:** the colours across Windows, the AppImage and dev, from Amine's Windows screenshots; the first-run edition (Day or follow the system).
 
+*v1.2.1 (2026-12-14), fixes:*
+- **Short and scaled screens:** a page opens at its top (the shared scrolling column kept the last page's place, which hid the Puzzles title). Every size is in rem, so the root font size scales the whole page down on short windows: to 85 % at 100 % scale, to 75 % at 150 % and above. Settings has a Page size choice (Auto, 85 %, 100 %, 115 %). The window starts hidden and shows once it is sized; the minimum height is 360 px. Checked at 1366×768, 1536×864, 1920×1080 and 2560×1440, each at 100, 125, 150 and 175 %.
+- **Sign-in mail:** sent under the server's own name (`hostname` in the test compose), it lands in the inbox with SPF, DKIM and DMARC passing, and the HTML part arrives.
+- **Nav:** a rule between the champion row and the account.
+- **macOS:** the Intel half of the universal Stockfish reads its network from the Apple half at a fixed offset, which signing moved. The release job now patches the offset after signing and checks it (`scripts/mac-stockfish-net.mjs`). The Mac build runs only when asked (`workflow_dispatch` input `mac`).
+- **Library, countries:** a player's record shows their results against each opponent country as a league table, most wins first, and My games names the country the player wins most against. The Players page has a country column and filter. `games` looks the countries up in the background from each site's profile and from FIDE federations (`player_countries`, migration 0014).
+
 ---
 
 # v1.3: Bots
@@ -267,7 +274,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 *Planned for v2 (Amine, 2026-12-11), in no milestone yet:* **Book-learn**, an open-book interactive mode: a chess book read beside a live board, its positions and moves played on the board. What a book is (PDF, PGN, the app's own lesson files) and how it relates to Learn (M13, M14) are settled before building.
 
 *To fix for v2 (found testing the v1.0.1 AppImage on Linux, 2026-12-11; the colour item moved to v1.2):*
-1. **The sign-in code arrives as a plain email,** not the newspaper page (`services/auth-profile/src/main/resources/mail/sign-in-code.html`). The mail is multipart (text and HTML); find out whether the HTML part reaches Gmail (raw message, "Show original") or the test server runs an older image. The mail host name fix (PR #39) needs `auth-profile` recreated on the test server.
+1. *(Fixed in v1.2.1: the HTML part arrives, in the inbox.)* **The sign-in code arrives as a plain email,** not the newspaper page (`services/auth-profile/src/main/resources/mail/sign-in-code.html`). The mail is multipart (text and HTML); find out whether the HTML part reaches Gmail (raw message, "Show original") or the test server runs an older image. The mail host name fix (PR #39) needs `auth-profile` recreated on the test server.
 
 ## M16: Deploy and operate
 - Pick the deployment target (EC2 or a simpler platform) in an ADR. Images to a registry; staging and production; secrets management; TLS; managed Postgres with backups and a tested restore; observability (traces, metrics, dashboards, alerts); auto-update channel for the desktop app; opt-in crash reporting; rollback documented.
