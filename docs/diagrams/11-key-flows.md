@@ -47,6 +47,7 @@ sequenceDiagram
   W->>W: win %, accuracy, classes, key moments
   W->>Q: review.completed
   R-->>C: done + result
+  Note over C: server unreachable (offline, timeout, 502-504): the client searches each position on its own Stockfish (review slot) and grades with grading.ts, the same math; shown, not saved
 ```
 
 ```mermaid

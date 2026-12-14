@@ -56,7 +56,7 @@ Rust core: EngineManager ── UCI ──► Stockfish sidecar ; rusqlite ; key
 ```
 Only `src/engine/`, `src/db/` and `src/api/auth` call Tauri `invoke`/`listen`. The web layer has no shell, fs or process permissions.
 
-**Local-first rules:** a local action writes to SQLite first and shows success; a background outbox syncs to the services and retries with backoff. Features that need a service (review, bots, puzzles, explorer, import) show a clear "needs connection" state when offline and never block the board.
+**Local-first rules:** a local action writes to SQLite first and shows success; a background outbox syncs to the services and retries with backoff. Features that need a service (bots, rated puzzles, explorer, import) show a clear "needs connection" state when offline and never block the board. Review falls back to the local engine when the review server cannot be reached (ADR-08), unsaved.
 
 ### Engine contract (local Stockfish, IPC)
 Commands: `engine_start()`, `engine_analyze({ fen, moves?, multipv, depth?, movetimeMs?, infinite? }) -> requestId`, `engine_stop()`, `engine_set_option({ name, value })`, `engine_quit()`.

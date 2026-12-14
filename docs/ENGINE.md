@@ -11,10 +11,23 @@ Same protocol in two places: the **Rust sidecar** in the desktop app (steps belo
 3. Per request: `position fen <FEN> [moves <uci...>]` then `go depth N` or `go infinite` (the Analysis page's ∞). The desktop sends no `ucinewgame`: stepping through a game keeps the hash useful.
 4. To change the position while searching: send `stop`, **wait for `bestmove`** (discard it), then send the new `position`/`go`. Never interleave two searches.
 5. On app exit (`RunEvent::Exit`): `quit`, wait about 500 ms, then kill. If the process dies during a search, start it again once and repeat the search, then send the search an `error` event. When no engine runs (not installed, will not start), the Analysis page asks the `analysis` service instead for the rest of the session (ADR-05).
-6. Two processes run side by side, each with its own queue: `analysis` for the Analysis page and `grading` for live accuracy (the commands take the `slot`), so grading the game never stops the search on screen.
+6. Up to three processes run side by side, each with its own queue (the commands take the `slot`): `analysis` for the Analysis page, `grading` for live accuracy, and `review` for the Review page when the review server cannot be reached. A search on one never stops another: a new search on a slot stops that slot's running one, which would leave its caller with shallow lines. A process starts with its slot's first search.
 
 ### Live accuracy (Analysis page)
 The Analysis page grades the game as moves are played or arrive (ADR-08, amended 2026-12-09). Each position, the start included, is searched once on the `grading` engine at the calibration's depth and lines (`calibration.json`: depth 18, MultiPV 2) with the Light load, or on `analysis` through the gateway when no local engine runs. Searched positions are kept for the session by start and moves, so a new move searches only its own position. `apps/desktop/src/chess/grading.ts` grades the moves whose positions are both known with the review's math below and the fitted constants: classes on the score sheet and the board, both accuracies, the game rating when the PGN gives the opponent's rating, and the eval graph. It is a copy of `services/review`'s `grading.py` held to the same golden cases; a change to the math changes both and the cases together. Standard chess only, as the review.
+
+### Review on this computer (Review page, offline)
+When the review server cannot be reached (no connection, a timeout, or the gateway answering 502 to 504), the Review page reviews the game on this computer (`apps/desktop/src/features/review/localReview.ts`, from `reviewStore.ts`). It searches each position on the `review` slot with the same settings as live accuracy, grades with `grading.ts` and the same constants, and builds the same `Review` shape the service sends (`contracts/openapi/review.yaml`), accuracies rounded to one decimal as the service rounds them, opening from the first 40 moves, draw by claim only at the end of a drawn game. Positions already searched for live accuracy are reused, in both directions. Such a review is not saved: no Library card or Profile statistic reads it, and "Try the server again" asks the server. A refusal from the server (4xx) is shown as it is; only an unreachable server falls back.
+
+### How the local and server reviews compare
+Both are the same method: Stockfish 19, depth 18, MultiPV 2, one thread, 64 MB of hash, and the same math held to the same golden cases (`contracts/fixtures/review/cases.json`; `localReview.test.ts` runs every case through the local runner). Neither is deeper. What differs is the search history. At a fixed depth Stockfish's answer depends a little on what its hash table already holds. The desktop searches a game's positions in order on one process. The service spreads them over a pool of processes, and its cache answers positions it has seen in other games. Measured on 2026-12-14 with the bundled engine against the server, on two games:
+
+| Game | Server accuracy (W / B) | Local accuracy (W / B) | Same class | Game ratings |
+|---|---|---|---|---|
+| A blitz game, 72 half-moves | 72.4 / 82.4 | 72.7 / 82.1 | 65 of 72 | the same |
+| The Opera game, 33 half-moves | 96.1 / 74.9 | 96.2 / 73.6 | 28 of 33 | none (no ratings) |
+
+Accuracies land within about 1.5 points, and most class changes are between neighbours (Best and Excellent). A few moves whose evaluation sits on a band's edge can change more. The server's review is the record: it is saved, it is what the Library and Profile read, and the calibration was fitted on its searches. To make the two identical, both sides would clear the hash before each position (`ucinewgame`) and the calibration would be fitted again on those searches; not planned.
 
 ## Parsing `info` lines
 Example: `info depth 22 seldepth 30 multipv 2 score cp -35 wdl 310 520 170 nodes 1234567 nps 1500000 pv e7e5 g1f3 b8c6`

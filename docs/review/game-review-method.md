@@ -29,6 +29,14 @@ A game of $n$ half-moves (plies) has $n + 1$ positions: the start, then the posi
 
 Positions are sent in batches of ten, in game order. As soon as the positions before and after a move are known, the move is graded and shown. This is why the review fills in from the first move while the engine is still working.
 
+**Where the grading runs.** The same method runs in three places:
+
+- **The review service**, for the Review page. Its reviews are saved; the Library's cards and the Profile read them.
+- **Live accuracy on the Analysis page**, on the Stockfish inside the app, with a TypeScript copy of this math (`apps/desktop/src/chess/grading.ts`). It grades a game as its moves are played or pasted, and works offline.
+- **The Review page on your computer**, when the review server cannot be reached: the app's own Stockfish and the same TypeScript copy. Such a review is shown but not saved.
+
+All three use the settings in the table above, with one thread and 64 MB of hash, and both copies of the math pass the same golden cases. The numbers still differ a little between the server and the app, because at a fixed depth Stockfish's answer depends on what its memory of earlier searches holds, and the server spreads a game over several engine processes. On two games measured in December 2026 the accuracies differed by 0.1 to 1.3 points and about nine moves in ten kept their class (`docs/ENGINE.md`, "How the local and server reviews compare"). The saved review is the server's.
+
 An engine score is either a centipawn value $cp$ (a hundredth of a pawn) or a forced mate in $m$ moves. Before any arithmetic:
 
 - a mate for White counts as $cp = +1000$, a mate for Black as $cp = -1000$;

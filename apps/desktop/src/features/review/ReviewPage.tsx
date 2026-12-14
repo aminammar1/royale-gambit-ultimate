@@ -377,12 +377,27 @@ export function ReviewPage() {
 /** A stopped, failed or unreachable review, and the way on. */
 function Problem({ review, total }: { review?: Review; total: number }) {
   const error = useReview((s) => s.error);
+  const local = useReview((s) => s.local);
+  if (local && !error && review?.status !== "cancelled")
+    return (
+      <div className="mt-4 border-l-2 border-ink pl-3" role="status">
+        <p className="font-body text-[length:var(--text-md)] text-ink">
+          Reviewed on this computer: the review server cannot be reached. Same engine, depth and grading as the server;
+          this review is not saved to your account.
+        </p>
+        {review?.status === "done" ? (
+          <Button className="mt-2" onClick={reviewActions.retry}>
+            Try the server again
+          </Button>
+        ) : null}
+      </div>
+    );
   if (error)
     return (
       <div className="mt-4 border-l-2 border-accent pl-3" role="alert">
         <p className="font-body text-[length:var(--text-md)] text-ink">
           {error.kind === "offline"
-            ? "Needs connection. The review runs on the server; the moves graded so far stay."
+            ? "Needs connection: the review server cannot be reached, and the engine on this computer could not review the game either."
             : `The review stopped: ${describeError(error)}`}
         </p>
         <Button className="mt-2" onClick={reviewActions.retry}>

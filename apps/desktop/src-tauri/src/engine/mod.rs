@@ -9,18 +9,21 @@ pub use manager::{Engine, bundled_binary};
 
 use serde::Deserialize;
 
-/// Which engine a search runs on: the Analysis page's, or the one grading the game's moves
-/// (live accuracy), so neither search stops the other.
+/// Which engine a search runs on: the Analysis page's, the one grading the game's moves (live
+/// accuracy), or the Review page's when the review server cannot be reached, so no search stops
+/// another. A process starts only with its first search.
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Slot {
     Analysis,
     Grading,
+    Review,
 }
 
 pub struct Engines {
     analysis: Engine,
     grading: Engine,
+    review: Engine,
 }
 
 impl Engines {
@@ -28,6 +31,7 @@ impl Engines {
         Self {
             analysis: Engine::start(bundled_binary()),
             grading: Engine::start(bundled_binary()),
+            review: Engine::start(bundled_binary()),
         }
     }
 
@@ -35,10 +39,15 @@ impl Engines {
         match slot {
             Slot::Analysis => &self.analysis,
             Slot::Grading => &self.grading,
+            Slot::Review => &self.review,
         }
     }
 
     pub async fn shutdown(&self) {
-        tokio::join!(self.analysis.shutdown(), self.grading.shutdown());
+        tokio::join!(
+            self.analysis.shutdown(),
+            self.grading.shutdown(),
+            self.review.shutdown()
+        );
     }
 }
