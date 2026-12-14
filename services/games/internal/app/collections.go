@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -97,6 +98,8 @@ func (s *server) deleteCollection(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"deleted": n})
 }
 
+var countryRe = regexp.MustCompile(`^[A-Z]{2}(-[A-Z]{3})?$`)
+
 func (s *server) shelves(c *gin.Context) {
 	var names []string
 	for _, n := range strings.Split(c.Query("names"), ",") {
@@ -108,7 +111,12 @@ func (s *server) shelves(c *gin.Context) {
 		invalid(c, "names is up to 20 names, comma-separated")
 		return
 	}
-	sh, err := s.Store.Shelves(c.Request.Context(), owner(c), names)
+	country, given := c.GetQuery("country")
+	if given && !countryRe.MatchString(country) {
+		invalid(c, "country is an ISO 3166-1 alpha-2 code, or GB-ENG, GB-SCT, GB-WLS")
+		return
+	}
+	sh, err := s.Store.Shelves(c.Request.Context(), owner(c), names, country)
 	if err != nil {
 		s.internal(c, err)
 		return

@@ -516,6 +516,10 @@ export interface components {
             openings_white: components["schemas"]["OpeningStats"][];
             /** @description The openings the player plays most with Black, most first */
             openings_black: components["schemas"]["OpeningStats"][];
+            /** @description The player's standings against each opponent country: most wins first, then most games */
+            countries: components["schemas"]["CountryStats"][];
+            /** @description Games whose opponent's country is not known: not looked up yet, or none shown */
+            countries_unknown: number;
         };
         /** @description One opening a player plays, scored from their side */
         OpeningStats: {
@@ -551,10 +555,32 @@ export interface components {
                 name: string;
                 games: number;
             }[];
-            /** @description The players with the most games in the archive, the owner's own names left out (up to 40) */
-            players: components["schemas"]["ShelfCount"][];
+            /** @description The players with the most games in the archive, the owner's own names left out (up to 40; up to 200 of one `country`) */
+            players: components["schemas"]["ShelfPlayer"][];
+            /** @description The countries of the archive's players (the owner's own names left out), with how many players each, most first */
+            countries: {
+                country: components["schemas"]["Country"];
+                players: number;
+            }[];
             /** @description Opening families (the name before its first colon) of the player's own games, or of the archive when no name is given, most played first (up to 40) */
             openings: components["schemas"]["ShelfCount"][];
+        };
+        ShelfPlayer: {
+            /** @description As the newest game writes it */
+            name: string;
+            games: number;
+            /** @description From their account or FIDE federation; null until looked up, or when they show none */
+            country: components["schemas"]["Country"] | null;
+        };
+        /** @description ISO 3166-1 alpha-2, or GB-ENG, GB-SCT, GB-WLS for the nations that play as federations of their own. Read from the player's Lichess flag, Chess.com country or FIDE federation, looked up in the background after games are filed. */
+        Country: string;
+        /** @description A player's results against the opponents of one country, from the player's side */
+        CountryStats: {
+            country: components["schemas"]["Country"];
+            games: number;
+            wins: number;
+            draws: number;
+            losses: number;
         };
         Deleted: {
             /** @description Games deleted */
@@ -880,6 +906,8 @@ export interface operations {
             query?: {
                 /** @description The player's own names, comma-separated (up to 20): their games by source and by opening */
                 names?: string;
+                /** @description Only the players of this country, up to 200 of them (the player search by country) */
+                country?: components["schemas"]["Country"];
             };
             header?: never;
             path?: never;

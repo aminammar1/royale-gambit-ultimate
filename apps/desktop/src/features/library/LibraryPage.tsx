@@ -1,4 +1,6 @@
 import { ChevronLeft, Download, LayoutGrid, Rows3, X } from "lucide-react";
+import { Flag } from "../../ui/Flag";
+import { CountryTable, countryName } from "./CountryTable";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
 import {
@@ -434,46 +436,71 @@ function PlayerList({ filed, imports, onImport }: { filed: number; imports: Impo
   const myNames = useSettings((s) => s.myNames);
   const [shelves, setShelves] = useState<Shelves>();
   const [text, setText] = useState("");
+  const [country, setCountry] = useState("");
   const myKey = myNames.join(",");
   useEffect(() => {
     let live = true;
     games
-      .shelves(myKey ? myKey.split(",") : [])
+      .shelves(myKey ? myKey.split(",") : [], country || undefined)
       .then((s) => live && setShelves(s))
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [filed, myKey]);
+  }, [filed, myKey, country]);
   const show = (name: string) => void navigate(`/library/players?player=${encodeURIComponent(name)}`);
   const choose = useChoose(imports, onImport);
   // One's own names first, then the players with the most games.
   const mine = new Map<string, number>();
   for (const m of shelves?.mine ?? []) mine.set(m.name, (mine.get(m.name) ?? 0) + m.games);
+  // One's own names stay out of a country's list: the filter is to find others.
   const rows = [
-    ...[...mine].map(([name, n]) => ({ name, games: n, me: true })),
+    ...(country ? [] : [...mine].map(([name, n]) => ({ name, games: n, country: null, me: true }))),
     ...(shelves?.players ?? []).map((p) => ({ ...p, me: false })),
   ];
-  const cols = "grid-cols-[minmax(0,2fr)_6rem_minmax(0,1fr)]";
+  const cols = "grid-cols-[minmax(0,2fr)_minmax(0,10rem)_6rem_minmax(0,1fr)]";
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 py-3.5">
         <div className="min-w-0 flex-[1_1_16rem] max-w-[24rem]">
           <PlayerSearch text={text} onText={setText} onClearPlayer={() => undefined} onChoose={choose} mine={myNames} />
         </div>
+        {shelves && (shelves.countries.length > 0 || country) ? (
+          <label className="flex h-[2.125rem] items-center gap-2 rounded-[var(--radius)] border border-ink px-2.5">
+            {country ? <Flag code={country} /> : null}
+            <span className="sr-only">Country</span>
+            <select
+              value={country}
+              onChange={(e) => setCountry(e.target.value)}
+              className="bg-transparent font-label text-[length:var(--text-sm)] text-ink outline-none"
+            >
+              <option value="">Every country</option>
+              {(country && !shelves.countries.some((c) => c.country === country)
+                ? [{ country, players: 0 }, ...shelves.countries]
+                : shelves.countries
+              ).map((c) => (
+                <option key={c.country} value={c.country}>
+                  {countryName(c.country)} ({c.players})
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <span className="numeric ml-auto text-[length:var(--text-sm)] text-ink-2" role="status">
           {shelves ? `${rows.length} ${rows.length === 1 ? "player" : "players"}` : ""}
         </span>
       </div>
       <div className={`${HEAD} ${cols}`}>
         <span>Player</span>
+        <span>Country</span>
         <span>Games</span>
         <span />
       </div>
       {shelves && rows.length === 0 ? (
         <p className="mt-4 max-w-[40rem] font-body text-[length:var(--text-lg)] text-ink-2">
-          No players yet. Find one with the box above, a username or a titled player&apos;s name, and import their games
-          to prepare against them.
+          {country
+            ? `No players from ${countryName(country)} in the archive.`
+            : "No players yet. Find one with the box above, a username or a titled player's name, and import their games to prepare against them."}
         </p>
       ) : null}
       <ul>
@@ -492,6 +519,14 @@ function PlayerList({ filed, imports, onImport }: { filed: number; imports: Impo
                     <span className="ml-2 font-label text-[length:var(--text-xs)] font-medium text-ink-2">(you)</span>
                   ) : null}
                 </span>
+              </span>
+              <span className="flex min-w-0 items-center gap-2 font-label text-[length:var(--text-sm)] text-ink-2">
+                {p.country ? (
+                  <>
+                    <Flag code={p.country} />
+                    <span className="truncate">{countryName(p.country)}</span>
+                  </>
+                ) : null}
               </span>
               <span className="numeric text-[length:var(--text-sm)] text-ink">{p.games.toLocaleString("en-GB")}</span>
               <span className="numeric text-right text-[length:var(--text-sm)] text-ink-2">Record and games ›</span>
@@ -1015,6 +1050,7 @@ function BackLink({ to, children }: { to: string; children: ReactNode }) {
  * played most with each colour. */
 function RecordStrip({ player, filed }: { player: string; filed: number }) {
   const [stats, setStats] = useState<PlayerStats>();
+  const [countriesOpen, setCountriesOpen] = useState(false);
   useEffect(() => {
     let live = true;
     games
@@ -1066,6 +1102,29 @@ function RecordStrip({ player, filed }: { player: string; filed: number }) {
           .filter(Boolean)
           .join(" · ")}
       </span>
+      {stats.countries[0] || stats.countries_unknown > 0 ? (
+        <button
+          type="button"
+          aria-expanded={countriesOpen}
+          onClick={() => setCountriesOpen(!countriesOpen)}
+          className="numeric flex items-center gap-2 text-[length:var(--text-sm)] text-ink-2 hover:text-ink"
+        >
+          {stats.countries[0] ? (
+            <>
+              <Flag code={stats.countries[0].country} />
+              Wins most against {countryName(stats.countries[0].country)}
+            </>
+          ) : (
+            "Against each country"
+          )}
+          <span aria-hidden>{countriesOpen ? "▴" : "▾"}</span>
+        </button>
+      ) : null}
+      {countriesOpen ? (
+        <div className="w-full max-w-[40rem]">
+          <CountryTable player={stats.player} countries={stats.countries} unknown={stats.countries_unknown} />
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -1700,6 +1759,11 @@ function PlayerPanel({
             </section>
           ))}
         </div>
+        {some && (stats.countries.length > 0 || stats.countries_unknown > 0) ? (
+          <div className="mt-4">
+            <CountryTable player={stats.player} countries={stats.countries} unknown={stats.countries_unknown} />
+          </div>
+        ) : null}
       </div>
       {stats ? (
         <ConfirmDialog

@@ -93,8 +93,11 @@ export function createGamesApi(api: ApiClient) {
     save: (pgn: string, collection?: string) =>
       api.post<SaveResult>("/v1/games", collection ? { pgn, collection_id: collection } : { pgn }),
     /** The archive's drawers: the player's own games (`names`) by source and opening, the players. */
-    shelves: (names: readonly string[]) =>
-      api.get<Shelves>(`/v1/games/shelves?names=${encodeURIComponent(names.slice(0, 20).join(","))}`),
+    /** country (a Country code) keeps that country's players only. */
+    shelves: (names: readonly string[], country?: string) =>
+      api.get<Shelves>(
+        `/v1/games/shelves?names=${encodeURIComponent(names.slice(0, 20).join(","))}${country ? `&country=${encodeURIComponent(country)}` : ""}`,
+      ),
     collections: async () => (await api.get<{ collections: Collection[] }>("/v1/collections")).collections,
     createCollection: (name: string) => api.post<Collection>("/v1/collections", { name }),
     renameCollection: (id: string, name: string) =>

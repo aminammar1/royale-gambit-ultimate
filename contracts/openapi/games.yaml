@@ -153,6 +153,7 @@ paths:
       summary: The archive's drawers counted (the Library's shelf)
       parameters:
         - { name: names, in: query, description: "The player's own names, comma-separated (up to 20): their games by source and by opening", schema: { type: string, maxLength: 1300 } }
+        - { name: country, in: query, description: "Only the players of this country, up to 200 of them (the player search by country)", schema: { $ref: "#/components/schemas/Country" } }
       responses:
         "200":
           description: The counts
@@ -631,7 +632,7 @@ components:
         unfinished: { type: integer, minimum: 0 }
     PlayerStats:
       type: object
-      required: [player, games, rating, fide_id, chesscom, as_white, as_black, openings, openings_white, openings_black]
+      required: [player, games, rating, fide_id, chesscom, as_white, as_black, openings, openings_white, openings_black, countries, countries_unknown]
       properties:
         player: { type: string, description: "The name as the newest game writes it" }
         games: { type: integer, minimum: 0 }
@@ -655,6 +656,14 @@ components:
           maxItems: 5
           description: The openings the player plays most with Black, most first
           items: { $ref: "#/components/schemas/OpeningStats" }
+        countries:
+          type: array
+          description: "The player's standings against each opponent country: most wins first, then most games"
+          items: { $ref: "#/components/schemas/CountryStats" }
+        countries_unknown:
+          type: integer
+          minimum: 0
+          description: "Games whose opponent's country is not known: not looked up yet, or none shown"
     OpeningStats:
       type: object
       description: One opening a player plays, scored from their side
@@ -688,7 +697,7 @@ components:
         games: { type: integer, minimum: 1 }
     Shelves:
       type: object
-      required: [archive, mine, players, openings]
+      required: [archive, mine, players, countries, openings]
       properties:
         archive: { type: integer, minimum: 0, description: "Games in the archive (no database)" }
         mine:
@@ -703,12 +712,45 @@ components:
               games: { type: integer, minimum: 1 }
         players:
           type: array
-          description: "The players with the most games in the archive, the owner's own names left out (up to 40)"
-          items: { $ref: "#/components/schemas/ShelfCount" }
+          description: "The players with the most games in the archive, the owner's own names left out (up to 40; up to 200 of one `country`)"
+          items: { $ref: "#/components/schemas/ShelfPlayer" }
+        countries:
+          type: array
+          description: "The countries of the archive's players (the owner's own names left out), with how many players each, most first"
+          items:
+            type: object
+            required: [country, players]
+            properties:
+              country: { $ref: "#/components/schemas/Country" }
+              players: { type: integer, minimum: 1 }
         openings:
           type: array
           description: "Opening families (the name before its first colon) of the player's own games, or of the archive when no name is given, most played first (up to 40)"
           items: { $ref: "#/components/schemas/ShelfCount" }
+    ShelfPlayer:
+      type: object
+      required: [name, games, country]
+      properties:
+        name: { type: string, description: "As the newest game writes it" }
+        games: { type: integer, minimum: 1 }
+        country: { oneOf: [{ $ref: "#/components/schemas/Country" }, { type: "null" }], description: "From their account or FIDE federation; null until looked up, or when they show none" }
+    Country:
+      type: string
+      pattern: "^[A-Z]{2}(-[A-Z]{3})?$"
+      description: >-
+        ISO 3166-1 alpha-2, or GB-ENG, GB-SCT, GB-WLS for the nations that play as federations of
+        their own. Read from the player's Lichess flag, Chess.com country or FIDE federation, looked
+        up in the background after games are filed.
+    CountryStats:
+      type: object
+      description: A player's results against the opponents of one country, from the player's side
+      required: [country, games, wins, draws, losses]
+      properties:
+        country: { $ref: "#/components/schemas/Country" }
+        games: { type: integer, minimum: 1 }
+        wins: { type: integer, minimum: 0 }
+        draws: { type: integer, minimum: 0 }
+        losses: { type: integer, minimum: 0 }
     Deleted:
       type: object
       required: [deleted]

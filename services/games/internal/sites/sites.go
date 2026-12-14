@@ -98,6 +98,11 @@ type client struct {
 
 // get sends a GET and answers the response once it is not a 429. The caller closes the body.
 func (c client) get(ctx context.Context, rawURL, accept string) (*http.Response, error) {
+	return c.send(ctx, http.MethodGet, rawURL, accept, "")
+}
+
+// send is get with any method and a plain-text body.
+func (c client) send(ctx context.Context, method, rawURL, accept, body string) (*http.Response, error) {
 	hc := c.http
 	if hc == nil {
 		hc = &http.Client{Timeout: 5 * time.Minute}
@@ -107,9 +112,12 @@ func (c client) get(ctx context.Context, rawURL, accept string) (*http.Response,
 		wait = Sleep
 	}
 	for attempt := 0; ; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+		req, err := http.NewRequestWithContext(ctx, method, rawURL, strings.NewReader(body))
 		if err != nil {
 			return nil, err
+		}
+		if body != "" {
+			req.Header.Set("Content-Type", "text/plain")
 		}
 		req.Header.Set("User-Agent", c.userAgent)
 		req.Header.Set("Accept", accept)
