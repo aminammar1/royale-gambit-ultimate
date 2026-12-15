@@ -190,5 +190,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la installers
-          gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag \
+          # The release's own notes (docs/releases/<tag>.md) open the description; the list of
+          # merged pull requests follows them.
+          notes=docs/releases/$GITHUB_REF_NAME.md
+          [ -f "$notes" ] || { echo "::error::write $notes, what the release brings"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" --notes-file "$notes" --generate-notes --verify-tag \
             $([[ "$GITHUB_REF_NAME" == v0.* ]] && echo --prerelease) installers/*
