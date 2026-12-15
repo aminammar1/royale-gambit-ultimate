@@ -528,6 +528,7 @@ export function GameView() {
                     onRematch={localGame.rematch}
                     onNewGame={localGame.newGame}
                     newGameLabel={bot ? "Another champion" : undefined}
+                    onReview={bot ? reviewGame : undefined}
                     portrait={bot ? <Portrait id={bot.id} face className="size-22 border border-ink" /> : undefined}
                     onAnalyze={analyze}
                     onClose={() => setResultClosed(s.gameNo)}
@@ -644,12 +645,8 @@ export function GameView() {
                     <Button disabled>Resign</Button>
                   )}
                 </div>
-                <NewGameButton
-                  inProgress={inProgress}
-                  variant="primary"
-                  className="h-12"
-                  label={bot ? "Another champion" : undefined}
-                />
+                {/* Against a bot the masthead's Another champion does this, and the panel keeps its height. */}
+                {bot ? null : <NewGameButton inProgress={inProgress} variant="primary" className="h-12" />}
               </>
             )}
           </div>

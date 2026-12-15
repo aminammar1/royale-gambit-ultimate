@@ -136,7 +136,7 @@ function Picker() {
       <div className="grid gap-8 py-6 @5xl:grid-cols-[minmax(0,1fr)_24rem]">
         <Roster />
         <aside aria-label="Your opponent" className="flex min-w-0 flex-col @5xl:border-l @5xl:border-rule @5xl:pl-8">
-          <Portrait id={champion} className="h-60 w-full border border-ink" />
+          <Portrait id={champion} whole className="h-60 w-full border border-ink" />
           <div role="radiogroup" aria-label="Version" className="mt-3 flex">
             {(["kid", "peak"] as const).map((v, i) => {
               const b = botOf(`${champion}-${v}`);

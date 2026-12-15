@@ -10,9 +10,20 @@ const art = (id: ChampionId) => ART[`../../assets/bots/${id}.png`];
 /**
  * A champion engraved in ink. By day it prints on the page's paper; at night on its own paper
  * plate, shaded like the board: inverted, an engraving would read as a negative.
- * `face` zooms past the faded edge onto the face, for thumbnails.
+ * `face` zooms past the faded edge onto the face, for thumbnails; `whole` shows all of it, in a
+ * frame wider than tall.
  */
-export function Portrait({ id, face = false, className = "" }: { id: ChampionId; face?: boolean; className?: string }) {
+export function Portrait({
+  id,
+  face = false,
+  whole = false,
+  className = "",
+}: {
+  id: ChampionId;
+  face?: boolean;
+  whole?: boolean;
+  className?: string;
+}) {
   const night = useEdition() === "night";
   return (
     <span
@@ -22,7 +33,7 @@ export function Portrait({ id, face = false, className = "" }: { id: ChampionId;
         src={art(id)}
         alt={`${championOf(id).name}, engraved in ink`}
         draggable={false}
-        className={`size-full object-cover object-[50%_42%] ${face ? "scale-[1.35]" : ""}`}
+        className={`size-full object-[50%_42%] ${whole ? "object-contain" : "object-cover"} ${face ? "scale-[1.35]" : ""}`}
       />
     </span>
   );

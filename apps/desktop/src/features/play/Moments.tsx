@@ -59,7 +59,7 @@ export function MatchCard({ show, seats, line }: { show: boolean; seats: Record<
           role="status"
           aria-label="The game begins"
           {...settle(reduce)}
-          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+          className="pointer-events-none absolute inset-0 z-[35] flex items-center justify-center"
         >
           <div className="w-[min(22rem,82%)] border border-ink bg-paper px-6 py-5 text-center">
             <Sword aria-hidden className="mx-auto text-ink" size={28} weight="fill" />
@@ -89,7 +89,10 @@ export function ResultCard({
   onClose,
   newGameLabel = "New game",
   portrait,
+  onReview,
 }: {
+  /** Against a bot the card leads with the review; between people, with the analysis. */
+  onReview?: () => void;
   /** "Another champion" after a game against a bot, with his portrait over the result. */
   newGameLabel?: string;
   portrait?: ReactNode;
@@ -124,7 +127,7 @@ export function ResultCard({
     <motion.div
       key="result"
       {...settle(reduce, 0.25)}
-      className="absolute inset-0 z-20 flex items-center justify-center bg-[color-mix(in_srgb,var(--paper)_35%,transparent)]"
+      className="absolute inset-0 z-[35] flex items-center justify-center bg-[color-mix(in_srgb,var(--paper)_35%,transparent)]"
     >
       <div
         role="dialog"
@@ -157,8 +160,12 @@ export function ResultCard({
           {row("b")}
         </ul>
         {save ? <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2">{save}</p> : null}
-        <Button variant="primary" className="mt-4 flex w-full items-center justify-center gap-2" onClick={onAnalyze}>
-          <ChartLine aria-hidden size={16} weight="fill" /> Analyze the game
+        <Button
+          variant="primary"
+          className="mt-4 flex w-full items-center justify-center gap-2"
+          onClick={onReview ?? onAnalyze}
+        >
+          <ChartLine aria-hidden size={16} weight="fill" /> {onReview ? "Review the game" : "Analyze the game"}
         </Button>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <Button onClick={onRematch}>Rematch</Button>
