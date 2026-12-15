@@ -6,14 +6,14 @@ Play at one board with a friend, analyse any position with Stockfish 19, see bot
 
 ![The title screen, Night Edition](docs/screenshots/title-night.webp)
 
-> **Status:** test releases for Windows and Linux; v1.2.1 adds a first macOS build. The online features run on a test server, which may be down at times; everything local keeps working.
+> **Status:** test releases for Windows, macOS and Linux. The online features run on a test server, which may be down at times; everything local keeps working.
 
 ## Download and install
 
 | System | Download |
 | --- | --- |
 | Windows 10 and 11 (64-bit) | [RoyaleGambitUltimate-windows-x64-setup.exe](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/RoyaleGambitUltimate-windows-x64-setup.exe) |
-| macOS (Intel and Apple Silicon) | [RoyaleGambitUltimate-macos-universal.dmg](https://github.com/aminammar1/royale-gambit-ultimate/releases/download/v1.2.1/RoyaleGambitUltimate-macos-universal.dmg) (v1.2.1) |
+| macOS (Intel and Apple Silicon) | [RoyaleGambitUltimate-macos-universal.dmg](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/RoyaleGambitUltimate-macos-universal.dmg) |
 | Linux, any distribution (x86_64) | [RoyaleGambitUltimate-linux-x86_64.AppImage](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/RoyaleGambitUltimate-linux-x86_64.AppImage), or the one-line install below |
 | Debian, Ubuntu (amd64) | [RoyaleGambitUltimate-linux-amd64.deb](https://github.com/aminammar1/royale-gambit-ultimate/releases/latest/download/RoyaleGambitUltimate-linux-amd64.deb) |
 
@@ -21,7 +21,7 @@ These links always give the newest version. Every release, its notes and a `SHA2
 
 **Windows:** open the `.exe`. It installs for your user only (no administrator rights), then opens the app; it is in the Start menu after that. The installer is not signed yet, so Windows SmartScreen may warn the first time: choose **More info**, then **Run anyway**. Uninstall it from Settings → Apps.
 
-**macOS:** open the `.dmg` and drag the app to Applications. It is not signed with an Apple certificate yet, so the first time macOS refuses to open it: open System Settings → Privacy & Security, scroll down to the message about Royale Gambit Ultimate and choose **Open Anyway**. Mac builds are not part of every release yet, so this link stays on v1.2.1 until a newer one has a Mac build.
+**macOS:** open the `.dmg` and drag the app to Applications. It is not signed with an Apple certificate yet, so the first time macOS refuses to open it: open System Settings → Privacy & Security, scroll down to the message about Royale Gambit Ultimate and choose **Open Anyway**.
 
 **Linux (x86_64), one command:**
 ```sh

@@ -28,12 +28,13 @@ jobs:
   desktop:
     strategy:
       fail-fast: false
-      # macOS only on a manual run with "mac" ticked, and then alone: the free Mac runner is scarce
-      # and queues for hours, so pull requests and tags leave it out (a release has no .dmg yet).
+      # A tag builds all three, so every release has the same version for every system. Pull
+      # requests leave macOS out (the free Mac runner can queue); a manual run with "mac" ticked
+      # builds and checks it alone.
       # One app for Intel and Apple Silicon. Ubuntu 22.04 is the oldest supported, so the
       # AppImage runs on older glibc too.
       matrix:
-        include: ${{ fromJSON(inputs.mac && '[{"os":"macos-latest","target":"universal-apple-darwin","bundles":"app,dmg"}]' || '[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"nsis"},{"os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","bundles":"deb,appimage"}]') }}
+        include: ${{ fromJSON(inputs.mac && '[{"os":"macos-latest","target":"universal-apple-darwin","bundles":"app,dmg"}]' || startsWith(github.ref, 'refs/tags/') && '[{"os":"macos-latest","target":"universal-apple-darwin","bundles":"app,dmg"},{"os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"nsis"},{"os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","bundles":"deb,appimage"}]' || '[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"nsis"},{"os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","bundles":"deb,appimage"}]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -181,6 +182,7 @@ jobs:
           mv -- "$(find . -name '*_x64-setup.exe')" RoyaleGambitUltimate-windows-x64-setup.exe
           mv -- "$(find . -name '*_amd64.deb')" RoyaleGambitUltimate-linux-amd64.deb
           mv -- "$(find . -name '*_amd64.AppImage')" RoyaleGambitUltimate-linux-x86_64.AppImage
+          mv -- "$(find . -name '*_universal.dmg')" RoyaleGambitUltimate-macos-universal.dmg
           find . -mindepth 1 -type d -empty -delete
           cd ..
           cp scripts/install.sh installers/
