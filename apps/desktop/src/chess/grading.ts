@@ -138,7 +138,7 @@ export function positionScore(lines: readonly Line[], board: Chess, seen: Seen, 
 }
 
 /** A move's accuracy from the mover's win% before and after it. With the mover's rating, the
- * curve is the rating's (docs/review/game-review-method.md §4.1); without it, the 1500 one. */
+ * curve is the rating's (docs/review/game-review-method.md §5.1); without it, the 1500 one. */
 export function moveAccuracy(before: number, after: number, p: Params, rating: Elo = null): number {
   if (after >= before) return 100;
   let { b, c } = p;

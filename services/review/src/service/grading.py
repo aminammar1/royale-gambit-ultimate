@@ -184,7 +184,7 @@ def position_score(lines: list[Line], board: chess.Board, claimed: bool = False)
 
 def move_accuracy(before: float, after: float, p: Params, rating: int | None = None) -> float:
     """A move's accuracy from the mover's win% before and after it. With the mover's rating, the
-    curve is the rating's (docs/review/game-review-method.md §4.1); without it, the 1500 one."""
+    curve is the rating's (docs/review/game-review-method.md §5.1); without it, the 1500 one."""
     if after >= before:
         return 100.0
     b, c = p.b, p.c
