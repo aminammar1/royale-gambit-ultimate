@@ -12,7 +12,7 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | **Platform** | Monorepo, contracts, gateway, auth | P1–P2 | ☑ |
 | **v1.0** | Train: board, local game, analysis, review, puzzles, profile | M0–M7 | ◐ (M3 variations, rest of M7 left) |
 | **v1.1** | Library: import and search games | M8–M9 | ☑ (built before v1.0) |
-| **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.0 out, v1.2.1 fixes ready; colours wait on the Windows test) |
+| **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.1 out, v1.2.2 for scaled Windows screens; colours wait on the Windows test) |
 | **v1.3** | Bots | M10 | ☐ |
 | **v1.4** | Connected: Lichess and Chess.com sign-in, opening explorer | M11–M12 | ☐ |
 | **v1.5** | Lessons: Learn and YouTube mode | M13–M14 | ☐ |
@@ -23,7 +23,7 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 
 Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4 ☑ · M5 ☑ · M6 ☑ · M7 ◐ · M8 ☑ · M9 ☑ · M10 ☐ · M11 ◐ · M12 ◐ (◐ = partly built, out of order; see each milestone's notes)
 
-**Where we are (2026-12-14, v1.2.1 on its branch, waiting on the Windows and Mac tests):**
+**Where we are (2026-12-15, v1.2.1 released, v1.2.2 on its branch for scaled Windows screens):**
 - **Built:** P1, P2, M0, M1, M4, M5, M6 (plus Storm, Rush, ladder, themes, the daily calendar), M8, M9.
 - **Mostly built:**
   - M2: piece sets, sounds, arrows and highlights done; saved themes and following the system for Day/Night are not.
@@ -36,7 +36,8 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
   1. M3 variations (main line plus one level of side lines).
   2. The rest of M7.
 - **v1.2 Polish (2026-12-11):** v1.2.0 tagged with the screens, start screen, sidebar, Library pages and accuracy; the colours wait on the Windows test (below).
-- **v1.2.1 (2026-12-14):** fixes for short and scaled screens, the sign-in mail, the nav, the macOS engine, countries in the Library, and the offline review (below, under v1.2). Tagged after the Windows and Mac tests.
+- **v1.2.1 (2026-12-14):** fixes for short and scaled screens, the sign-in mail, the nav, the macOS engine, countries in the Library, and the offline review (below, under v1.2). Released with a Mac build (tested in CI only).
+- **v1.2.2 (2026-12-15):** scaled Windows screens print as they do at 100% (below, under v1.2).
 - **After v1.0:** M10 bots, M11 Chess.com, M13–M18.
 
 ---
@@ -221,6 +222,9 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **macOS:** the Intel half of the universal Stockfish reads its network from the Apple half at a fixed offset, which signing moved. The release job now patches the offset after signing and checks it (`scripts/mac-stockfish-net.mjs`). The Mac build runs only when asked (`workflow_dispatch` input `mac`).
 - **Offline review:** when the review server cannot be reached (offline, a timeout, the gateway answering 502 to 504), the Review page reviews the game on the app's Stockfish (its own `review` engine slot) with the same math and settings; shown, not saved. Checked against the server on two games: accuracies within 1.3 points, about nine moves in ten in the same class (`docs/ENGINE.md`). The README gains architecture diagrams.
 - **Library, countries:** a player's record shows their results against each opponent country as a league table, most wins first, and My games names the country the player wins most against. The Players page has a country column and filter. `games` looks the countries up in the background from each site's profile and from FIDE federations (`player_countries`, migration 0014).
+
+*v1.2.2 (2026-12-15), fixes:*
+- **Scaled screens, again:** at 125% and up a 1080p screen is only 1536 by 824 CSS pixels (1280 by 672 at 150%), and the layouts switch on the window's width in pixels, so Home and Puzzles stacked their columns however small v1.2.1 made the text. The app now zooms the page out where the screen's work area at its scale is smaller than a 1080p one at 100% (`zoom_for` in `src-tauri/src/lib.rs`), as a browser's Ctrl+minus does: the page gets the room and the size it has at 100%. Larger screens keep their scale (1440p at 125%, 4K at 200%), and short windows at 100% keep v1.2.1's smaller print. Checked on Linux at 200% (WebKitGTK); Windows waits on its test.
 
 ---
 

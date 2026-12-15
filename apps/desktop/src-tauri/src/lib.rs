@@ -17,6 +17,35 @@ fn overflows(width: f64, height: f64) -> bool {
     width < OPENING_SIZE.0 + 16.0 || height < OPENING_SIZE.1 + 48.0
 }
 
+/// The screen the pages were approved on: a 1080p work area at 100% scale (taskbar below), in
+/// logical pixels.
+const APPROVED_AREA: (f64, f64) = (1920.0, 1032.0);
+/// The smallest print, as a share of the 100% size on screen: still readable.
+const ZOOM_FLOOR: f64 = 0.85;
+
+/// The page zoom on a monitor work area of `width` by `height` logical pixels at `scale`. A
+/// 1080p screen at 125% is only 1536 by 824 of them, 1280 by 672 at 150%: too narrow for the
+/// layouts that switch on the window's width (Home needs 1600 for its three columns), however
+/// small the text. There the page zooms out, as a browser's Ctrl+minus does, so it has the room
+/// it has at 100% and prints about as large. A screen with that room (1440p at 125%, 4K at 200%)
+/// keeps its scale; short windows are left to the page itself (src/app/pageSize.ts).
+fn zoom_for(width: f64, height: f64, scale: f64) -> f64 {
+    if scale <= 1.0 {
+        return 1.0;
+    }
+    let fit = (width / APPROVED_AREA.0).min(height / APPROVED_AREA.1);
+    fit.clamp(ZOOM_FLOOR / scale, 1.0)
+}
+
+/// Zooms the page for the screen the window is on.
+fn apply_zoom(window: &tauri::WebviewWindow) {
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let scale = monitor.scale_factor();
+        let area = monitor.work_area().size.to_logical::<f64>(scale);
+        let _ = window.set_zoom(zoom_for(area.width, area.height, scale));
+    }
+}
+
 /// Opens maximized where the opening size would not fit the screen, so no edge is cut off. The
 /// window starts hidden (`tauri.conf.json`) and is shown once sized, so the page is never laid out
 /// for a window taller than the screen (WebView2 at 125% or 150% scale).
@@ -33,6 +62,7 @@ fn fit_window(app: &tauri::App) {
             let _ = window.maximize();
         }
     }
+    apply_zoom(&window);
     let _ = window.show();
 }
 
@@ -45,6 +75,16 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(session)
+        // Resized also follows a move to a screen of another scale.
+        .on_window_event(|window, event| {
+            if matches!(
+                event,
+                tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
+            ) && let Some(webview) = window.app_handle().get_webview_window(window.label())
+            {
+                apply_zoom(&webview);
+            }
+        })
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -97,7 +137,26 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::overflows;
+    use super::{overflows, zoom_for};
+
+    #[test]
+    fn small_scaled_screens_zoom_to_their_100_percent_size() {
+        assert_eq!(zoom_for(1920.0, 1032.0, 1.0), 1.0); // 1080p at 100%
+        assert_eq!(zoom_for(1366.0, 728.0, 1.0), 1.0); // 1366x768 at 100%: pageSize.ts
+        assert_eq!(zoom_for(2048.0, 1113.0, 1.25), 1.0); // 1440p at 125%: room enough
+        assert_eq!(zoom_for(1920.0, 1056.0, 2.0), 1.0); // 4K at 200%
+        // 1080p at 125, 150, 175%: about the size it prints at 100%, and 1600 wide or more
+        for (width, height, scale) in [
+            (1536.0, 824.0, 1.25),
+            (1280.0, 672.0, 1.5),
+            (1097.0, 576.0, 1.75),
+        ] {
+            let zoom = zoom_for(width, height, scale);
+            assert!((0.95..=1.0).contains(&(zoom * scale)), "{scale}: {zoom}");
+            assert!(width / zoom >= 1600.0, "{scale}: {}", width / zoom);
+        }
+        assert!((zoom_for(800.0, 400.0, 1.5) * 1.5 - 0.85).abs() < 1e-9); // the floor
+    }
 
     #[test]
     fn small_or_scaled_screens_open_maximized() {
