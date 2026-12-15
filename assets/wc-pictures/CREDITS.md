@@ -29,6 +29,10 @@ repeats the article's own credit line under each photo; the licence column says 
 | `phpaL0xY6.jpg` | 18 Gukesh Dommaraju | Maria Emelianova / Chess.com (via the article) | © Chess.com; no free licence stated |
 | `sindarov-olympiad-2026.jpg` | 19 Javokhir Sindarov | TheBoburshokh, [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Javokhir_Sindarov_at_the_46th_FIDE_Chess_Olympiad_(1)_(v2).jpg), 46th FIDE Chess Olympiad, 2026; resized | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) |
 
+The champion bots' engravings (`apps/desktop/src/assets/bots/<id>.png`, made by `scripts/engrave.py`)
+are derivatives of the same photos as the portraits above (the files are listed in the script) and carry
+the same credits and licences.
+
 `phpDzqHgr.jpeg` (Kasparov, Rob Croes / Dutch National Archives, from the same article) is kept but not used.
 
 **Before a wider public release:** the article names its sources but not every licence. The Dutch National
