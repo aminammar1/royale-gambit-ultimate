@@ -12,18 +12,18 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | **Platform** | Monorepo, contracts, gateway, auth | P1–P2 | ☑ |
 | **v1.0** | Train: board, local game, analysis, review, puzzles, profile | M0–M7 | ◐ (M3 variations, rest of M7 left) |
 | **v1.1** | Library: import and search games | M8–M9 | ☑ (built before v1.0) |
-| **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.1 out, v1.2.2 for scaled Windows screens; colours wait on the Windows test) |
-| **v1.3** | Bots | M10 | ☐ |
-| **v1.4** | Connected: Lichess and Chess.com sign-in, opening explorer | M11–M12 | ☐ |
-| **v1.5** | Lessons: Learn and YouTube mode | M13–M14 | ☐ |
-| **v1.6** | Kids mode | M15 | ☐ |
+| **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.0, v1.2.1 and v1.2.2 released; the colours wait on the Windows test) |
+| **v1.3** | World champion bots | M10 | ☐ |
+| **v1.4** | Lessons: Learn and YouTube mode | M13–M14 | ☐ |
+| **v1.5** | Kids mode | M15 | ☐ |
+| **v1.6** | AI coach (the last v1 release) | M17 | ☐ |
+| — | Connected: Chess.com sign-in, the champions' games (Lichess sign-in and the explorer are built) | M11–M12 | ◐ (no version yet) |
 | **v2.0** | Production: deploy, observability, backups, auto-update | M16 | ☐ |
-| **v2.1** | AI coach | M17 | ☐ |
 | **v3.0** | Mobile | M18 | ☐ |
 
 Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4 ☑ · M5 ☑ · M6 ☑ · M7 ◐ · M8 ☑ · M9 ☑ · M10 ☐ · M11 ◐ · M12 ◐ (◐ = partly built, out of order; see each milestone's notes)
 
-**Where we are (2026-12-15, v1.2.1 released, v1.2.2 on its branch for scaled Windows screens):**
+**Where we are (2026-12-15, v1.2.2 released and in testing with friends; nothing is pushed or released until that testing ends):**
 - **Built:** P1, P2, M0, M1, M4, M5, M6 (plus Storm, Rush, ladder, themes, the daily calendar), M8, M9.
 - **Mostly built:**
   - M2: piece sets, sounds, arrows and highlights done; saved themes and following the system for Day/Night are not.
@@ -36,9 +36,9 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
   1. M3 variations (main line plus one level of side lines).
   2. The rest of M7.
 - **v1.2 Polish (2026-12-11):** v1.2.0 tagged with the screens, start screen, sidebar, Library pages and accuracy; the colours wait on the Windows test (below).
-- **v1.2.1 (2026-12-14):** fixes for short and scaled screens, the sign-in mail, the nav, the macOS engine, countries in the Library, and the offline review (below, under v1.2). Released with a Mac build (tested in CI only).
-- **v1.2.2 (2026-12-15):** scaled Windows screens print as they do at 100% (below, under v1.2).
-- **After v1.0:** M10 bots, M11 Chess.com, M13–M18.
+- ☑ **v1.2.1 (2026-12-14, released):** fixes for short and scaled screens, the sign-in mail, the nav, the macOS engine, countries in the Library, and the offline review (below, under v1.2). Released with a Mac build (tested in CI only).
+- ☑ **v1.2.2 (2026-12-15, released, the current release):** scaled Windows screens print as they do at 100%, more fixes for Windows' 125% and 150% (below, under v1.2).
+- **Version plan (replanned 2026-12-15):** v1.3 world champion bots (M10), v1.4 lessons (M13–M14), v1.5 kids mode (M15), v1.6 AI coach (M17), the last v1 release. Then v2.0 production (M16) and v3.0 mobile (M18). The rest of Connected (M11 Chess.com, M12 champions' games) has no version yet.
 
 ---
 
@@ -198,7 +198,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 
 # v1.2: Polish
 
-*Planned 2026-12-11 (Amine, after installing v1.0.1 on Windows): a fix release before the Bots release, tagged v1.2.0.*
+*Planned 2026-12-11 (Amine, after installing v1.0.1 on Windows): a fix release before the bots release, tagged v1.2.0.*
 - **Every screen size:** tablets (768 px wide) to 5120 px super-ultrawide, at Windows' 125% and 150% scale and on Macs. The window fits the monitor on start; reading pages keep a maximum width, board pages let the board grow; checked in Chromium (WebView2) and WebKit (WebKitGTK, macOS).
 - **Colours across platforms:** the Windows installer and the Linux AppImage both print differently from `pnpm tauri:dev`. The AppImage bundles its own WebKitGTK (2.50, from the Ubuntu 22.04 build runner) and forces GTK's Adwaita theme (`GTK_THEME=Adwaita:dark|light`), while dev uses the system's WebKitGTK (2.54) and theme. Compare the tokens side by side in all three, and check what Day/Night "follow the system" picks in each.
 - **Start screen:** a slower newsreel, smaller champion portraits on the poster wall.
@@ -215,7 +215,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Accuracy (method fit-v3):** the move-accuracy curve follows the mover's rating; held-out error 4.57 → 4.20. The win% curve by rating (4.53), Book moves at 100 (4.58) and a softer second blunder (4.57) did not help and were dropped (`docs/review/game-review-method.md` §8.5). Left: more players in 1600–1999.
 - **Left for v1.2.x:** the colours across Windows, the AppImage and dev, from Amine's Windows screenshots; the first-run edition (Day or follow the system).
 
-*v1.2.1 (2026-12-14), fixes:*
+*v1.2.1 (2026-12-14), fixes, released:*
 - **Short and scaled screens:** a page opens at its top (the shared scrolling column kept the last page's place, which hid the Puzzles title). Every size is in rem, so the root font size scales the whole page down on short windows: to 85 % at 100 % scale, to 75 % at 150 % and above. Settings has a Page size choice (Auto, 85 %, 100 %, 115 %). The window starts hidden and shows once it is sized; the minimum height is 360 px. Checked at 1366×768, 1536×864, 1920×1080 and 2560×1440, each at 100, 125, 150 and 175 %.
 - **Sign-in mail:** sent under the server's own name (`hostname` in the test compose), it lands in the inbox with SPF, DKIM and DMARC passing, and the HTML part arrives.
 - **Nav:** a rule between the champion row and the account.
@@ -223,20 +223,51 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Offline review:** when the review server cannot be reached (offline, a timeout, the gateway answering 502 to 504), the Review page reviews the game on the app's Stockfish (its own `review` engine slot) with the same math and settings; shown, not saved. Checked against the server on two games: accuracies within 1.3 points, about nine moves in ten in the same class (`docs/ENGINE.md`). The README gains architecture diagrams.
 - **Library, countries:** a player's record shows their results against each opponent country as a league table, most wins first, and My games names the country the player wins most against. The Players page has a country column and filter. `games` looks the countries up in the background from each site's profile and from FIDE federations (`player_countries`, migration 0014).
 
-*v1.2.2 (2026-12-15), fixes:*
+*v1.2.2 (2026-12-15), fixes, released (the current release, in testing with friends):*
 - **Scaled screens, again:** at 125% and up a 1080p screen is only 1536 by 824 CSS pixels (1280 by 672 at 150%), and the layouts switch on the window's width in pixels, so Home and Puzzles stacked their columns however small v1.2.1 made the text. The app now zooms the page out where the screen's work area at its scale is smaller than a 1080p one at 100% (`zoom_for` in `src-tauri/src/lib.rs`), as a browser's Ctrl+minus does: the page gets the room and the size it has at 100%. Larger screens keep their scale (1440p at 125%, 4K at 200%), and short windows at 100% keep v1.2.1's smaller print. Checked on Linux at 200% (WebKitGTK); Windows waits on its test.
 
 ---
 
-# v1.3: Bots
+# v1.3: World champion bots
 
 ## M10: `bots` service and Bots page
 - FastAPI service: roster (about 600 to 2800 Elo, names, bios, styles), opening books, strength policy over `analysis`, human-like delay. Bots page and game screen with clocks, takeback option, resign, hints toggle; saved with `source = bot`; one click to Review.
+*Replanned 2026-12-15:* v1.3 is the world champion bots; the roster and how each champion's style is modelled are settled when M10 starts.
 **Accept:** strength ordering test over N games; every returned move is legal; UI at 60 fps while the bot thinks; clear offline state.
 
 ---
 
-# v1.4: Connected
+# v1.4: Lessons
+
+## M13: `learn` service and Learn
+- Go service from the template: lessons by level (Beginner, Improver, Club), steps, progress, `lesson.completed`. Learn UI reuses the puzzle player and score sheet.
+**Accept:** at least 3 levels with 10+ lessons each; progress syncs across two installs; no new UI primitives invented.
+
+## M14: YouTube lesson mode
+- **Spike first** (Error 153 from `tauri://`): make an embed play on Windows, macOS and Linux; record the approach as an ADR.
+- "Printed lecture" page: video as the main illustration, board beside it, notes column; lesson files (`{ t, fen, note }`) stored in `learn`; paste a YouTube URL to start.
+**Accept:** works on all three OSes; timestamp jumps move the board; exploring variations does not stop the video.
+
+---
+
+# v1.5: Kids mode
+
+## M15: Kids mode
+- A theme and animation layer over the same components (profile flag): larger controls, softer palette tokens, short playful animations, simple language, always-on hints. Kids puzzles with guided hints in `puzzles`. Stamps on the player card, no timers.
+- `docs/PRIVACY.md` written first: no child data leaves the device until it covers the target countries; kids mode makes no network calls except fetching public puzzle content.
+**Accept:** every v1.0 screen renders in kids mode without layout breakage; parent confirmation to switch modes; an automated test proves no personal data is sent in kids mode.
+
+---
+
+# v1.6: AI coach (the last v1 release)
+
+## M17: `coach` service and Coach's column
+- FastAPI service: weakness stats from `review.completed` and `puzzle.attempted`, weekly plan, explanations by an LLM that must cite a game and move for every claim; cost cap per user. UI: "Coach's column" on Home and a Coach page.
+**Accept:** advice for a fixture player cites real games and moves; no advice without data; weekly cost per user measured and capped.
+
+---
+
+# Connected (no version yet)
 
 ## M11: Lichess and Chess.com sign-in
 - `auth-profile` OAuth module: Lichess PKCE (system browser, loopback redirect on a random port, unregistered public client), Chess.com OAuth once the application is approved. Linking attaches to the existing account; one account can link several identities; unlink works. Spike Lichess first (prompt 14).
@@ -251,28 +282,6 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 *Pulled forward (2026-11-28), with M8 and M9:* the explorer on lichess's opening explorer through `games` (ADR-19): masters for anyone, lichess's database with the player's own Lichess token from `auth-profile`'s internal route (the desktop Lichess sign-in, built earlier, offered from the panel). Explorer tab per `explorer-panel.png`, Redis cache by position, offline copy labelled. Added the same day: **My games**, the player's own games as a third database (the first 30 moves of each indexed by position when saved, older games backfilled), and **Popular this week** in the Library (the top games players opened most from the Explorer). Explorer rows on one line with each move's share and an All row; the move pointed at is drawn on the board (2026-11-30). Left: the champions' famous games, waiting on a source Amine chooses (Hugging Face has no CC0 named master games: `Lichess/tournament-chess-games` is CC BY-SA and recent only).
 ---
 
-# v1.5: Lessons
-
-## M13: `learn` service and Learn
-- Go service from the template: lessons by level (Beginner, Improver, Club), steps, progress, `lesson.completed`. Learn UI reuses the puzzle player and score sheet.
-**Accept:** at least 3 levels with 10+ lessons each; progress syncs across two installs; no new UI primitives invented.
-
-## M14: YouTube lesson mode
-- **Spike first** (Error 153 from `tauri://`): make an embed play on Windows, macOS and Linux; record the approach as an ADR.
-- "Printed lecture" page: video as the main illustration, board beside it, notes column; lesson files (`{ t, fen, note }`) stored in `learn`; paste a YouTube URL to start.
-**Accept:** works on all three OSes; timestamp jumps move the board; exploring variations does not stop the video.
-
----
-
-# v1.6: Kids mode
-
-## M15: Kids mode
-- A theme and animation layer over the same components (profile flag): larger controls, softer palette tokens, short playful animations, simple language, always-on hints. Kids puzzles with guided hints in `puzzles`. Stamps on the player card, no timers.
-- `docs/PRIVACY.md` written first: no child data leaves the device until it covers the target countries; kids mode makes no network calls except fetching public puzzle content.
-**Accept:** every v1.0 screen renders in kids mode without layout breakage; parent confirmation to switch modes; an automated test proves no personal data is sent in kids mode.
-
----
-
 # v2.0: Production
 
 *Planned for v2 (Amine, 2026-12-09), in no milestone yet:* **engines of the player's choice.** Settings → Engines lists the bundled Stockfish 19 (always there, the default and the fallback) and any UCI engine the player adds with the system's file picker. The Rust core runs it, needs `uciok` within about 5 s, and keeps its name and options in a local table (never synced; the web layer names an engine by id, never by path). Only the options an engine announces are set (no MultiPV: one line; no UCI_Chess960: 960 games go to Stockfish). The same work shows what the computer has (cores, the load's threads and hash), defaults Load to Light on two cores or fewer, and shows the engine's speed. **Grading always uses the bundled Stockfish** (Amine, 2026-12-09): live accuracy and offline review are fitted on its scores, so a chosen engine gives analysis lines only.
@@ -285,14 +294,6 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 ## M16: Deploy and operate
 - Pick the deployment target (EC2 or a simpler platform) in an ADR. Images to a registry; staging and production; secrets management; TLS; managed Postgres with backups and a tested restore; observability (traces, metrics, dashboards, alerts); auto-update channel for the desktop app; opt-in crash reporting; rollback documented.
 **Accept:** a push to main deploys to staging; production deploy needs approval; a rollback and a database restore each tested once; alerts fire on a forced failure.
-
----
-
-# v2.1: AI coach
-
-## M17: `coach` service and Coach's column
-- FastAPI service: weakness stats from `review.completed` and `puzzle.attempted`, weekly plan, explanations by an LLM that must cite a game and move for every claim; cost cap per user. UI: "Coach's column" on Home and a Coach page.
-**Accept:** advice for a fixture player cites real games and moves; no advice without data; weekly cost per user measured and capped.
 
 ---
 
