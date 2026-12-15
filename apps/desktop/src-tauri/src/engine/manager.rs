@@ -62,7 +62,24 @@ pub struct Request {
     /// How many lines: 3 on the Analysis page, the review's 2 when grading.
     #[serde(default = "three")]
     pub multipv: u32,
+    /// A bot's strength (M10): Stockfish's own Elo limit, from 1320 to 3190.
+    pub elo: Option<u32>,
+    /// Skill Level, 0 to 20 (20, full strength, when left out); with `nodes`, the bots below 1320.
+    pub skill: Option<u32>,
+    /// How many nodes to search, in place of a depth.
+    pub nodes: Option<u64>,
+    /// How long to think, in milliseconds, in place of a depth.
+    pub movetime: Option<u32>,
 }
+
+/// Stockfish's own range for `UCI_Elo`.
+pub const ELO: std::ops::RangeInclusive<u32> = 1320..=3190;
+/// Stockfish's own defaults for the strength options, as a process starts.
+const FULL_STRENGTH: [(&str, u32); 3] = [
+    ("UCI_LimitStrength", 0),
+    ("UCI_Elo", 1320),
+    ("Skill Level", 20),
+];
 
 fn three() -> u32 {
     3
@@ -95,6 +112,18 @@ impl Request {
         if !(1..=5).contains(&self.multipv) {
             return Err("multipv must be from 1 to 5".into());
         }
+        if self.elo.is_some_and(|e| !ELO.contains(&e)) {
+            return Err("elo must be from 1320 to 3190".into());
+        }
+        if self.skill.is_some_and(|s| s > 20) {
+            return Err("skill must be from 0 to 20".into());
+        }
+        if self.nodes.is_some_and(|n| !(1..=100_000_000).contains(&n)) {
+            return Err("nodes must be from 1 to 100,000,000".into());
+        }
+        if self.movetime.is_some_and(|t| !(1..=60_000).contains(&t)) {
+            return Err("movetime must be from 1 to 60,000 ms".into());
+        }
         Ok(())
     }
 
@@ -112,10 +141,21 @@ impl Request {
     }
 
     fn go(&self) -> String {
-        match self.depth {
-            Some(d) => format!("go depth {d}"),
-            None => "go infinite".into(),
+        match (self.nodes, self.movetime, self.depth) {
+            (Some(n), ..) => format!("go nodes {n}"),
+            (None, Some(ms), _) => format!("go movetime {ms}"),
+            (None, None, Some(d)) => format!("go depth {d}"),
+            (None, None, None) => "go infinite".into(),
         }
+    }
+
+    /// The strength options this search wants, as (name, value): full strength unless a bot asks.
+    fn strength(&self) -> [(&'static str, u32); 3] {
+        [
+            ("UCI_LimitStrength", u32::from(self.elo.is_some())),
+            ("UCI_Elo", self.elo.unwrap_or(*ELO.start())),
+            ("Skill Level", self.skill.unwrap_or(20)),
+        ]
     }
 }
 
@@ -214,6 +254,17 @@ struct Process {
     load: Load,
     chess960: bool,
     multipv: u32,
+    strength: [(&'static str, u32); 3],
+}
+
+/// A strength option as UCI writes it (`UCI_LimitStrength` is a check box).
+fn set_strength((name, value): (&str, u32)) -> String {
+    let value = if name == "UCI_LimitStrength" {
+        (value == 1).to_string()
+    } else {
+        value.to_string()
+    };
+    format!("setoption name {name} value {value}")
 }
 
 impl Process {
@@ -237,6 +288,7 @@ impl Process {
             load,
             chess960,
             multipv,
+            strength: FULL_STRENGTH,
         };
         p.send("uci").await?;
         p.until(ANSWER, |l| l == "uciok").await?;
@@ -307,6 +359,14 @@ impl Process {
             self.multipv = r.multipv;
             changed = true;
         }
+        let strength = r.strength();
+        for (want, had) in strength.iter().zip(self.strength) {
+            if *want != had {
+                self.send(&set_strength(*want)).await?;
+                changed = true;
+            }
+        }
+        self.strength = strength;
         if changed {
             self.ready().await?;
         }
@@ -526,6 +586,10 @@ mod tests {
             depth,
             load: Load::Light,
             multipv: 3,
+            elo: None,
+            skill: None,
+            nodes: None,
+            movetime: None,
         }
     }
 
@@ -579,6 +643,65 @@ mod tests {
         many.multipv = 6;
         assert!(many.validate().is_err());
         assert!(request(&["e7e8q"], None).validate().is_ok());
+    }
+
+    #[test]
+    fn refuses_a_strength_out_of_range() {
+        let bot = |elo, skill, nodes, movetime| Request {
+            elo,
+            skill,
+            nodes,
+            movetime,
+            ..request(&[], None)
+        };
+        assert!(bot(Some(1320), None, None, Some(1000)).validate().is_ok());
+        assert!(bot(Some(3190), Some(20), None, None).validate().is_ok());
+        assert!(bot(None, Some(0), Some(400), None).validate().is_ok());
+        assert!(bot(Some(1319), None, None, None).validate().is_err());
+        assert!(bot(Some(3191), None, None, None).validate().is_err());
+        assert!(bot(None, Some(21), None, None).validate().is_err());
+        assert!(bot(None, None, Some(0), None).validate().is_err());
+        assert!(bot(None, None, Some(100_000_001), None).validate().is_err());
+        assert!(bot(None, None, None, Some(0)).validate().is_err());
+        assert!(bot(None, None, None, Some(60_001)).validate().is_err());
+    }
+
+    #[test]
+    fn a_bot_sets_its_strength_and_how_long_it_thinks() {
+        let full = request(&[], Some(10));
+        assert_eq!(
+            full.strength(),
+            FULL_STRENGTH,
+            "no bot: Stockfish's own defaults"
+        );
+        assert_eq!(full.go(), "go depth 10");
+        let peak = Request {
+            elo: Some(2785),
+            movetime: Some(1500),
+            ..request(&[], None)
+        };
+        let sent: Vec<String> = peak.strength().into_iter().map(set_strength).collect();
+        assert_eq!(
+            sent,
+            [
+                "setoption name UCI_LimitStrength value true",
+                "setoption name UCI_Elo value 2785",
+                "setoption name Skill Level value 20",
+            ]
+        );
+        assert_eq!(peak.go(), "go movetime 1500");
+        let kid = Request {
+            skill: Some(0),
+            nodes: Some(400),
+            depth: Some(10),
+            ..request(&[], None)
+        };
+        assert_eq!(kid.strength()[0], ("UCI_LimitStrength", 0));
+        assert_eq!(
+            set_strength(kid.strength()[2]),
+            "setoption name Skill Level value 0"
+        );
+        assert_eq!(kid.go(), "go nodes 400", "nodes win over a depth");
     }
 
     #[test]
@@ -700,6 +823,33 @@ mod tests {
             let most = lines.iter().map(|l| l.multipv).max();
             assert_eq!(most, Some(multipv));
         }
+        tauri::async_runtime::block_on(engine.shutdown());
+    }
+
+    #[test]
+    fn a_weak_bot_still_plays_a_legal_move_and_full_strength_comes_back() {
+        let engine = Engine::start(Some(binary()));
+        let (s, rx) = sink();
+        let weak = Request {
+            skill: Some(0),
+            nodes: Some(300),
+            multipv: 1,
+            ..request(&["e2e4"], None)
+        };
+        engine.analyse(weak, s).expect("queued");
+        match until_done(&rx).1 {
+            EngineEvent::Done { bestmove: Some(m) } => assert!(is_uci_move(&m), "{m}"),
+            other => panic!("{other:?}"),
+        }
+        // The same process, back at full strength: Black's mate in one is found again.
+        let (s, rx) = sink();
+        engine
+            .analyse(request(&["f2f3", "e7e5", "g2g4"], Some(6)), s)
+            .expect("queued");
+        assert!(matches!(
+            until_done(&rx).1,
+            EngineEvent::Done { bestmove: Some(ref m) } if m == "d8h4"
+        ));
         tauri::async_runtime::block_on(engine.shutdown());
     }
 
