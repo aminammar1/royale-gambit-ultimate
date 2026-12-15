@@ -19,7 +19,7 @@ lang: en
 | 1.0 | 2026-12-08 | `fit-v1` | First write-up: accuracy fitted on 127 games of four players. |
 | 2.0 | 2026-12-08 | `fit-v2` | 828 games of 18 players, each player held out in turn; the game rating; phases and the opening. |
 | 2.1 | 2026-12-11 | `fit-v3` | The move-accuracy curve follows the mover's rating (Markdown only; the PDF stayed at 2.0). |
-| 3.0 | 2026-12-15 | `fit-v3` | PDF rebuilt from the Markdown by a script; reorganized as a handbook; contributor guide, open problems and references added; leftover `fit-v2` numbers corrected; French version. |
+| 3.0 | 2026-12-15 | `fit-v3` | PDF rebuilt from the Markdown by a script; reorganized as a handbook; contributor guide, open problems and references added; leftover `fit-v2` numbers corrected; a pawn move can be Brilliant, as the code has it; French version. |
 
 The Markdown file `docs/review/game-review-method.md` is the source of this document. The PDF is built from it (section 9.7), so the two cannot drift apart. A French translation lives beside it (`game-review-method.fr.md`).
 
@@ -177,9 +177,9 @@ $$
 w_{\text{after}} \ge 50, \qquad w_{\text{second}} < 90 .
 $$
 
-The second condition keeps out the sacrifices of a player who was winning anyway. A pawn move, a king move, castling and a promotion are never Brilliant (but see section 10.2). A sacrifice is one of two kinds:
+The second condition keeps out the sacrifices of a player who was winning anyway. A king move, castling and a promotion are never Brilliant. A pawn move can be, but only as the second kind below, when it leaves a piece to be taken. A sacrifice is one of two kinds:
 
-- **Accepted** (`_sacrifice`, `sacrifice`). The engine's reply takes the moved piece at once, and over the move and the next four moves of the engine's line the mover's material balance (pawn 1, knight 3, bishop 3, rook 5, queen 9; their own minus the opponent's) falls by at least 2 and is still that low at the end of the line. The opponent wins the material and the position still favours the mover.
+- **Accepted** (`_sacrifice`, `sacrifice`). The move is not a pawn move. The engine's reply takes the moved piece at once, and over the move and the next four moves of the engine's line the mover's material balance (pawn 1, knight 3, bishop 3, rook 5, queen 9; their own minus the opponent's) falls by at least 2 and is still that low at the end of the line. The opponent wins the material and the position still favours the mover.
 - **Left to be taken** (`_left_to_take`, `leftToTake`). The move is the engine's own first choice, the game is still open ($w_{\text{before}} < 80$, $w_{\text{after}} \ge 55$), and after the move a piece of the mover's (not a pawn) that was safe before can now be taken by a cheaper piece or for nothing, and it is worth at least 2 more than what the move itself captured. The engine's line declines the offer, because taking it loses; the sacrifice is in the offer.
 
 The second kind matters most in practice: a good sacrifice is usually one the opponent should refuse, so the engine's line never shows the material changing hands. On 64 rapid and blitz games of a 1500 player the two rules find 5 Brilliant moves, about one in thirteen games, each a real offer of material (an exchange sacrifice on h5 followed by a bishop check on h7, a knight sacrificed on f7, a knight left to the king on h3). Without the guards above the same games gave 21, half of them king moves, promotions and dead-drawn endgames.
@@ -530,9 +530,9 @@ It writes `game-review-method.pdf` and `game-review-method.fr.pdf` beside their 
 | **Time use** | Not graded: the clock comments of imported games are not read. | Read `%clk` and show time per move and time trouble beside the classes. |
 | **The target** | The reference accuracy is a third party's unpublished method; the fit can only come close to it, and inherits its choices. | Keep the target, and measure agreement on the classes as well (above). |
 
-## 10.2 Open decisions
+## 10.2 Decisions taken
 
-- **Can a pawn move be Brilliant?** Section 4.5 and `docs/ENGINE.md` say a pawn move is never Brilliant. The code applies that to an *accepted* sacrifice only. For a piece *left to be taken*, both copies refuse king moves (castling included) and promotions but not pawn moves, so a pawn move that leaves a piece to be taken can be Brilliant. Either the text or the code has to change. This is the maintainer's decision; until it is made, the text of section 4.5 is left as it was.
+- **A pawn move can be Brilliant** (2026-12-15). Earlier versions of this document said a pawn move never is, while both copies of the code let a pawn move be Brilliant when it leaves a piece to be taken. The code's rule was kept, and section 4.5 now says so: a pawn move is never an accepted sacrifice, but it can be the offer of a piece left to be taken.
 
 # References
 

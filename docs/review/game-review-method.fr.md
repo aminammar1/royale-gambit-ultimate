@@ -19,7 +19,7 @@ lang: fr
 | 1.0 | 2026-12-08 | `fit-v1` | Première rédaction : précision ajustée sur 127 parties de quatre joueurs. |
 | 2.0 | 2026-12-08 | `fit-v2` | 828 parties de 18 joueurs, chaque joueur mis de côté à tour de rôle ; le classement de partie ; les phases et l'ouverture. |
 | 2.1 | 2026-12-11 | `fit-v3` | La courbe de précision d'un coup suit le classement du joueur (Markdown seulement ; le PDF est resté en 2.0). |
-| 3.0 | 2026-12-15 | `fit-v3` | PDF reconstruit à partir du Markdown par un script ; document réorganisé en manuel ; guide du contributeur, problèmes ouverts et références ajoutés ; derniers chiffres de `fit-v2` corrigés ; version française. |
+| 3.0 | 2026-12-15 | `fit-v3` | PDF reconstruit à partir du Markdown par un script ; document réorganisé en manuel ; guide du contributeur, problèmes ouverts et références ajoutés ; derniers chiffres de `fit-v2` corrigés ; un coup de pion peut être Brilliant, comme dans le code ; version française. |
 
 Ce document est la traduction de `docs/review/game-review-method.md`, qui fait foi. Le PDF est produit à partir du Markdown (section 9.7) : les deux ne peuvent pas diverger. Les deux versions sont modifiées ensemble.
 
@@ -179,9 +179,9 @@ $$
 w_{\text{après}} \ge 50, \qquad w_{\text{second}} < 90 .
 $$
 
-La seconde condition écarte les sacrifices d'un joueur qui gagnait de toute façon. Un coup de pion, un coup de roi, le roque et une promotion ne sont jamais Brilliant (voir toutefois la section 10.2). Un sacrifice est de l'un de deux types :
+La seconde condition écarte les sacrifices d'un joueur qui gagnait de toute façon. Un coup de roi, le roque et une promotion ne sont jamais Brilliant. Un coup de pion peut l'être, mais seulement selon le second type ci-dessous, quand il laisse une pièce en prise. Un sacrifice est de l'un de deux types :
 
-- **Accepté** (`_sacrifice`, `sacrifice`). La réponse du moteur prend aussitôt la pièce jouée, et sur le coup et les quatre coups suivants de la ligne du moteur, le bilan matériel du joueur (pion 1, cavalier 3, fou 3, tour 5, dame 9 ; le sien moins celui de l'adversaire) baisse d'au moins 2 et reste aussi bas à la fin de la ligne. L'adversaire gagne le matériel et la position reste favorable au joueur.
+- **Accepté** (`_sacrifice`, `sacrifice`). Le coup n'est pas un coup de pion. La réponse du moteur prend aussitôt la pièce jouée, et sur le coup et les quatre coups suivants de la ligne du moteur, le bilan matériel du joueur (pion 1, cavalier 3, fou 3, tour 5, dame 9 ; le sien moins celui de l'adversaire) baisse d'au moins 2 et reste aussi bas à la fin de la ligne. L'adversaire gagne le matériel et la position reste favorable au joueur.
 - **Laissé en prise** (`_left_to_take`, `leftToTake`). Le coup est le premier choix du moteur, la partie est encore ouverte ($w_{\text{avant}} < 80$, $w_{\text{après}} \ge 55$), et après le coup une pièce du joueur (pas un pion) qui était à l'abri peut être prise par une pièce de moindre valeur ou gratuitement, et elle vaut au moins 2 de plus que ce que le coup lui-même a pris. La ligne du moteur refuse l'offre, car l'accepter perd ; le sacrifice est dans l'offre.
 
 Le second type compte le plus en pratique : un bon sacrifice est en général un sacrifice que l'adversaire doit refuser, si bien que la ligne du moteur ne montre jamais le matériel changer de mains. Sur 64 parties rapides et blitz d'un joueur à 1500, les deux règles trouvent 5 coups Brilliant, environ un toutes les treize parties, chacun une vraie offre de matériel (un sacrifice de qualité en h5 suivi d'un échec du fou en h7, un cavalier sacrifié en f7, un cavalier laissé au roi en h3). Sans les garde-fous ci-dessus, les mêmes parties en donnaient 21, dont la moitié de coups de roi, de promotions et de finales nulles.
@@ -532,9 +532,9 @@ Le script écrit `game-review-method.pdf` et `game-review-method.fr.pdf` à côt
 | **Le temps de réflexion** | Non analysé : les commentaires de pendule des parties importées ne sont pas lus. | Lire `%clk` et montrer le temps par coup et le zeitnot à côté des classes. |
 | **La cible** | La précision de référence est la méthode non publiée d'un tiers ; l'ajustement ne peut que s'en approcher, et hérite de ses choix. | Garder la cible, et mesurer aussi l'accord sur les classes (ci-dessus). |
 
-## 10.2 Décisions en suspens
+## 10.2 Décisions prises
 
-- **Un coup de pion peut-il être Brilliant ?** La section 4.5 et `docs/ENGINE.md` disent qu'un coup de pion n'est jamais Brilliant. Le code ne l'applique qu'au sacrifice *accepté*. Pour une pièce *laissée en prise*, les deux copies refusent les coups de roi (roque compris) et les promotions, mais pas les coups de pion : un coup de pion qui laisse une pièce en prise peut donc être Brilliant. Le texte ou le code doit changer. La décision revient au mainteneur ; en attendant, le texte de la section 4.5 reste tel qu'il était.
+- **Un coup de pion peut être Brilliant** (2026-12-15). Les versions précédentes de ce document disaient qu'un coup de pion ne l'est jamais, alors que les deux copies du code permettent à un coup de pion d'être Brilliant quand il laisse une pièce en prise. La règle du code a été gardée, et la section 4.5 le dit désormais : un coup de pion n'est jamais un sacrifice accepté, mais il peut être l'offre d'une pièce laissée en prise.
 
 # Références
 
