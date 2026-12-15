@@ -17,8 +17,7 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | **v1.4** | Lessons: Learn and YouTube mode | M13–M14 | ☐ |
 | **v1.5** | Kids mode | M15 | ☐ |
 | **v1.6** | AI coach (the last v1 release) | M17 | ☐ |
-| — | Connected: Chess.com sign-in, the champions' games (Lichess sign-in and the explorer are built) | M11–M12 | ◐ (no version yet) |
-| **v2.0** | Production: deploy, observability, backups, auto-update | M16 | ☐ |
+| **v2.0** | Production: deploy, observability, backups, auto-update; Chess.com sign-in and the champions' games (Lichess sign-in and the explorer are built) | M16, rest of M11–M12 | ☐ |
 | **v3.0** | Mobile | M18 | ☐ |
 
 Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4 ☑ · M5 ☑ · M6 ☑ · M7 ◐ · M8 ☑ · M9 ☑ · M10 ☐ · M11 ◐ · M12 ◐ (◐ = partly built, out of order; see each milestone's notes)
@@ -38,7 +37,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - **v1.2 Polish (2026-12-11):** v1.2.0 tagged with the screens, start screen, sidebar, Library pages and accuracy; the colours wait on the Windows test (below).
 - ☑ **v1.2.1 (2026-12-14, released):** fixes for short and scaled screens, the sign-in mail, the nav, the macOS engine, countries in the Library, and the offline review (below, under v1.2). Released with a Mac build (tested in CI only).
 - ☑ **v1.2.2 (2026-12-15, released, the current release):** scaled Windows screens print as they do at 100%, more fixes for Windows' 125% and 150% (below, under v1.2).
-- **Version plan (replanned 2026-12-15):** v1.3 world champion bots (M10), v1.4 lessons (M13–M14), v1.5 kids mode (M15), v1.6 AI coach (M17), the last v1 release. Then v2.0 production (M16) and v3.0 mobile (M18). The rest of Connected (M11 Chess.com, M12 champions' games) has no version yet.
+- **Version plan (replanned 2026-12-15):** v1.3 world champion bots (M10), v1.4 lessons (M13–M14), v1.5 kids mode (M15), v1.6 AI coach (M17), the last v1 release. Then v2.0: production (M16), Chess.com sign-in (M11) and the champions' games (M12); then v3.0 mobile (M18).
 
 ---
 
@@ -267,21 +266,6 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 
 ---
 
-# Connected (no version yet)
-
-## M11: Lichess and Chess.com sign-in
-- `auth-profile` OAuth module: Lichess PKCE (system browser, loopback redirect on a random port, unregistered public client), Chess.com OAuth once the application is approved. Linking attaches to the existing account; one account can link several identities; unlink works. Spike Lichess first (prompt 14).
-**Accept:** sign in, link, unlink, expired-token handling; tokens never in logs or the web layer; the app still works as guest.
-*Pulled forward (2026-11-25, Amine's decision):* the server half of Lichess sign-in (start, complete, link, unlink) was built with `auth-profile` in P2. Left for M11: the desktop loopback flow, Chess.com, and revoking the Lichess token on unlink.
-
-## M12: Opening explorer
-- `games` explorer stats (Lichess database + user games, key = EPD, Redis cache). Explorer panel with three sections: engine best move, top 3 lines (local engine), most played moves (printed opening table with White/draw/Black bars); click a move to play it.
-**Accept:** panel works at the start and a mid-game position; p95 under 300 ms on a load test; offline shows cached data with a clear label; never blocks the board or engine.
-
-
-*Pulled forward (2026-11-28), with M8 and M9:* the explorer on lichess's opening explorer through `games` (ADR-19): masters for anyone, lichess's database with the player's own Lichess token from `auth-profile`'s internal route (the desktop Lichess sign-in, built earlier, offered from the panel). Explorer tab per `explorer-panel.png`, Redis cache by position, offline copy labelled. Added the same day: **My games**, the player's own games as a third database (the first 30 moves of each indexed by position when saved, older games backfilled), and **Popular this week** in the Library (the top games players opened most from the Explorer). Explorer rows on one line with each move's share and an All row; the move pointed at is drawn on the board (2026-11-30). Left: the champions' famous games, waiting on a source Amine chooses (Hugging Face has no CC0 named master games: `Lichess/tournament-chess-games` is CC BY-SA and recent only).
----
-
 # v2.0: Production
 
 *Planned for v2 (Amine, 2026-12-09), in no milestone yet:* **engines of the player's choice.** Settings → Engines lists the bundled Stockfish 19 (always there, the default and the fallback) and any UCI engine the player adds with the system's file picker. The Rust core runs it, needs `uciok` within about 5 s, and keeps its name and options in a local table (never synced; the web layer names an engine by id, never by path). Only the options an engine announces are set (no MultiPV: one line; no UCI_Chess960: 960 games go to Stockfish). The same work shows what the computer has (cores, the load's threads and hash), defaults Load to Light on two cores or fewer, and shows the engine's speed. **Grading always uses the bundled Stockfish** (Amine, 2026-12-09): live accuracy and offline review are fitted on its scores, so a chosen engine gives analysis lines only.
@@ -294,6 +278,20 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 ## M16: Deploy and operate
 - Pick the deployment target (EC2 or a simpler platform) in an ADR. Images to a registry; staging and production; secrets management; TLS; managed Postgres with backups and a tested restore; observability (traces, metrics, dashboards, alerts); auto-update channel for the desktop app; opt-in crash reporting; rollback documented.
 **Accept:** a push to main deploys to staging; production deploy needs approval; a rollback and a database restore each tested once; alerts fire on a forced failure.
+
+*Replanned 2026-12-15:* the rest of M11 (Chess.com sign-in) and of M12 (the champions' games) moves to v2.0. The champions' games are not urgent: the Library already searches players and imports their games.
+
+## M11: Lichess and Chess.com sign-in
+- `auth-profile` OAuth module: Lichess PKCE (system browser, loopback redirect on a random port, unregistered public client), Chess.com OAuth once the application is approved. Linking attaches to the existing account; one account can link several identities; unlink works. Spike Lichess first (prompt 14).
+**Accept:** sign in, link, unlink, expired-token handling; tokens never in logs or the web layer; the app still works as guest.
+*Pulled forward (2026-11-25, Amine's decision):* the server half of Lichess sign-in (start, complete, link, unlink) was built with `auth-profile` in P2. Left for M11: the desktop loopback flow, Chess.com, and revoking the Lichess token on unlink.
+
+## M12: Opening explorer
+- `games` explorer stats (Lichess database + user games, key = EPD, Redis cache). Explorer panel with three sections: engine best move, top 3 lines (local engine), most played moves (printed opening table with White/draw/Black bars); click a move to play it.
+**Accept:** panel works at the start and a mid-game position; p95 under 300 ms on a load test; offline shows cached data with a clear label; never blocks the board or engine.
+
+
+*Pulled forward (2026-11-28), with M8 and M9:* the explorer on lichess's opening explorer through `games` (ADR-19): masters for anyone, lichess's database with the player's own Lichess token from `auth-profile`'s internal route (the desktop Lichess sign-in, built earlier, offered from the panel). Explorer tab per `explorer-panel.png`, Redis cache by position, offline copy labelled. Added the same day: **My games**, the player's own games as a third database (the first 30 moves of each indexed by position when saved, older games backfilled), and **Popular this week** in the Library (the top games players opened most from the Explorer). Explorer rows on one line with each move's share and an All row; the move pointed at is drawn on the board (2026-11-30). Left: the champions' famous games, waiting on a source Amine chooses (Hugging Face has no CC0 named master games: `Lichess/tournament-chess-games` is CC BY-SA and recent only).
 
 ---
 
