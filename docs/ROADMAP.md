@@ -246,7 +246,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Portraits:** the champions' photos engraved in ink (`scripts/engrave.py`), each with the flag he played under then (the Soviet flag for Tal and the young Karpov, Kasparov and Kramnik). In Night they print on a shaded paper plate, never inverted.
 - **Champions page:** in the nav under Train (Ctrl+3). It lists the champions and shows the chosen bot with Kid or Peak, Play as, time control and Start.
 - **Game:** Play's page with the champion in one seat. He thinks on the `bot` slot, answers draw offers from the engine, takes back to your move, resigns for you if you resign, and is never rated. The game is saved with his id (migration 0009), and the end card leads with Review.
-- **Left:** step 7 (fit the node limits of the two weak kids) and the strength-order acceptance run, then the 60 fps and quit checks in the app's own window.
+- **Left:** step 7 (fit the two weak kids; at Skill Level 0 Stockfish picks its move once depth 1 is done, so 400 and 3,000 nodes play almost the same moves: separate them by Skill Level, with nodes as a cap, or by limits small enough to cut depth 1 short) and the strength-order acceptance run, then the 60 fps and quit checks in the app's own window.
 
 ---
 

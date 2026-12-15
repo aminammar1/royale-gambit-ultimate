@@ -273,7 +273,8 @@ export function GameView() {
   const [introSeen, setIntroSeen] = useState<number>();
   const [resultClosed, setResultClosed] = useState<number>();
 
-  const canPlay = !s.ending && atLive && !botsTurn;
+  // Against a bot the offer waits for his answer: a move made meanwhile would be drawn by his look at the old position.
+  const canPlay = !s.ending && atLive && !botsTurn && !(bot && s.drawOffer);
   const inProgress = live > 0 && !s.ending;
 
   // Auto-flip turns the board to the side to move once the move has landed.

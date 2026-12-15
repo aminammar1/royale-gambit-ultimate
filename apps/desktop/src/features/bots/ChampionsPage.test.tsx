@@ -84,6 +84,30 @@ describe("the Champions page", () => {
     expect(screen.getByText("Your move.")).toBeTruthy();
   });
 
+  it("holds the person's moves while he answers their draw offer", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /Bobby Fischer as a kid/ }));
+    fireEvent.click(screen.getByRole("radio", { name: "White" }));
+    fireEvent.click(screen.getByRole("button", { name: /Start game vs. Bobby/ }));
+    act(() => void localGame.move("a2", "a3"));
+    await waitFor(() => expect(channels).toHaveLength(1), { timeout: 4000 });
+    act(() => channels[0].onmessage({ event: "done", data: { bestmove: "e7e5" } }));
+    await waitFor(() => expect(screen.getByText("Your move.")).toBeTruthy(), { timeout: 4000 });
+    fireEvent.click(screen.getByRole("button", { name: "Offer draw" }));
+    expect(screen.getByText("You offer a draw. Bobby is thinking it over.")).toBeTruthy();
+    // An 800px board at the corner, White at the bottom: a square's centre from its name.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 800, height: 800 }));
+    HTMLElement.prototype.setPointerCapture = () => {};
+    HTMLElement.prototype.releasePointerCapture = () => {};
+    const board = screen.getByRole("group", { name: /^Board/ });
+    for (const sq of ["g1", "f3"]) {
+      const at = { clientX: (sq.charCodeAt(0) - 97) * 100 + 50, clientY: (8 - Number(sq[1])) * 100 + 50, button: 0, pointerId: 1 };
+      fireEvent.pointerDown(board, at);
+      fireEvent.pointerUp(board, at);
+    }
+    expect(usePlay.getState().game.plies).toHaveLength(2);
+  });
+
   it("goes back to the champions after a game", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /Start game vs./ }));
