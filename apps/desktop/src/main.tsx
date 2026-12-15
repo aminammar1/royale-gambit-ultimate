@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createHashRouter, RouterProvider } from "react-router";
 import { LibraryPage } from "./features/library/LibraryPage";
 import { AnalysisPage } from "./features/analysis/AnalysisPage";
+import { ChampionsPage } from "./features/bots/ChampionsPage";
 import { PlayPage } from "./features/play/PlayPage";
 import { ReviewPage } from "./features/review/ReviewPage";
 import { ProfilePage } from "./features/profile/ProfilePage";
@@ -43,6 +44,7 @@ const router = createHashRouter([
         children: [
           { path: "/", element: <HomePage /> },
           { path: "/play", element: <PlayPage /> },
+          { path: "/champions", element: <ChampionsPage /> },
           { path: "/analyze", element: <AnalysisPage /> },
           { path: "/review", element: <ReviewPage /> },
           { path: "/puzzles", element: <PuzzlesHub /> },

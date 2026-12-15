@@ -10,7 +10,7 @@ import { PlayerSlot } from "./PlayerSlot";
 
 /** The nav's groups (design/newsprint/part-left-navigation.png), by section path. */
 const GROUPS: readonly [string, readonly string[]][] = [
-  ["Train", ["/", "/play", "/analyze", "/review", "/puzzles"]],
+  ["Train", ["/", "/play", "/champions", "/analyze", "/review", "/puzzles"]],
   ["Archive", ["/library"]],
   ["You", ["/settings", "/profile"]],
 ];

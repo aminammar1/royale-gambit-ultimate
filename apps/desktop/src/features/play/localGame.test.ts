@@ -293,3 +293,65 @@ describe("the setup page", () => {
     expect(usePlay.getState().stage).toBe("setup");
   });
 });
+
+describe("a game against a champion bot", () => {
+  const FISCHER = { id: "fischer-kid" as const, name: "Bobby Fischer, 13", rating: 1726 };
+  const YOU = { name: "kingside_tal" };
+
+  it("seats the bot at its side, unrated, and saves the game with the bot's id", () => {
+    localGame.startBot(FISCHER, "w", YOU, TEN);
+    const s = usePlay.getState();
+    expect(s.seats.w).toEqual(YOU);
+    expect(s.seats.b).toEqual({ name: "Bobby Fischer, 13", rating: 1726, bot: "fischer-kid" });
+    expect(s).toMatchObject({ stage: "game", rated: false, bot: { id: "fischer-kid", side: "b" } });
+    moves(["f2f3", "e7e5", "g2g4", "d8h4"]);
+    const [, { game }] = invoke.mock.calls[0] as [string, { game: Record<string, unknown> }];
+    expect(game).toMatchObject({ result: "0-1", bot: "fischer-kid" });
+    expect(game.ratingChange).toBeUndefined();
+    expect(game.pgn).toContain('[Event "Game against a champion bot"]');
+    expect(game.pgn).toContain('[BlackElo "1726"]');
+  });
+
+  it("lets the person resign while the bot is thinking", () => {
+    localGame.startBot(FISCHER, "w", YOU, TEN);
+    moves(["e2e4"]);
+    localGame.resign(2_000);
+    expect(usePlay.getState().ending).toEqual({ result: "0-1", reason: "resignation" });
+  });
+
+  it("takes back the person's move and the bot's answer, back to the person's turn", () => {
+    localGame.startBot(FISCHER, "w", YOU, TEN);
+    moves(["e2e4", "c7c5", "g1f3"]);
+    // The bot is thinking: only the person's move goes back.
+    expect(localGame.takeBackMine(5_000)).toBe(true);
+    expect(usePlay.getState().game.plies.map((p) => p.san)).toEqual(["e4", "c5"]);
+    // The bot has answered: its move and the person's both go back.
+    expect(localGame.takeBackMine(6_000)).toBe(true);
+    expect(usePlay.getState().game.plies.map((p) => p.san)).toEqual([]);
+    expect(localGame.takeBackMine(7_000)).toBe(false);
+  });
+
+  it("never takes back the bot's opening move alone", () => {
+    localGame.startBot(FISCHER, "b", YOU, TEN);
+    moves(["e2e4"]);
+    expect(localGame.takeBackMine(2_000)).toBe(false);
+    moves(["c7c5", "g1f3"], 3_000);
+    expect(localGame.takeBackMine(6_000)).toBe(true);
+    expect(usePlay.getState().game.plies.map((p) => p.san)).toEqual(["e4"]);
+  });
+
+  it("plays the rematch with the colours swapped, against the same bot", () => {
+    localGame.startBot(FISCHER, "w", YOU, TEN);
+    localGame.rematch();
+    const s = usePlay.getState();
+    expect(s.bot).toEqual({ id: "fischer-kid", side: "w" });
+    expect(s.seats.b).toEqual(YOU);
+    expect(s.gameNo).toBe(3);
+  });
+
+  it("a game between people has no bot", () => {
+    localGame.startBot(FISCHER, "w", YOU, TEN);
+    localGame.start();
+    expect(usePlay.getState().bot).toBeUndefined();
+  });
+});

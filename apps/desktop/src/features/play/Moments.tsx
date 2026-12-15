@@ -87,7 +87,12 @@ export function ResultCard({
   onNewGame,
   onAnalyze,
   onClose,
+  newGameLabel = "New game",
+  portrait,
 }: {
+  /** "Another champion" after a game against a bot, with his portrait over the result. */
+  newGameLabel?: string;
+  portrait?: ReactNode;
   ending: Ending;
   seats: Record<Side, Seat>;
   ratingChange?: Record<Side, number>;
@@ -134,9 +139,14 @@ export function ResultCard({
         >
           <X aria-hidden size={18} weight="fill" />
         </button>
-        <span className="mx-auto flex size-14 items-center justify-center border border-ink bg-ink text-paper">
-          <EndingMark ending={ending} size={30} />
-        </span>
+        <div className="flex items-end justify-center gap-2.5">
+          {portrait}
+          <span
+            className={`flex items-center justify-center border border-ink bg-ink text-paper ${portrait ? "size-10" : "size-14"}`}
+          >
+            <EndingMark ending={ending} size={portrait ? 22 : 30} />
+          </span>
+        </div>
         <p className="numeric mt-3 text-[length:var(--text-md)] text-ink-2">{ending.result.replace("1/2", "½")}</p>
         <h2 className="font-masthead text-[length:var(--text-3xl)] leading-tight font-black text-ink">{headline}</h2>
         <p className="font-body text-[length:var(--text-md)] text-ink-2 italic">
@@ -152,7 +162,7 @@ export function ResultCard({
         </Button>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <Button onClick={onRematch}>Rematch</Button>
-          <Button onClick={onNewGame}>New game</Button>
+          <Button onClick={onNewGame}>{newGameLabel}</Button>
         </div>
       </div>
     </motion.div>

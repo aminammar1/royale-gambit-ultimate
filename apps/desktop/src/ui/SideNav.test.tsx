@@ -35,8 +35,10 @@ describe("the nav", () => {
   it("opens a section on Ctrl and its number, and narrows on Ctrl+B", () => {
     viewport(1440);
     mount();
-    fireEvent.keyDown(window, { key: "5", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "6", ctrlKey: true });
     expect(screen.getByTestId("where").textContent).toBe("/puzzles");
+    fireEvent.keyDown(window, { key: "3", ctrlKey: true });
+    expect(screen.getByTestId("where").textContent).toBe("/champions");
     fireEvent.keyDown(window, { key: "5" }); // a plain digit is the page's, not the nav's
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
     expect(screen.getByTestId("where").textContent).toBe("/");

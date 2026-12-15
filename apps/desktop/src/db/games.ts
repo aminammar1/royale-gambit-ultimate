@@ -14,6 +14,8 @@ export type FinishedGame = {
   blackId?: number;
   /** A rated game: how far each rating moves; the store adds it to the rating it holds. */
   ratingChange?: { white: number; black: number };
+  /** The champion bot at one side (M10), as "fischer-kid"; such a game is never rated. */
+  bot?: string;
 };
 
 /** A stored game, with its players' names as they are now (null for a guest or a removed player). */

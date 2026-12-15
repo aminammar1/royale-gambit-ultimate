@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  sanToUci,
   START_FEN,
   canMate,
   drawReason,
@@ -369,5 +370,14 @@ describe("the special moves (M1 acceptance)", () => {
     const g = play(newGame("8/4P3/8/8/8/8/k7/4K3 w - - 0 1"), 0, "e7", "e8", piece);
     expect(g?.plies[0].san.startsWith(`e8=${piece.toUpperCase()}`)).toBe(true);
     expect(placement(fenAt(must(g), 1))).toContainEqual({ square: "e8", piece: `w${piece.toUpperCase()}` });
+  });
+});
+
+describe("sanToUci", () => {
+  it("writes a book move as the engine speaks, castling and promotion included", () => {
+    expect(sanToUci(START_FEN, "Nf3")).toBe("g1f3");
+    expect(sanToUci("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "O-O-O")).toBe("e1c1");
+    expect(sanToUci("8/P7/8/8/8/8/8/k6K w - - 0 1", "a8=N")).toBe("a7a8n");
+    expect(sanToUci(START_FEN, "Nf6")).toBeUndefined();
   });
 });

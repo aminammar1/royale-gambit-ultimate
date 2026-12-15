@@ -2,6 +2,7 @@ import {
   ChartSpline,
   ChessKnight,
   ChessPawn,
+  Crown,
   IdCard,
   Library,
   Newspaper,
@@ -10,7 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-/** Nav sections, each with its icon (docs/DESIGN.md). Later ones: Bots, Learn. */
+/** Nav sections, each with its icon (docs/DESIGN.md). Later ones: Learn. */
 export type Section = {
   icon: LucideIcon;
   /** Pages with a chess board on them show the board placeholder until they are built. */
@@ -33,6 +34,7 @@ export const SECTIONS: readonly Section[] = [
     kicker: "Play",
     title: "Local game",
   },
+  { icon: Crown, board: true, path: "/champions", label: "Champions", kicker: "Play · Champions", title: "The champions" },
   {
     icon: ScanSearch,
     board: true,
