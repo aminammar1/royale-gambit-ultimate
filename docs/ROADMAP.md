@@ -229,10 +229,16 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 
 # v1.3: World champion bots
 
-## M10: `bots` service and Bots page
-- FastAPI service: roster (about 600 to 2800 Elo, names, bios, styles), opening books, strength policy over `analysis`, human-like delay. Bots page and game screen with clocks, takeback option, resign, hints toggle; saved with `source = bot`; one click to Review.
-*Replanned 2026-12-15:* v1.3 is the world champion bots; the roster and how each champion's style is modelled are settled when M10 starts.
-**Accept:** strength ordering test over N games; every returned move is legal; UI at 60 fps while the bot thinks; clear offline state.
+## M10: World champion bots
+*Replanned 2026-12-15, an open test feature:* ten champions, Tal, Fischer, Karpov, Kasparov, Kramnik, Anand, Carlsen, Ding, Gukesh and Sindarov, each as a kid and at his peak. Ratings, sources and the strength rules are in `docs/bots/champions.md`. **No `bots` service:** the app's own Stockfish plays the bots, so they work offline (ADR-05 amended).
+1. **Design first:** the bot picker (`design/newsprint/bots-champions-v1.3.png`, built on `bots-roster.png`), checked before any code.
+2. **Engine:** a fourth engine slot, `bot`, in the Rust core. A request can carry a strength (`elo` 1320–3190, or `skill` 0–20 with a node limit), which sets `UCI_LimitStrength`, `UCI_Elo` and `Skill Level`, validated like every other field. Tests cover the options sent and refused values.
+3. **Roster:** `features/bots/roster.ts`, the twenty bots: name, version, age or year, rating, source line, a short line about the champion at that age, and the opening repertoire (SAN lines checked by chess.js in a test).
+4. **Avatars:** twenty drawn SVG portraits in ink (no photos), the kid as the same face younger, each with the champion's name beside it.
+5. **Picker page:** a Bots item in the nav (Train), the champions list, a Kid or Peak choice, Play as, time control, Start.
+6. **Game:** Play's game page with the bot at one side: it opens from its repertoire, then searches on the `bot` slot after a human-like wait. Takeback, resign and draw as on Play (the bot accepts a draw only when the engine sees it level or worse). The game is saved in SQLite with the bot's name (migration: the opponent's bot id on `local_games`), and Review opens it in one click.
+7. **Weak kids:** fit the node limits of Carlsen 904 and Gukesh 1291 by bot-against-bot matches against `UCI_Elo 1320`, written in `docs/bots/champions.md`.
+**Accept:** strength order over N bot-against-bot games (kid Carlsen < kid Gukesh < UCI_Elo 1320 < kid Fischer…); every bot move is legal; the board stays at 60 fps while the bot thinks; no engine process is left after the app quits; screenshots of the picker and a game in Day and Night.
 
 ---
 
