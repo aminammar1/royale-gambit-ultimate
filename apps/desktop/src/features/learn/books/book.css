@@ -1,0 +1,97 @@
+/* Learn, Books: the page turn (design canvas "Royale Gambit v1.4: Learn", Book). A leaf hinged at
+   the spine turns over in 3D, its two faces two pages. The shading on the leaf and the shadow it
+   casts on the page beneath are gradients, the one exception to the no-gradient rule approved for
+   them (2026-12-16, docs/DESIGN.md); they show only while a page turns. */
+
+.book-spread {
+  perspective: 2200px;
+}
+
+.book-leaf {
+  position: absolute;
+  top: 0;
+  transform-style: preserve-3d;
+  transform-origin: 0 50%;
+}
+
+.book-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.book-face-back {
+  transform: rotateY(180deg);
+}
+
+.book-turn-forward {
+  animation: book-turn-forward 620ms cubic-bezier(0.45, 0, 0.2, 1) forwards;
+}
+
+.book-turn-back {
+  animation: book-turn-back 620ms cubic-bezier(0.45, 0, 0.2, 1) forwards;
+}
+
+@keyframes book-turn-forward {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(-180deg);
+  }
+}
+
+@keyframes book-turn-back {
+  from {
+    transform: rotateY(-180deg);
+  }
+  to {
+    transform: rotateY(0deg);
+  }
+}
+
+.book-fold {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: book-fold 620ms ease-in-out forwards;
+}
+
+/* The leaf darkens towards the spine as it lifts. */
+.book-fold-front {
+  background: linear-gradient(to left, rgb(27 26 23 / 0%) 40%, rgb(27 26 23 / 22%));
+}
+
+.book-fold-back {
+  background: linear-gradient(to right, rgb(27 26 23 / 0%) 40%, rgb(27 26 23 / 22%));
+}
+
+/* The shadow the turning leaf casts on the page it uncovers. */
+.book-cast-forward {
+  background: linear-gradient(to right, rgb(27 26 23 / 30%), rgb(27 26 23 / 0%) 60%);
+}
+
+.book-cast-back {
+  background: linear-gradient(to left, rgb(27 26 23 / 30%), rgb(27 26 23 / 0%) 60%);
+}
+
+@keyframes book-fold {
+  0% {
+    opacity: 0;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-turn-forward,
+  .book-turn-back,
+  .book-fold {
+    animation: none;
+  }
+}

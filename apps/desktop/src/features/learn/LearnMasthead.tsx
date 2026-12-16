@@ -7,6 +7,7 @@ import { Masthead } from "../../ui/Masthead";
 const TABS = [
   { to: "/learn", label: "The Path", owns: (path: string) => path === "/learn" || path.startsWith("/learn/lesson") },
   { to: "/learn/videos", label: "Videos", owns: (path: string) => path.startsWith("/learn/videos") },
+  { to: "/learn/books", label: "Books", owns: (path: string) => path.startsWith("/learn/books") },
 ] as const;
 
 /** Learn's masthead: the kicker and title, the dateline, and the tabs to the Path, Videos and Books. */

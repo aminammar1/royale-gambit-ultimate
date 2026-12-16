@@ -87,6 +87,7 @@ export function VideoPlayer({
     );
   return (
     <>
+      {/* YouTube's own player black, as on the canvas, until the embed paints. */}
       <div className="relative aspect-video w-full bg-[#0f0f0f]">
         {src ? (
           <iframe

@@ -1,44 +1,17 @@
 import { X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { playBoardSound, soundFor } from "../../../audio/boardSounds";
-import {
-  fenAt,
-  inCheck,
-  isPromotion,
-  kingSquare,
-  legalTargets,
-  load,
-  moveNumberLabel,
-  newGame,
-  numberedMoves,
-  play,
-  sideToMove,
-  toPgn,
-  type Game,
-} from "../../../chess/game";
-import { useSettings } from "../../../db/settings";
+import { newGame, toPgn, type Game } from "../../../chess/game";
 import { useVideos, videosDb, type Moment, type Video } from "../../../db/videos";
 import { Button } from "../../../ui/Button";
-import { landingMs, ThemedBoard, type MoveGesture, type PromotionPiece } from "../../board/ThemedBoard";
 import { LearnMasthead } from "../LearnMasthead";
+import { BOARD_COLUMN, gameOf, positionLabel, StudyBoard } from "../StudyBoard";
 import { send, usePlayer, type PlayerState } from "./player";
 import { VideoPlayer } from "./VideoPlayer";
 import { clock, parseVideo } from "./youtube";
 
 /** The video's place is written at most this often while it plays, and whenever it stops. */
 const SAVE_EVERY_S = 5;
-
-const gameOf = (pgn: string): Game => {
-  const r = load(pgn);
-  return r.ok ? r.game : newGame();
-};
-
-/** "after 3. Bc4", or "the start". */
-function positionLabel(game: Game, ply: number): string {
-  if (ply === 0) return game.plies.length ? "the start" : "an empty board";
-  return `after ${moveNumberLabel(fenAt(game, ply - 1))} ${game.plies[ply - 1].san}`;
-}
 
 /** The route: the videos, or one of them by its id (with `?t=` seconds), remounted per video. */
 export function VideoRoute() {
@@ -215,19 +188,12 @@ function Studio({
   saved?: Video;
   onTryAnother: () => void;
 }) {
-  const navigate = useNavigate();
   const [game, setGame] = useState(() => (saved ? gameOf(saved.pgn) : newGame()));
   const [cursor, setCursor] = useState(() => (saved ? Math.min(saved.ply, gameOf(saved.pgn).plies.length) : 0));
   const [moments, setMoments] = useState<Moment[]>(() => saved?.moments ?? []);
   const [editing, setEditing] = useState<number>();
   const [pauseOnMove, setPauseOnMove] = useState(true);
   const [follow, setFollow] = useState(true);
-  const [flipped, setFlipped] = useState(false);
-  const [fenOpen, setFenOpen] = useState(false);
-  const [fenText, setFenText] = useState("");
-  const [fenError, setFenError] = useState<string>();
-  const [selected, setSelected] = useState<string>();
-  const [promotion, setPromotion] = useState<{ from: string; to: string }>();
   const [share, setShare] = useState(0.62);
   const split = useRef<HTMLDivElement>(null);
   // A live stream opens at live; a video where it was left.
@@ -275,8 +241,6 @@ function Studio({
   const showBoard = (g: Game, ply: number) => {
     setGame(g);
     setCursor(ply);
-    setSelected(undefined);
-    setPromotion(undefined);
     write({ pgn: toPgn(g), ply });
   };
 
@@ -331,42 +295,6 @@ function Studio({
     showBoard(gameOf(m.pgn), m.ply);
   };
 
-  const fen = fenAt(game, cursor);
-  const last = cursor > 0 ? game.plies[cursor - 1] : undefined;
-  const check = inCheck(fen) ? kingSquare(fen, sideToMove(fen)) : undefined;
-  const targets = selected ? legalTargets(fen, selected) : [];
-  const tryMove = (from: string, to: string, piece?: PromotionPiece, gesture: MoveGesture = "click"): boolean => {
-    if (!piece && isPromotion(fen, from, to)) {
-      setPromotion({ from, to });
-      setSelected(undefined);
-      return false;
-    }
-    const next = play(game, cursor, from, to, piece);
-    setSelected(undefined);
-    setPromotion(undefined);
-    if (!next) return false;
-    showBoard(next, cursor + 1);
-    if (useSettings.getState().sounds)
-      void playBoardSound(soundFor(next.plies[cursor].san), gesture === "drop" ? 0 : landingMs());
-    if (pauseOnMove && usePlayer.getState().state === 1) send({ cmd: "pause" });
-    return true;
-  };
-  const pasteFen = (e: FormEvent) => {
-    e.preventDefault();
-    const r = load(fenText);
-    if (!r.ok) return setFenError(r.error);
-    if (r.game.variant === "chess960") return setFenError("Chess960 positions open in Analysis, not here.");
-    setFenError(undefined);
-    setFenOpen(false);
-    setFenText("");
-    showBoard(r.game, r.game.plies.length);
-  };
-
-  const moves = numberedMoves(
-    game.startFen,
-    game.plies.map((p) => p.san),
-  );
-
   // The divider shares the room between the video and the board.
   const drag = (e: React.PointerEvent<HTMLButtonElement>) => {
     const box = split.current?.getBoundingClientRect();
@@ -418,94 +346,25 @@ function Studio({
           className="relative h-11 w-3.5 cursor-col-resize self-center rounded-[var(--radius)] border border-ink-2 bg-paper"
         />
       </div>
-      <section aria-label="Your board" className="flex min-w-[18rem] flex-col" style={{ flex: `${1 - share} 1 0` }}>
-        <div className="flex items-baseline justify-between gap-3 pb-2">
-          <span className="label text-ink-2">Your board · {positionLabel(game, cursor)}</span>
-          <span className="flex gap-4">
-            <button
-              type="button"
-              className="label border-b border-ink text-ink"
-              aria-expanded={fenOpen}
-              onClick={() => setFenOpen((o) => !o)}
-            >
-              Paste FEN
-            </button>
-            <button type="button" className="label border-b border-ink text-ink" onClick={() => setFlipped((f) => !f)}>
-              Flip
-            </button>
-          </span>
-        </div>
-        {fenOpen ? (
-          <form onSubmit={pasteFen} className="mb-2 flex flex-wrap gap-2">
-            <input
-              autoFocus
-              aria-label="A FEN or a PGN"
-              value={fenText}
-              onChange={(e) => setFenText(e.target.value)}
-              className="h-9 min-w-0 flex-1 rounded-[var(--radius)] border border-ink-2 bg-paper px-2 font-mono text-[length:var(--text-sm)] text-ink"
-            />
-            <Button type="submit">Set</Button>
-            {fenError ? (
-              <p className="w-full font-body text-accent">
-                <span aria-hidden>✗ </span>
-                {fenError}
-              </p>
-            ) : null}
-          </form>
-        ) : null}
-        <ThemedBoard
-          fen={fen}
-          orientation={flipped ? "black" : "white"}
-          onMove={(from, to, gesture) => tryMove(from, to, undefined, gesture)}
-          lastMove={last ? { from: last.from, to: last.to } : undefined}
-          check={check}
-          selected={selected}
-          targets={targets}
-          onPick={setSelected}
-          promotion={promotion ? { square: promotion.to, color: sideToMove(fen) } : undefined}
-          onPromote={(p) => (p && promotion ? tryMove(promotion.from, promotion.to, p) : setPromotion(undefined))}
-          label={`Your board, ${sideToMove(fen) === "w" ? "White" : "Black"} to move`}
-        />
-        <div className="mt-2.5 flex items-center gap-2">
-          <button
-            type="button"
-            aria-label="Previous move"
-            disabled={cursor === 0}
-            onClick={() => showBoard(game, cursor - 1)}
-            className="inline-flex size-10 items-center justify-center rounded-[var(--radius)] border border-ink-2 text-ink disabled:opacity-50"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            aria-label="Next move"
-            disabled={cursor >= game.plies.length}
-            onClick={() => showBoard(game, cursor + 1)}
-            className="inline-flex size-10 items-center justify-center rounded-[var(--radius)] border border-ink-2 text-ink disabled:opacity-50"
-          >
-            ›
-          </button>
-          <p className="min-w-0 flex-1 truncate pl-1.5 font-mono text-[length:var(--text-sm)]">
-            {moves.map((m, i) => (
-              <span key={i} className={i === cursor - 1 ? "font-medium underline underline-offset-4" : undefined}>
-                {m.number ? `${m.number} ` : ""}
-                {m.san}{" "}
-              </span>
-            ))}
-          </p>
-        </div>
-        <label className="mt-2.5 flex items-center gap-2 font-body text-[length:var(--text-sm)] text-ink-2">
-          <input
-            type="checkbox"
-            checked={follow}
-            onChange={(e) => setFollow(e.target.checked)}
-            className="size-4 accent-current"
+      <section aria-label="Your board" className="flex min-w-[16rem] flex-col" style={{ flex: `${1 - share} 1 0` }}>
+        <div className={BOARD_COLUMN}>
+          <StudyBoard
+            title={`Your board · ${positionLabel(game, cursor)}`}
+            game={game}
+            cursor={cursor}
+            onShow={showBoard}
+            onMoved={() => pauseOnMove && usePlayer.getState().state === 1 && send({ cmd: "pause" })}
           />
-          The board follows the moments as the video reaches them
-        </label>
-        <Button className="mt-auto" onClick={() => navigate("/analyze", { state: { pgn: toPgn(game), ply: cursor } })}>
-          Open this position in Analysis
-        </Button>
+          <label className="mt-2.5 flex items-center gap-2 font-body text-[length:var(--text-sm)] text-ink-2">
+            <input
+              type="checkbox"
+              checked={follow}
+              onChange={(e) => setFollow(e.target.checked)}
+              className="size-4 accent-current"
+            />
+            The board follows the moments as the video reaches them
+          </label>
+        </div>
       </section>
     </div>
   );

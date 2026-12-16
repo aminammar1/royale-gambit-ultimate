@@ -41,7 +41,10 @@ describe("the Path's lessons", () => {
         const { moves } = lineOf(p.fen, p.line); // throws on an illegal move
         let game = newGame(p.fen);
         for (const uci of moves) game = play(game, game.plies.length, uci.slice(0, 2), uci.slice(2, 4), uci[4]) ?? game;
-        expect(game.plies.map((ply) => ply.uci), id).toEqual(moves);
+        expect(
+          game.plies.map((ply) => ply.uci),
+          id,
+        ).toEqual(moves);
         expect(p.line.length % 2, id).toBe(1);
         if (p.goal === "mate") expect(outcome(fenAt(game, game.plies.length)), id).toBe("checkmate");
       });

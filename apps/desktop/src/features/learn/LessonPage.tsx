@@ -21,7 +21,17 @@ import { landingMs, ThemedBoard, type MoveGesture, type PromotionPiece } from ".
 import { piecesFor } from "../board/pieces";
 import type { Lesson } from "./course";
 import { LearnMasthead } from "./LearnMasthead";
-import { bestMarks, blankMarks, figureAt, lengthOf, minutesLeft, nextOf, placedOf, puzzleOf, type Placed } from "./path";
+import {
+  bestMarks,
+  blankMarks,
+  figureAt,
+  lengthOf,
+  minutesLeft,
+  nextOf,
+  placedOf,
+  puzzleOf,
+  type Placed,
+} from "./path";
 
 const sound = (game: Game, afterMs: number) => {
   const ply = game.plies.at(-1);

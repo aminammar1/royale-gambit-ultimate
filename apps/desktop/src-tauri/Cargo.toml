@@ -33,6 +33,7 @@ tokio = { version = "1", features = ["net", "io-util", "time", "sync", "rt", "pr
 rusqlite = { version = "0.43", features = ["bundled"] }
 rusqlite_migration = "2.9.0"
 getrandom = "0.3"
+tauri-plugin-dialog = "2"
 
 
 # Dev and test builds: full debug info for ~400 dependencies is most of the target folder and is

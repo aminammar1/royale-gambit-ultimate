@@ -23,7 +23,9 @@ const open = (path: string) =>
     </MemoryRouter>,
   );
 const saved = () =>
-  invoke.mock.calls.filter(([cmd]) => cmd === "learn_video_save").map(([, a]) => (a as { video: Record<string, unknown> }).video);
+  invoke.mock.calls
+    .filter(([cmd]) => cmd === "learn_video_save")
+    .map(([, a]) => (a as { video: Record<string, unknown> }).video);
 
 beforeEach(() => {
   invoke.mockClear();
@@ -55,13 +57,25 @@ describe("Learn's Videos page", () => {
   it("keeps a moment with the board, and falls back when the owner refuses embeds", async () => {
     open(`/learn/videos/${ID}`);
     await screen.findByTitle("YouTube video player");
-    report({ kind: "state", time: 754.4, duration: 2285, state: 2, title: "The Italian", author: "A channel", live: false });
+    report({
+      kind: "state",
+      time: 754.4,
+      duration: 2285,
+      state: 2,
+      title: "The Italian",
+      author: "A channel",
+      live: false,
+    });
     fireEvent.click(screen.getByRole("button", { name: /Save moment/ }));
     const note = await screen.findByLabelText("Note for the moment at 12:34");
     fireEvent.change(note, { target: { value: "Why Bc4" } });
     fireEvent.blur(note);
     await waitFor(() =>
-      expect(saved().at(-1)).toMatchObject({ id: ID, title: "The Italian", moments: [{ t: 754, note: "Why Bc4", ply: 0 }] }),
+      expect(saved().at(-1)).toMatchObject({
+        id: ID,
+        title: "The Italian",
+        moments: [{ t: 754, note: "Why Bc4", ply: 0 }],
+      }),
     );
 
     report({ kind: "error", code: 150 });

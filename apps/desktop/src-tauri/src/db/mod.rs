@@ -2,6 +2,7 @@
 //! actions write here first (ARCHITECTURE § Local data); the web layer reaches it only
 //! through the commands in `commands`, via `src/db/` on the TypeScript side.
 
+pub mod books;
 pub mod commands;
 pub mod games;
 pub mod learn;
@@ -30,6 +31,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("migrations/0009_local_game_bot.sql")),
     M::up(include_str!("migrations/0010_learn_progress.sql")),
     M::up(include_str!("migrations/0011_learn_videos.sql")),
+    M::up(include_str!("migrations/0012_learn_books.sql")),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]

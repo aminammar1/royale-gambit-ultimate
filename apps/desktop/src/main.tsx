@@ -10,6 +10,7 @@ import { ProfilePage } from "./features/profile/ProfilePage";
 import { DailyCalendarPage } from "./features/puzzles/DailyCalendarPage";
 import { LessonRoute } from "./features/learn/LessonPage";
 import { PathPage } from "./features/learn/PathPage";
+import { BookRoute } from "./features/learn/books/BookPage";
 import { VideoRoute } from "./features/learn/videos/VideoPage";
 import { LevelsPage } from "./features/puzzles/LevelsPage";
 import { PuzzlesHub } from "./features/puzzles/PuzzlesHub";
@@ -61,6 +62,8 @@ const router = createHashRouter([
           { path: "/learn/lesson/:id", element: <LessonRoute /> },
           { path: "/learn/videos", element: <VideoRoute /> },
           { path: "/learn/videos/:id", element: <VideoRoute /> },
+          { path: "/learn/books", element: <BookRoute /> },
+          { path: "/learn/books/:id", element: <BookRoute /> },
           { path: "/profile", element: <ProfilePage /> },
           { path: "/library", element: <LibraryPage tab="mine" /> },
           { path: "/library/databases", element: <LibraryPage tab="databases" /> },

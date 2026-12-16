@@ -12,4 +12,14 @@ import type { Chapter } from "./types";
 export type { Chapter, Lesson, Practice, Step } from "./types";
 
 /** The Path, in the order we advise. */
-export const CHAPTERS: readonly Chapter[] = [BOARD, PIECES, MATE, SPECIAL, DRAWS, BASIC_MATES, TACTICS, OPENINGS, ENDGAMES];
+export const CHAPTERS: readonly Chapter[] = [
+  BOARD,
+  PIECES,
+  MATE,
+  SPECIAL,
+  DRAWS,
+  BASIC_MATES,
+  TACTICS,
+  OPENINGS,
+  ENDGAMES,
+];

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use tauri::State;
 
+use super::books::{self, Book};
 use super::games;
 use super::learn::{self, LessonProgress};
 use super::players::{self, Player, PlayerInput};
@@ -113,4 +114,19 @@ pub fn learn_video_save(db: State<'_, Database>, video: Video) -> Result<()> {
 #[tauri::command]
 pub fn learn_video_remove(db: State<'_, Database>, id: String) -> Result<()> {
     videos::remove(&db, &id)
+}
+
+#[tauri::command]
+pub fn learn_books_list(db: State<'_, Database>) -> Result<Vec<Book>> {
+    books::list(&db)
+}
+
+#[tauri::command]
+pub fn learn_book_save(db: State<'_, Database>, book: Book) -> Result<()> {
+    books::save(&db, &book, profile::now_ms())
+}
+
+#[tauri::command]
+pub fn learn_book_remove(db: State<'_, Database>, id: i64) -> Result<()> {
+    books::remove(&db, id)
 }
