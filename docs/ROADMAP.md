@@ -246,7 +246,11 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Portraits:** the champions' photos engraved in ink (`scripts/engrave.py`), each with the flag he played under then (the Soviet flag for Tal and the young Karpov, Kasparov and Kramnik). In Night they print on a shaded paper plate, never inverted.
 - **Champions page:** in the nav under Train (Ctrl+3). It lists the champions and shows the chosen bot with Kid or Peak, Play as, time control and Start.
 - **Game:** Play's page with the champion in one seat. He thinks on the `bot` slot, answers draw offers from the engine, takes back to your move, resigns for you if you resign, and is never rated. The game is saved with his id (migration 0009), and the end card leads with Review.
-- **Left:** step 7 (fit the two weak kids; at Skill Level 0 Stockfish picks its move once depth 1 is done, so 400 and 3,000 nodes play almost the same moves: separate them by Skill Level, with nodes as a cap, or by limits small enough to cut depth 1 short) and the strength-order acceptance run, then the 60 fps and quit checks in the app's own window.
+*Measured 2026-12-16 (step 7 and the strength run, `scripts/bot-strength.mjs`, `docs/bots/champions.md`):*
+- **Weak kids:** kid Carlsen now plays 12% of his moves at random on top of Skill Level 0. He measures 915 against his 904 over 400 games (he was about 1294). Kid Gukesh measures 1272 against his 1291 as he was, so he is unchanged.
+- **Every other bot:** each played 60 games against Stockfish 100 below and 100 above his rating. All 18 measured within their ±92 interval. The mean gap is −14; peak Carlsen measured 2907 ± 92.
+- **Order:** holds from kid Carlsen through the kids to the peaks. The peaks, often under 30 apart, cannot be ranked by matches.
+- **Left:** the 60 fps and quit checks in the app's own window, and the screenshots of the picker and a game in Day and Night.
 
 ---
 
