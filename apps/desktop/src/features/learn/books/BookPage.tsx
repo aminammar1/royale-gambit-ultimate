@@ -59,9 +59,11 @@ function BookMasthead({ title, lines, kicker = "Learn · Books" }: { title: stri
   return <LearnMasthead kicker={kicker} title={title} dateline={[...lines, "Kept on this computer only"]} />;
 }
 
+/** Open a PDF… and a PDF dropped on the window, both opening the book. */
 function useOpenBook() {
   const navigate = useNavigate();
   const [error, setError] = useState<string>();
+  const [dragging, setDragging] = useState(false);
   const open = () => {
     setError(undefined);
     booksDb.pick().then(
@@ -69,13 +71,25 @@ function useOpenBook() {
       (e: unknown) => setError(typeof e === "string" ? e : "The book could not be opened."),
     );
   };
-  return { open, error };
+  useEffect(
+    () =>
+      booksDb.onDrop({
+        dragging: setDragging,
+        filed: (books) => {
+          setError(undefined);
+          if (books[0]) navigate(`/learn/books/${books[0].id}`);
+        },
+        failed: setError,
+      }),
+    [navigate],
+  );
+  return { open, error, dragging };
 }
 
 /** Books, the shelf (design canvas, Book · shelf): open a PDF, and the books opened before. */
 function Shelf() {
   const books = useBooks((s) => s.books);
-  const { open, error } = useOpenBook();
+  const { open, error, dragging } = useOpenBook();
   return (
     <>
       <BookMasthead
@@ -84,7 +98,9 @@ function Shelf() {
       />
       <div className="flex flex-wrap gap-10 pt-8 pb-8">
         <section aria-label="Open a book" className="flex min-w-[20rem] flex-[1_1_28rem] flex-col">
-          <div className="flex flex-col items-center border border-dashed border-ink-2 px-8 py-12 text-center">
+          <div
+            className={`flex flex-col items-center border border-dashed px-8 py-12 text-center ${dragging ? "border-ink bg-paper-2" : "border-ink-2"}`}
+          >
             <BookOpen aria-hidden size={56} strokeWidth={1.2} />
             <h2 className="mt-3 font-masthead text-[length:var(--text-3xl)] font-bold">Read a book of your own</h2>
             <p className="mt-2 max-w-[30rem] font-body text-[length:var(--text-lg)] leading-relaxed">
@@ -94,6 +110,7 @@ function Shelf() {
             <Button variant="primary" className="mt-5" onClick={open}>
               Open a PDF…
             </Button>
+            <p className="label mt-3 text-ink-2">{dragging ? "Let go to open it" : "or drop a PDF anywhere here"}</p>
             {error ? (
               <p role="alert" className="mt-3 font-body text-accent">
                 <span aria-hidden>✗ </span>
@@ -210,11 +227,23 @@ function Reader({ book }: { book: Book }) {
     booksDb.save(record.current);
   };
 
+  function showBoard(g: Game, ply: number) {
+    setGame(g);
+    setCursor(ply);
+  }
+  /** A page with a saved position brings its board back. */
+  function restoreBoard(to: number, of: number, facing: boolean) {
+    const s = spreadOf(to, of, facing);
+    const saved = record.current.positions.find((p) => p.page === s.left || p.page === s.right);
+    if (saved) showBoard(gameOf(saved.pgn), saved.ply);
+  }
   const loaded = useEffectEvent((pdf: Pdf, title: string, aspect: number) => {
     setDoc({ pdf, aspect });
     const last = Math.min(Math.max(1, book.page), pdf.numPages);
     setPage(last);
     write({ title: book.title || title, pages: pdf.numPages, page: last });
+    // The book opens on its board too. The width is not measured yet, so the spread chosen is used.
+    restoreBoard(last, pdf.numPages, wantTwo);
   });
   useEffect(() => {
     let alive = true;
@@ -258,10 +287,7 @@ function Reader({ book }: { book: Book }) {
     setPage(to);
     setTurn(undefined);
     write({ page: to });
-    // A page with a saved position brings its board back.
-    const s = spreadOf(to, pages, two);
-    const saved = record.current.positions.find((p) => p.page === s.left || p.page === s.right);
-    if (saved) showBoard(gameOf(saved.pgn), saved.ply);
+    restoreBoard(to, pages, two);
   };
   const timer = useRef<number>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -296,10 +322,6 @@ function Reader({ book }: { book: Book }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  function showBoard(g: Game, ply: number) {
-    setGame(g);
-    setCursor(ply);
-  }
   const savePosition = () => {
     const p: BookPosition = { page: boardPage, note: "", pgn: toPgn(game), ply: cursor };
     const positions = [...record.current.positions, p].sort((a, b) => a.page - b.page);

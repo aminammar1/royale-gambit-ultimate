@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextPage, pagesText, previousPage, spreadOf, turnOf } from "./spread";
+import { nextPage, pagesText, previousPage, spreadOf, turnOf, titleOf } from "./spread";
 
 describe("a book's spreads", () => {
   it("opens on page 1 alone, then facing pages with the even one on the left", () => {
@@ -35,5 +35,14 @@ describe("a book's spreads", () => {
     });
     expect(pagesText({ left: 46, right: 47 }, 212)).toBe("Pages 46–47 of 212");
     expect(pagesText({ right: 1 }, 212)).toBe("Page 1 of 212");
+  });
+});
+
+describe("titleOf", () => {
+  it("keeps a real title and drops a word processor's placeholder", () => {
+    expect(titleOf("  My System ")).toBe("My System");
+    expect(titleOf("untitled")).toBe("");
+    expect(titleOf("Untitled Document")).toBe("");
+    expect(titleOf("Microsoft Word - Endgame notes.docx")).toBe("Endgame notes");
   });
 });

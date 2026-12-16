@@ -80,8 +80,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(session)
         .manage(video::VideoServer::default())
+        .manage(books::Dropped::default())
         // Resized also follows a move to a screen of another scale.
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(drop) = event {
+                books::on_drag_drop(window.app_handle(), drop);
+            }
             if matches!(
                 event,
                 tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
@@ -130,6 +134,7 @@ pub fn run() {
             db::commands::learn_book_remove,
             books::book_pick,
             books::book_bytes,
+            books::book_take_dropped,
             video::video_player_url,
             video::video_open,
             engine::commands::engine_analyse,

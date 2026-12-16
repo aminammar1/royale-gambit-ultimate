@@ -39,3 +39,16 @@ export function turnOf(from: Spread, to: Spread, forward: boolean): { under: Spr
 export function pagesText(s: Spread, pages: number): string {
   return s.left && s.right ? `Pages ${s.left}–${s.right} of ${pages}` : `Page ${s.left ?? s.right ?? 1} of ${pages}`;
 }
+
+/**
+ * The title a PDF gives, unless it is a word processor's placeholder ("untitled",
+ * "Microsoft Word - notes.docx"): then empty, and the file's name is shown instead.
+ */
+export function titleOf(raw: string): string {
+  const title = raw
+    .trim()
+    .replace(/^Microsoft (Word|PowerPoint) - /i, "")
+    .replace(/\.(docx?|pdf|odt|rtf|pptx?)$/i, "")
+    .trim();
+  return /^(untitled|untitled document|document\d*|\(?anonymous\)?)$/i.test(title) ? "" : title.slice(0, 300);
+}

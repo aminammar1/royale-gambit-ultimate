@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 
 /** A board saved with a page of a book (src-tauri/src/db/books.rs). */
@@ -36,6 +37,29 @@ export const booksDb = {
     const book = await invoke<Book | null>("book_pick");
     if (book) keep(book);
     return book ?? undefined;
+  },
+  /**
+   * PDFs dropped on the window (src-tauri/src/books.rs): `dragging` while they hover, then the
+   * books filed. The paths stay in the Rust core. Returns the unsubscribe.
+   */
+  onDrop: (on: {
+    dragging: (pdf: boolean) => void;
+    filed: (books: Book[]) => void;
+    failed: (error: string) => void;
+  }) => {
+    const stops = [
+      listen<boolean>("book-drag", (e) => on.dragging(e.payload)),
+      listen("book-dropped", () => {
+        invoke<Book[]>("book_take_dropped").then(
+          (books) => {
+            books.forEach(keep);
+            on.filed(books);
+          },
+          (error: unknown) => on.failed(typeof error === "string" ? error : "The book could not be opened."),
+        );
+      }),
+    ];
+    return () => stops.forEach((stop) => void stop.then((f) => f()));
   },
   /** The book's bytes, read from where the picker found it. */
   bytes: async (id: number): Promise<Uint8Array> => new Uint8Array(await invoke<ArrayBuffer>("book_bytes", { id })),

@@ -2,6 +2,7 @@
 // canvases at the size shown. The worker and pdf.js's data files ship with the app (vite.config.ts).
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { titleOf } from "./spread";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -20,7 +21,7 @@ export async function openPdf(data: Uint8Array): Promise<{ pdf: Pdf; title: stri
   const pdf = await task.promise;
   const meta = await pdf.getMetadata().catch(() => undefined);
   const info = meta?.info as { Title?: unknown } | undefined;
-  const title = typeof info?.Title === "string" ? info.Title.trim().slice(0, 300) : "";
+  const title = typeof info?.Title === "string" ? titleOf(info.Title) : "";
   return { pdf, title, close: () => void task.destroy() };
 }
 

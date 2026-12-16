@@ -2,10 +2,11 @@
 //! read here, never by the web layer, and only from a path the picker gave; the app never ships,
 //! uploads or copies a book.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use tauri::ipc::Response;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::db::books::{self, Book};
@@ -50,15 +51,81 @@ pub async fn book_pick(app: AppHandle, db: State<'_, Database>) -> Result<Option
         return Ok(None);
     };
     let path = file.into_path().map_err(|err| err.to_string())?;
-    check_pdf(&path)?;
+    file_pdf(&db, &path).map(Some)
+}
+
+/// Files a PDF of the player's (or finds it filed already).
+fn file_pdf(db: &Database, path: &Path) -> Result<Book, String> {
+    check_pdf(path)?;
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "book.pdf".into());
-    let path = path.to_string_lossy().into_owned();
-    books::add(&db, &path, &name, profile::now_ms())
-        .map(Some)
-        .map_err(|err| err.to_string())
+    books::add(db, &path.to_string_lossy(), &name, profile::now_ms()).map_err(|err| err.to_string())
+}
+
+/// PDFs dropped on the window, kept here until the Books page takes them: the web layer hears
+/// only that a drop happened, never a path.
+#[derive(Default)]
+pub struct Dropped(Mutex<Vec<PathBuf>>);
+
+fn is_pdf_name(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+}
+
+/// From the window's drag-and-drop: `book-drag` (true while PDFs hover the window) and
+/// `book-dropped` once they land.
+pub fn on_drag_drop(app: &AppHandle, event: &DragDropEvent) {
+    let pdfs = |paths: &[PathBuf]| {
+        paths
+            .iter()
+            .filter(|p| is_pdf_name(p))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    match event {
+        DragDropEvent::Enter { paths, .. } => {
+            let _ = app.emit("book-drag", !pdfs(paths).is_empty());
+        }
+        DragDropEvent::Leave => {
+            let _ = app.emit("book-drag", false);
+        }
+        DragDropEvent::Drop { paths, .. } => {
+            let _ = app.emit("book-drag", false);
+            let found = pdfs(paths);
+            if found.is_empty() {
+                return;
+            }
+            if let Ok(mut held) = app.state::<Dropped>().0.lock() {
+                *held = found;
+            }
+            let _ = app.emit("book-dropped", ());
+        }
+        _ => {}
+    }
+}
+
+/// Files the PDFs last dropped on the window; a file that is not a PDF is skipped and named in
+/// the error when nothing could be filed.
+#[tauri::command]
+pub fn book_take_dropped(
+    db: State<'_, Database>,
+    dropped: State<'_, Dropped>,
+) -> Result<Vec<Book>, String> {
+    let paths = std::mem::take(&mut *dropped.0.lock().map_err(|err| err.to_string())?);
+    let mut filed = Vec::new();
+    let mut last_error = None;
+    for path in &paths {
+        match file_pdf(&db, path) {
+            Ok(book) => filed.push(book),
+            Err(err) => last_error = Some(err),
+        }
+    }
+    match (filed.is_empty(), last_error) {
+        (true, Some(err)) => Err(err),
+        _ => Ok(filed),
+    }
 }
 
 /// The bytes of a book filed here, as binary (no JSON), for pdf.js.
@@ -91,6 +158,7 @@ mod tests {
         assert_eq!(check_pdf(&text).unwrap_err(), "That file is not a PDF.");
         assert!(check_pdf(&dir.join("gone.pdf")).is_err());
         assert!(check_pdf(&dir).is_err());
+        assert!(is_pdf_name(Path::new("Book.PDF")) && !is_pdf_name(Path::new("book.txt")));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
