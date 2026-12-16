@@ -8,6 +8,7 @@ pub mod learn;
 pub mod players;
 pub mod profile;
 pub mod settings;
+pub mod videos;
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
@@ -28,6 +29,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("migrations/0008_player_avatar.sql")),
     M::up(include_str!("migrations/0009_local_game_bot.sql")),
     M::up(include_str!("migrations/0010_learn_progress.sql")),
+    M::up(include_str!("migrations/0011_learn_videos.sql")),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]

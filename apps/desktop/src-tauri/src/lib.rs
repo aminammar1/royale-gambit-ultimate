@@ -1,9 +1,10 @@
 //! Rust core of the desktop app: `auth` holds the session and the keychain, `db` the local
-//! SQLite store, `engine` the local Stockfish.
+//! SQLite store, `engine` the local Stockfish, `video` the YouTube player page (Learn).
 
 pub mod auth;
 pub mod db;
 pub mod engine;
+pub mod video;
 
 use tauri::Manager;
 
@@ -75,6 +76,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(session)
+        .manage(video::VideoServer::default())
         // Resized also follows a move to a screen of another scale.
         .on_window_event(|window, event| {
             if matches!(
@@ -117,6 +119,11 @@ pub fn run() {
             db::commands::player_remove,
             db::commands::learn_progress_list,
             db::commands::learn_progress_save,
+            db::commands::learn_videos_list,
+            db::commands::learn_video_save,
+            db::commands::learn_video_remove,
+            video::video_player_url,
+            video::video_open,
             engine::commands::engine_analyse,
             engine::commands::engine_stop,
         ]);

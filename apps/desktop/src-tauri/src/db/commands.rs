@@ -9,6 +9,7 @@ use super::learn::{self, LessonProgress};
 use super::players::{self, Player, PlayerInput};
 use super::profile::{self, Adopt, Card, Welcome};
 use super::settings;
+use super::videos::{self, Video};
 use super::{Database, Result};
 
 #[tauri::command]
@@ -97,4 +98,19 @@ pub fn learn_progress_list(db: State<'_, Database>) -> Result<Vec<LessonProgress
 #[tauri::command]
 pub fn learn_progress_save(db: State<'_, Database>, progress: LessonProgress) -> Result<()> {
     learn::save(&db, &progress, profile::now_ms())
+}
+
+#[tauri::command]
+pub fn learn_videos_list(db: State<'_, Database>) -> Result<Vec<Video>> {
+    videos::list(&db)
+}
+
+#[tauri::command]
+pub fn learn_video_save(db: State<'_, Database>, video: Video) -> Result<()> {
+    videos::save(&db, &video, profile::now_ms())
+}
+
+#[tauri::command]
+pub fn learn_video_remove(db: State<'_, Database>, id: String) -> Result<()> {
+    videos::remove(&db, &id)
 }
