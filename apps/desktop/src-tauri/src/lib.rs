@@ -115,6 +115,8 @@ pub fn run() {
             db::commands::player_add,
             db::commands::player_update,
             db::commands::player_remove,
+            db::commands::learn_progress_list,
+            db::commands::learn_progress_save,
             engine::commands::engine_analyse,
             engine::commands::engine_stop,
         ]);

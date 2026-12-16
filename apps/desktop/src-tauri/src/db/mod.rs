@@ -4,6 +4,7 @@
 
 pub mod commands;
 pub mod games;
+pub mod learn;
 pub mod players;
 pub mod profile;
 pub mod settings;
@@ -26,6 +27,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("migrations/0007_local_players.sql")),
     M::up(include_str!("migrations/0008_player_avatar.sql")),
     M::up(include_str!("migrations/0009_local_game_bot.sql")),
+    M::up(include_str!("migrations/0010_learn_progress.sql")),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]
