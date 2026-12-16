@@ -127,7 +127,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - **Library:** `games` consumes `review.completed`; cards show both accuracies, and a Review filter keeps the reviewed or the unreviewed.
 - **Fixes:** older reviews are computed again by the current method when read; a resigned game keeps its result; the accuracies in Home's and Profile's game rows no longer break the row.
 - **Still left:** "train on puzzles from these mistakes" (not scheduled), Chess960 review, and a guest's reviews outliving the guest token. *Done 2026-12-14:* offline review with the local engine.
-*Next tries to improve the review (Amine, 2026-12-08; each measured with `calibrate.py` on the cached searches, before and after, as `docs/review/game-review-method.md` §6.5 says):*
+*Next tries to improve the review (Amine, 2026-12-08; each measured with `calibrate.py` on the cached searches, before and after, as `docs/review/game-review-method.md` §9.4 says):*
 1. **More players where the fit is thin:** 1600–1999 has 18 sides, under 1200 is the least accurate (about 8 points). Add club players there and refit; a refit of the cached games (`data/raw/review-calibration-cache.json`, outside git) takes about 20 minutes, new games about 3.5 a minute of engine time.
 2. **A win% curve that depends on the players' ratings:** a +2 position is easier to convert at 2400 than at 800. Likely the largest gain left for both accuracy and the classes. *Tried in v1.2 (2026-12-11): no gain (held-out error 4.53 against fit-v3's 4.20), dropped; the move-accuracy curve follows the mover's rating instead.*
 3. **Engine depth and lines:** measure the error at depth 20–22 and with 3 lines (Great would see past the second-best move); keep the cheapest setting that helps.
@@ -204,7 +204,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Start screen:** a slower newsreel, smaller champion portraits on the poster wall.
 - **Sidebar:** the same items in a modern desktop-app nav (an indicator that glides between items, a collapse the player controls, shortcuts), from a new design board.
 - **Library in separate pages:** My games, Databases and Players, with Import as a side panel, from a new design board, in place of one page with a shelf, cards and a right column.
-- **Accuracy:** a win% curve that depends on the players' ratings, Book moves scored 100, a softer second blunder in a row, more players in 1600–1999; each kept only if the held-out error drops (`docs/review/game-review-method.md` §6.5). The review and the live accuracy change together (ADR-08).
+- **Accuracy:** a win% curve that depends on the players' ratings, Book moves scored 100, a softer second blunder in a row, more players in 1600–1999; each kept only if the held-out error drops (`docs/review/game-review-method.md` §9.4). The review and the live accuracy change together (ADR-08).
 **Accept:** screenshots of every page across the screen sizes in both editions; the colours match between dev, the AppImage and Windows; the held-out errors before and after each accuracy change; the Windows installer tested at 125% or 150%.
 
 *Built 2026-12-11, tagged v1.2.0 (the nav at its old size after a first test, instant hover and selection, no shortcut hints):*
@@ -212,7 +212,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Start screen:** cuts 125 → 350 ms, last frame 1.2 s, portraits about 40 % smaller in seven slower rows.
 - **Sidebar** (`design/newsprint/part-left-navigation-v1.2.png`): groups Train · Archive · You, a gliding current-page mark, a rail the player chooses (Ctrl+B, kept in settings) and always below 1200 px, tooltips on the rail, Ctrl+1–8, compact champion and player rows.
 - **Library** (`design/newsprint/library-v1.2.png`): My games, Databases and Players as tabs and routes, games as rows (cards as an option), filters as chips on one sticky row, Import as a side panel with the archive's size. Left: the Players list's record and openings columns (one request a player), a database's size and last change (not in the API).
-- **Accuracy (method fit-v3):** the move-accuracy curve follows the mover's rating; held-out error 4.57 → 4.20. The win% curve by rating (4.53), Book moves at 100 (4.58) and a softer second blunder (4.57) did not help and were dropped (`docs/review/game-review-method.md` §6.6). Left: more players in 1600–1999.
+- **Accuracy (method fit-v3):** the move-accuracy curve follows the mover's rating; held-out error 4.57 → 4.20. The win% curve by rating (4.53), Book moves at 100 (4.58) and a softer second blunder (4.57) did not help and were dropped (`docs/review/game-review-method.md` §8.5). Left: more players in 1600–1999.
 - **Left for v1.2.x:** the colours across Windows, the AppImage and dev, from Amine's Windows screenshots; the first-run edition (Day or follow the system).
 
 *v1.2.1 (2026-12-14), fixes:*

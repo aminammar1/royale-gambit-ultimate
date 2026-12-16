@@ -1,11 +1,11 @@
 """Measures changes to the accuracy method on the cached calibration games, before any of them
-goes into the review (docs/review/game-review-method.md §6.5).
+goes into the review (docs/review/game-review-method.md §9.4).
 
 Each variant is fitted and then measured with each player in turn left out of the fit, the same
 held-out error as `calibrate.py` reports. No engine time: the searches come from the cache
 `calibrate.py` keeps. Variants:
 
-- `base`: today's method (fit-v2), refitted here, to compare against.
+- `base`: the method before fit-v3 (fit-v2), refitted here, to compare against.
 - `k-avg`, `k-mover`: the win% curve's slope depends on rating, k = k0 * (1 + k1 * (R - 1500) /
   1000), R the two players' mean rating, or the mover's own.
 - `book100`: book moves score 100.
