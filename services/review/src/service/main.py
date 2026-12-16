@@ -122,7 +122,15 @@ def serve() -> None:
     settings = Settings()  # pyright: ignore[reportCallIssue]  # values come from the environment
     setup_logging(settings.service_name)
     setup_tracing(settings.service_name)
-    uvicorn.run(create_app(settings), host="0.0.0.0", port=settings.port, log_config=None)  # noqa: S104
+    uvicorn.run(
+        create_app(settings),
+        host="0.0.0.0",  # noqa: S104
+        port=settings.port,
+        log_config=None,
+        # The contract allows `names` up to 2000 characters, about 24 KB in a URL; h11's default
+        # 16 KiB refuses such a request in plain text when it arrives in more than one piece.
+        h11_max_incomplete_event_size=64 * 1024,
+    )
 
 
 if __name__ == "__main__":
