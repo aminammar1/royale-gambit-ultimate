@@ -14,7 +14,7 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | **v1.1** | Library: import and search games | M8–M9 | ☑ (built before v1.0) |
 | **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.0, v1.2.1 and v1.2.2 released; the colours wait on the Windows test) |
 | **v1.3** | World champion bots | M10 | ☐ |
-| **v1.4** | Learn: the beginner Path, YouTube mode and Books | M13–M14 | ☐ |
+| **v1.4** | Learn: the beginner Path, YouTube mode and Books | M13–M14 | ◐ (built on Linux; Windows and macOS to check) |
 | **v1.5** | Kids mode | M15 | ☐ |
 | **v1.6** | AI coach (the last v1 release) | M17 | ☐ |
 | **v2.0** | Production: deploy, observability, backups, auto-update; Chess.com sign-in and the champions' games (Lichess sign-in and the explorer are built) | M16, rest of M11–M12 | ☐ |
@@ -274,7 +274,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Lessons:** steps (a figure with arrows and marked squares, a few lines, a key idea; the arrow keys turn them), then practice on the board with hint, retry, show the solution and skip, then a done card with the marks and the next lesson.
 - **Progress:** each step and puzzle mark saved in `learn_progress` (migration 0010) as it changes; the Path's Continue opens the newest lesson left at its step.
 - **Checks:** every position and line legal by chess.js (`course.test.ts`); every puzzle checked by Stockfish at depth 20, with the accepted moves in `accepted.json`, which the test holds to the lessons. The chess reviewer's findings are fixed.
-- **Left:** the screenshots in Day and Night next to the canvas.
+- **Screenshots:** Day and Night of the Path, a lesson, Videos and Books in `design/screenshots/v1.4-learn/` (gitignored, 2026-12-17).
 
 ## M14: YouTube mode and Books
 **YouTube mode**
@@ -296,6 +296,14 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Checked on Linux:** a video and a live stream play through the player page in WebKitGTK 2.54 from a `tauri://localhost` page, and in Chromium. Two embeds a channel refuses gave error 150 there, which shows the fallback.
 - **Not done:** a captions button (the IFrame API has no supported switch; YouTube's own CC stays in its player), the Set up board (Paste FEN and Analysis cover it).
 - **To check on Windows and macOS:** WebView2 (`http://tauri.localhost`) and WKWebView framing `http://127.0.0.1` (mixed content, the local network permission on macOS); the AppImage's bundled WebKitGTK and its GStreamer plugins playing YouTube's codecs; the system firewall prompting for the loopback listener on Windows.
+
+*Books built 2026-12-17 (local commits on `feat/v1.4-learn`):*
+- **Opening a book:** Open a PDF… (the system's file picker, `tauri-plugin-dialog`, called from Rust only) or a PDF dropped on the window. The Rust core checks the file (exists, starts `%PDF-`, at most 500 MB), keeps its path in `learn_books` (migration 0012) and gives the web layer an id; a drop reaches the page as an event with no path. A placeholder title ("untitled", "Microsoft Word - …") gives way to the file's name.
+- **Reader:** pdf.js (`pdfjs-dist`, its fonts, maps and wasm decoders bundled under `/pdfjs/`, the CSP gains `'wasm-unsafe-eval'`) draws the pages at the screen's density, sixteen kept drawn. A printed spread with page 1 alone, or one page; zoom 50–200 %; go to page; Page Up/Down and the arrows turn. The turn is a 620 ms 3D leaf with the approved curl shading, both pages drawn before it starts; reduced motion turns at once.
+- **Board:** on the left, the book on the right (the board's place on every other page; the book first when stacked). The board never grows taller than the window, takes its position and moves to Analysis, and is saved to a page with a note; opening or turning to that page brings it back. Below 640 px for the book, one page.
+- **Kept on this computer:** the page left at and the boards saved with pages.
+- **Checked on Linux (Chromium through Vite, the Rust core stubbed):** a 300-page PDF turned ten times without a frame over 16 ms (median 7 ms); 800×1100 to 3440×1440 with no sideways scrolling; Day and Night. The file picker and the drop ran through tests and the Rust code only, not by hand in the app.
+- **To check on Windows and macOS:** the file picker and drag-and-drop (macOS's sandboxed paths and file access after a restart); pdf.js's worker and wasm under `tauri://localhost` and `http://tauri.localhost`; the turn's frame rate in WebView2 and WKWebView.
 
 ---
 
