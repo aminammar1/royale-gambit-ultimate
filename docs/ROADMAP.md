@@ -250,7 +250,9 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Weak kids:** kid Carlsen now plays 12% of his moves at random on top of Skill Level 0. He measures 915 against his 904 over 400 games (he was about 1294). Kid Gukesh measures 1272 against his 1291 as he was, so he is unchanged.
 - **Every other bot:** each played 60 games against Stockfish 100 below and 100 above his rating. All 18 measured within their ±92 interval. The mean gap is −14; peak Carlsen measured 2907 ± 92.
 - **Order:** holds from kid Carlsen through the kids to the peaks. The peaks, often under 30 apart, cannot be ranked by matches.
-- **Left:** the 60 fps and quit checks in the app's own window, and the screenshots of the picker and a game in Day and Night.
+- **Clean quit (2026-12-16, checked in the app on Linux):** with the bot's Stockfish running, closing the window, a SIGTERM and a SIGKILL sent while the bot was searching all left no Stockfish within a second. A normal exit quits each engine slot (`quit`, then a kill after 500 ms). If the app dies without running that, Stockfish reads the end of its input as `quit` (`uci.cpp`), on every system. So Windows (Task Manager) and macOS (Force Quit) are covered the same way, by reasoning; not tried there.
+- **Smoothness:** tested by hand in the app.
+- **Left:** the screenshots of the picker and a game in Day and Night, on release day.
 
 ---
 
