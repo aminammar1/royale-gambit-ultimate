@@ -265,20 +265,37 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - Each lesson is a few short steps (a line of text and the board showing it), then **practice puzzles on the board**: positions written for the lesson, and for the tactics chapters puzzles of that theme from the bundled set. Solving reuses the puzzle player (hint, retry, show the solution).
 - **Progress and resume:** each finished step and solved puzzle is kept; the Path opens on "Continue" at the exact step left. Nothing is locked: the order is advised, any lesson can be opened.
 - Lessons ship with the app (they work offline, like the puzzle starter pack); every lesson's positions and solutions are checked by chess.js in a test.
-- *To confirm with Amine:* progress lives in SQLite on this computer; syncing it across installs waits for the outbox (M7), so no `learn` service is built in v1.4 (ADR-01: a service with no job yet does not exist yet).
+- **Progress is local only** (decided 2026-12-16): SQLite on this computer (`learn_progress`), no `learn` service and no sync in v1.4; sync comes in v2 with the production backend (ADR-01: a service with no job yet does not exist yet).
+- **Every practice puzzle is checked with the bundled Stockfish** (`apps/desktop/scripts/learn-check.mjs`): the line's moves are the best, and every other last move that wins as well is accepted (`accepted.json`), so a beginner is never marked wrong for a good move.
 **Accept:** every chapter above with its lessons and practice; every lesson position and solution legal and checked by chess.js; quitting mid-lesson and starting the app again resumes at the same step; screenshots in Day and Night next to the Learn canvas.
+
+*Built 2026-12-17 (local commits on `feat/v1.4-learn`):*
+- **The Path:** nine chapters, 35 lessons, 87 practice puzzles, written for the app; the tactics chapter also uses puzzles of the bundled Lichess set. Learn sits in the nav under Train, marked New.
+- **Lessons:** steps (a figure with arrows and marked squares, a few lines, a key idea; the arrow keys turn them), then practice on the board with hint, retry, show the solution and skip, then a done card with the marks and the next lesson.
+- **Progress:** each step and puzzle mark saved in `learn_progress` (migration 0010) as it changes; the Path's Continue opens the newest lesson left at its step.
+- **Checks:** every position and line legal by chess.js (`course.test.ts`); every puzzle checked by Stockfish at depth 20, with the accepted moves in `accepted.json`, which the test holds to the lessons. The chess reviewer's findings are fixed.
+- **Left:** the screenshots in Day and Night next to the canvas.
 
 ## M14: YouTube mode and Books
 **YouTube mode**
-- **Spike first** (Error 153: YouTube refuses an embed that does not say which site it is on, and the app's page is `tauri://localhost` on Linux and macOS, `http://tauri.localhost` on Windows): make an embed play in all three webviews, record the approach as an ADR.
+- **Spike first** (Error 153: YouTube refuses an embed that does not say which site it is on, and the app's page is `tauri://localhost` on Linux and macOS, `http://tauri.localhost` on Windows): make an embed play in all three webviews, record the approach as an ADR. *Decided 2026-12-16:* the app serves a small player page from a local address on the player's own machine, so the official embed sees a normal origin; the official embed stays (live streams included), and no stream is ever downloaded or extracted.
 - Split screen: a chess video or live stream on one side, an interactive board on the other. A custom player in the app's colours and type built around the official embed (YouTube's IFrame Player API): our controls sit under the video, never over it; YouTube's branding and ads are left alone.
 - **Fallback** for a video that refuses to embed (error 153, or 101/150 when the owner turns embedding off): a clear notice, Open on YouTube in the system browser, and the board and saved moments still work beside it.
 - Saved on this computer: each video's time and board position, and moments (a time, a position, a note) that jump the board.
 **Books**
 - The player opens their own PDF with the system's file picker; the app never ships or hosts a book. The file is read by the Rust core (no file access in the web layer) and rendered with pdf.js.
-- Split screen: the book on one side, an interactive board on the other. Pages turn with a page-curl so it reads like a real book.
+- Split screen: the book on one side, an interactive board on the other. Pages turn with a page-curl so it reads like a real book; the curl's shading gradient is approved as an exception to the no-gradients rule (2026-12-16).
 - Saved on this computer: each book's page and the board position on each page.
 **Accept:** a public video and a live stream play in the app on Windows, macOS and Linux (or the ADR says which cannot and the fallback shows); a refused video shows the fallback; video time, page and board come back after a restart; the page turn keeps the screen's frame rate on a 300-page PDF; screenshots in Day and Night.
+
+*YouTube mode built 2026-12-17 (local commits on `feat/v1.4-learn`, ADR-22):*
+- **Player page:** served by the Rust core on `127.0.0.1`; the webview's CSP gains `frame-src http://127.0.0.1:*`. Controls under the video: play, ±10 s, the place with the moments marked, speed, mute and volume, Live and Go to live, Save moment (M).
+- **Board and moments:** a board of one's own (Paste FEN, Flip, back and forward, Open this position in Analysis); moments keep a time, a note and the board, and the board follows them as the video reaches them. The video can pause when a piece moves. Your videos lists the videos opened, to reopen or remove.
+- **Fallback:** errors 2, 5, 100, 101, 150 and 153, a page that never answers (20 s) and a player page that cannot start each show their reason, Open on YouTube (the Rust core opens only a YouTube watch address) and a place kept by hand.
+- **Kept on this computer:** the place, the board and the moments (`learn_videos`, migration 0011). A live stream reopens at live.
+- **Checked on Linux:** a video and a live stream play through the player page in WebKitGTK 2.54 from a `tauri://localhost` page, and in Chromium. Two embeds a channel refuses gave error 150 there, which shows the fallback.
+- **Not done:** a captions button (the IFrame API has no supported switch; YouTube's own CC stays in its player), the Set up board (Paste FEN and Analysis cover it).
+- **To check on Windows and macOS:** WebView2 (`http://tauri.localhost`) and WKWebView framing `http://127.0.0.1` (mixed content, the local network permission on macOS); the AppImage's bundled WebKitGTK and its GStreamer plugins playing YouTube's codecs; the system firewall prompting for the loopback listener on Windows.
 
 ---
 
