@@ -35,7 +35,10 @@ export function ChampionsPage() {
 /** How the engine is set for a bot, in a line under Start. */
 function engineLine(id: BotId): string {
   const s = botOf(id).at.strength;
-  const how = "elo" in s ? `UCI_Elo ${s.elo}` : `Skill Level ${s.skill} · ${s.nodes.toLocaleString("en")} nodes a move`;
+  const how =
+    "elo" in s
+      ? `UCI_Elo ${s.elo}`
+      : `Skill Level ${s.skill} · ${s.nodes.toLocaleString("en")} nodes a move${s.random ? ` · ${Math.round(s.random * 100)}% of moves at random` : ""}`;
   return `${LOCAL_ENGINE.name} ${LOCAL_ENGINE.version} · ${how} · offline`;
 }
 

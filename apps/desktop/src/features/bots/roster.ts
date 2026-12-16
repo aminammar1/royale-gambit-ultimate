@@ -12,9 +12,10 @@ export type FlagCode = "su" | "us" | "ru" | "in" | "no" | "cn" | "uz";
 
 /**
  * How strong the engine plays. Stockfish limits itself by Elo from 1320 up; below that, the
- * lowest skill level with a node limit (fitted by bot-against-bot matches, champions.md).
+ * lowest skill level with a node limit, and a share of moves played at random, a child's
+ * oversights (fitted by matches against UCI_Elo 1320, champions.md).
  */
-export type Strength = { elo: number } | { skill: number; nodes: number };
+export type Strength = { elo: number } | { skill: number; nodes: number; random: number };
 
 export type Era = {
   /** "May 1956": the list the rating comes from. */
@@ -51,8 +52,8 @@ export type Champion = {
   book: { white: readonly string[]; black: readonly string[] };
 };
 
-/** Bots below Stockfish's Elo floor: the lowest skill level, and fewer nodes the weaker. */
-const weak = (nodes: number): Strength => ({ skill: 0, nodes });
+/** Bots below Stockfish's Elo floor: the lowest skill level, and a share of random moves. */
+const weak = (nodes: number, random: number): Strength => ({ skill: 0, nodes, random });
 const elo = (n: number): Strength => ({ elo: n });
 
 const NAJDORF = "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6";
@@ -268,7 +269,7 @@ export const ROSTER: readonly Champion[] = [
       source: "Norwegian rating",
       bio: "Nine, at the Peer Gynt Open. Within the year his rating went from 904 to 1907.",
       flag: "no",
-      strength: weak(400),
+      strength: weak(400, 0.12),
       bookMoves: 2,
     },
     peak: {
@@ -332,7 +333,7 @@ export const ROSTER: readonly Champion[] = [
       source: "FIDE",
       bio: "Seven, on his first FIDE list, three months before Anand and Carlsen played for the title in his city.",
       flag: "in",
-      strength: weak(3000),
+      strength: weak(3000, 0),
       bookMoves: 2,
     },
     peak: {

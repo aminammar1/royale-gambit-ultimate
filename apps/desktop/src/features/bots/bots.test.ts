@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
 import { describe, expect, it } from "vitest";
 import { load, newGame, type Game } from "../../chess/game";
-import { bookMove, botRequest, scoreFor, takesDraw, thinkMs } from "./botMove";
+import { bookMove, botRequest, oversight, scoreFor, takesDraw, thinkMs } from "./botMove";
 import { ROSTER, botName, botOf, botRating, isBotId } from "./roster";
 
 const gameOf = (sans: string): Game => {
@@ -44,16 +44,17 @@ describe("the roster", () => {
         else {
           expect(s).toMatchObject({ skill: 0 });
           expect("nodes" in s && s.nodes).toBeGreaterThan(0);
+          expect("random" in s && s.random >= 0 && s.random < 1).toBe(true);
         }
         expect(era.elo).toBeLessThanOrEqual(3190);
       }
   });
 
-  it("makes every kid weaker than his peak, and weaker kids think with fewer nodes", () => {
+  it("makes every kid weaker than his peak, and the weakest kid slip the most", () => {
     for (const c of ROSTER) expect(c.kid.elo).toBeLessThan(c.peak.elo);
     const carlsen = botOf("carlsen-kid").at.strength;
     const gukesh = botOf("gukesh-kid").at.strength;
-    expect("nodes" in carlsen && "nodes" in gukesh && carlsen.nodes < gukesh.nodes).toBe(true);
+    expect("random" in carlsen && "random" in gukesh && carlsen.random > gukesh.random).toBe(true);
   });
 
   it("names and reads bot ids", () => {
@@ -104,6 +105,15 @@ describe("how the engine plays him", () => {
     expect(weak).toMatchObject({ skill: 0, nodes: 400 });
     expect(weak).not.toHaveProperty("elo");
     expect(weak.moves).toEqual(["e2e4"]);
+  });
+
+  it("lets only a weak bot slip, into a legal move, as often as his share says", () => {
+    const fen = gameOf("1. e4").plies[0].fen;
+    const slip = oversight(botOf("carlsen-kid"), fen, () => 0);
+    expect(slip && new Chess(fen).moves({ verbose: true }).some((m) => m.lan === slip)).toBe(true);
+    expect(oversight(botOf("carlsen-kid"), fen, () => 0.5)).toBeUndefined();
+    expect(oversight(botOf("gukesh-kid"), fen, () => 0)).toBeUndefined();
+    expect(oversight(botOf("carlsen-peak"), fen, () => 0)).toBeUndefined();
   });
 
   it("thinks quickly on book moves, and on a fortieth of his clock otherwise", () => {

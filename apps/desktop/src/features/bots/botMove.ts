@@ -1,7 +1,7 @@
 // How a champion bot chooses its move: from his own openings while his book lasts, then on the
 // app's Stockfish (`bot` slot) at his strength, after a wait a person would take. No React.
 import type { EngineLine } from "../../api";
-import { START_FEN, sanToUci, searchFrom, type Game } from "../../chess/game";
+import { START_FEN, legalUcis, sanToUci, searchFrom, type Game } from "../../chess/game";
 import type { Score } from "../../chess/score";
 import { analyseLocal, type LocalRequest } from "../../engine/local";
 import type { Side } from "../play/clock";
@@ -39,6 +39,14 @@ export function thinkMs(book: boolean, timeLeft: number | undefined, random = Ma
   return Math.round(Math.min(3000, Math.max(400, share)));
 }
 
+/** A weak bot's oversight: now and then a legal move at random (UCI), as a beginner plays one. */
+export function oversight(bot: Bot, fen: string, random = Math.random): string | undefined {
+  const s = bot.at.strength;
+  if (!("random" in s) || random() >= s.random) return undefined;
+  const moves = legalUcis(fen);
+  return moves[Math.floor(random() * moves.length)];
+}
+
 /** The engine's request for his move: his Elo limit for a set time, or the lowest skill and a node limit. */
 export function botRequest(bot: Bot, game: Game, movetime: number): LocalRequest {
   const { fen, moves } = searchFrom(game, game.plies.length);
@@ -71,9 +79,10 @@ export async function botMove(
   const san = bookMove(bot, game, side);
   const book = san ? sanToUci(fen, san) : undefined;
   const ms = thinkMs(!!book, timeLeft);
-  if (book) {
+  const quick = book ?? oversight(bot, fen);
+  if (quick) {
     await wait(ms, signal);
-    return book;
+    return quick;
   }
   const started = performance.now();
   let best: string | null = null;
