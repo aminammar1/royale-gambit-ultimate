@@ -14,7 +14,7 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | **v1.1** | Library: import and search games | M8–M9 | ☑ (built before v1.0) |
 | **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.0, v1.2.1 and v1.2.2 released; the colours wait on the Windows test) |
 | **v1.3** | World champion bots | M10 | ☐ |
-| **v1.4** | Lessons: Learn and YouTube mode | M13–M14 | ☐ |
+| **v1.4** | Learn: the beginner Path, YouTube mode and Books | M13–M14 | ☐ |
 | **v1.5** | Kids mode | M15 | ☐ |
 | **v1.6** | AI coach (the last v1 release) | M17 | ☐ |
 | **v2.0** | Production: deploy, observability, backups, auto-update; Chess.com sign-in and the champions' games (Lichess sign-in and the explorer are built) | M16, rest of M11–M12 | ☐ |
@@ -37,7 +37,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - **v1.2 Polish (2026-12-11):** v1.2.0 tagged with the screens, start screen, sidebar, Library pages and accuracy; the colours wait on the Windows test (below).
 - ☑ **v1.2.1 (2026-12-14, released):** fixes for short and scaled screens, the sign-in mail, the nav, the macOS engine, countries in the Library, and the offline review (below, under v1.2). Released with a Mac build (tested in CI only).
 - ☑ **v1.2.2 (2026-12-15, released, the current release):** scaled Windows screens print as they do at 100%, more fixes for Windows' 125% and 150% (below, under v1.2).
-- **Version plan (replanned 2026-12-15):** v1.3 world champion bots (M10), v1.4 lessons (M13–M14), v1.5 kids mode (M15), v1.6 AI coach (M17), the last v1 release. Then v2.0: production (M16), Chess.com sign-in (M11) and the champions' games (M12); then v3.0 mobile (M18).
+- **Version plan (replanned 2026-12-15):** v1.3 world champion bots (M10), v1.4 Learn (M13 the Path, M14 YouTube mode and Books, replanned 2026-12-16), v1.5 kids mode (M15), v1.6 AI coach (M17), the last v1 release. Then v2.0: production (M16), Chess.com sign-in (M11) and the champions' games (M12); then v3.0 mobile (M18).
 
 ---
 
@@ -256,16 +256,29 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 
 ---
 
-# v1.4: Lessons
+# v1.4: Learn
 
-## M13: `learn` service and Learn
-- Go service from the template: lessons by level (Beginner, Improver, Club), steps, progress, `lesson.completed`. Learn UI reuses the puzzle player and score sheet.
-**Accept:** at least 3 levels with 10+ lessons each; progress syncs across two installs; no new UI primitives invented.
+*Replanned 2026-12-16 (Amine):* Learn has three parts, built in this order: the **Path**, **YouTube mode** and **Books**. Books moved here from v2. A Learn item joins the nav (Train). **Design first:** the Learn canvas (Path, lesson, YouTube split screen and player, the embed fallback, Book split screen with the page turn) is approved before any feature code.
 
-## M14: YouTube lesson mode
-- **Spike first** (Error 153 from `tauri://`): make an embed play on Windows, macOS and Linux; record the approach as an ADR.
-- "Printed lecture" page: video as the main illustration, board beside it, notes column; lesson files (`{ t, fen, note }`) stored in `learn`; paste a YouTube URL to start.
-**Accept:** works on all three OSes; timestamp jumps move the board; exploring variations does not stop the video.
+## M13: The Path
+- A complete beginner tutorial, in order: the board; how each piece moves; check and mate; castling, en passant and promotion; stalemate and draws; basic mates; tactics (forks, pins, skewers, discovered attacks); opening principles; simple endgames.
+- Each lesson is a few short steps (a line of text and the board showing it), then **practice puzzles on the board**: positions written for the lesson, and for the tactics chapters puzzles of that theme from the bundled set. Solving reuses the puzzle player (hint, retry, show the solution).
+- **Progress and resume:** each finished step and solved puzzle is kept; the Path opens on "Continue" at the exact step left. Nothing is locked: the order is advised, any lesson can be opened.
+- Lessons ship with the app (they work offline, like the puzzle starter pack); every lesson's positions and solutions are checked by chess.js in a test.
+- *To confirm with Amine:* progress lives in SQLite on this computer; syncing it across installs waits for the outbox (M7), so no `learn` service is built in v1.4 (ADR-01: a service with no job yet does not exist yet).
+**Accept:** every chapter above with its lessons and practice; every lesson position and solution legal and checked by chess.js; quitting mid-lesson and starting the app again resumes at the same step; screenshots in Day and Night next to the Learn canvas.
+
+## M14: YouTube mode and Books
+**YouTube mode**
+- **Spike first** (Error 153: YouTube refuses an embed that does not say which site it is on, and the app's page is `tauri://localhost` on Linux and macOS, `http://tauri.localhost` on Windows): make an embed play in all three webviews, record the approach as an ADR.
+- Split screen: a chess video or live stream on one side, an interactive board on the other. A custom player in the app's colours and type built around the official embed (YouTube's IFrame Player API): our controls sit under the video, never over it; YouTube's branding and ads are left alone.
+- **Fallback** for a video that refuses to embed (error 153, or 101/150 when the owner turns embedding off): a clear notice, Open on YouTube in the system browser, and the board and saved moments still work beside it.
+- Saved on this computer: each video's time and board position, and moments (a time, a position, a note) that jump the board.
+**Books**
+- The player opens their own PDF with the system's file picker; the app never ships or hosts a book. The file is read by the Rust core (no file access in the web layer) and rendered with pdf.js.
+- Split screen: the book on one side, an interactive board on the other. Pages turn with a page-curl so it reads like a real book.
+- Saved on this computer: each book's page and the board position on each page.
+**Accept:** a public video and a live stream play in the app on Windows, macOS and Linux (or the ADR says which cannot and the fallback shows); a refused video shows the fallback; video time, page and board come back after a restart; the page turn keeps the screen's frame rate on a 300-page PDF; screenshots in Day and Night.
 
 ---
 
@@ -289,8 +302,6 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 # v2.0: Production
 
 *Planned for v2 (Amine, 2026-12-09), in no milestone yet:* **engines of the player's choice.** Settings → Engines lists the bundled Stockfish 19 (always there, the default and the fallback) and any UCI engine the player adds with the system's file picker. The Rust core runs it, needs `uciok` within about 5 s, and keeps its name and options in a local table (never synced; the web layer names an engine by id, never by path). Only the options an engine announces are set (no MultiPV: one line; no UCI_Chess960: 960 games go to Stockfish). The same work shows what the computer has (cores, the load's threads and hash), defaults Load to Light on two cores or fewer, and shows the engine's speed. **Grading always uses the bundled Stockfish** (Amine, 2026-12-09): live accuracy and offline review are fitted on its scores, so a chosen engine gives analysis lines only.
-
-*Planned for v2 (Amine, 2026-12-11), in no milestone yet:* **Book-learn**, an open-book interactive mode: a chess book read beside a live board, its positions and moves played on the board. What a book is (PDF, PGN, the app's own lesson files) and how it relates to Learn (M13, M14) are settled before building.
 
 *To fix for v2 (found testing the v1.0.1 AppImage on Linux, 2026-12-11; the colour item moved to v1.2):*
 1. *(Fixed in v1.2.1: the HTML part arrives, in the inbox.)* **The sign-in code arrives as a plain email,** not the newspaper page (`services/auth-profile/src/main/resources/mail/sign-in-code.html`). The mail is multipart (text and HTML); find out whether the HTML part reaches Gmail (raw message, "Show original") or the test server runs an older image. The mail host name fix (PR #39) needs `auth-profile` recreated on the test server.
