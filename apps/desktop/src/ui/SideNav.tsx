@@ -10,7 +10,7 @@ import { PlayerSlot } from "./PlayerSlot";
 
 /** The nav's groups (design/newsprint/part-left-navigation.png), by section path. */
 const GROUPS: readonly [string, readonly string[]][] = [
-  ["Train", ["/", "/play", "/champions", "/analyze", "/review", "/puzzles"]],
+  ["Train", ["/", "/play", "/champions", "/analyze", "/review", "/puzzles", "/learn"]],
   ["Archive", ["/library"]],
   ["You", ["/settings", "/profile"]],
 ];
@@ -150,6 +150,11 @@ export function SideNav() {
                         )}
                         <Icon aria-hidden size={20} strokeWidth={1.5} className="relative shrink-0" />
                         {!rail && <span className="relative font-label text-[0.9375rem] font-medium">{label}</span>}
+                        {!rail && section.fresh && (
+                          <span className="label relative ml-auto rounded-[var(--radius)] border border-rule px-1.5 py-px text-[0.5625rem] text-ink-2">
+                            New
+                          </span>
+                        )}
                       </>
                     )}
                   </NavLink>

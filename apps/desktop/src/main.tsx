@@ -8,6 +8,8 @@ import { PlayPage } from "./features/play/PlayPage";
 import { ReviewPage } from "./features/review/ReviewPage";
 import { ProfilePage } from "./features/profile/ProfilePage";
 import { DailyCalendarPage } from "./features/puzzles/DailyCalendarPage";
+import { LessonRoute } from "./features/learn/LessonPage";
+import { PathPage } from "./features/learn/PathPage";
 import { LevelsPage } from "./features/puzzles/LevelsPage";
 import { PuzzlesHub } from "./features/puzzles/PuzzlesHub";
 import { PuzzlesPage } from "./features/puzzles/PuzzlesPage";
@@ -54,6 +56,8 @@ const router = createHashRouter([
           { path: "/puzzles/themes", element: <ThemesPage /> },
           { path: "/puzzles/levels", element: <LevelsPage /> },
           { path: "/puzzles/daily", element: <DailyCalendarPage /> },
+          { path: "/learn", element: <PathPage /> },
+          { path: "/learn/lesson/:id", element: <LessonRoute /> },
           { path: "/profile", element: <ProfilePage /> },
           { path: "/library", element: <LibraryPage tab="mine" /> },
           { path: "/library/databases", element: <LibraryPage tab="databases" /> },

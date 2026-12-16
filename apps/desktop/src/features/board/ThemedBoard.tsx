@@ -70,6 +70,8 @@ type Props = {
   check?: string;
   /** A square a hint points at (the piece to move), coloured whole. */
   hint?: string;
+  /** Squares tinted as the last move is, to point at them (a lesson's figure). */
+  lit?: readonly string[];
   /** The square of the picked piece (click or drag). */
   selected?: string;
   /** Where the picked piece can go. */
@@ -152,6 +154,7 @@ type Drag = { from: string; piece: string; moved: boolean };
  * side to move can pick up a piece. The right button draws arrows and circles (a left press wipes them); right-click drops the pick.
  */
 const NO_DRAWINGS: readonly Drawing[] = [];
+const NO_SQUARES: readonly string[] = [];
 
 export function ThemedBoard({
   fen,
@@ -162,6 +165,7 @@ export function ThemedBoard({
   check,
   selected,
   hint,
+  lit = NO_SQUARES,
   targets = [],
   onPick,
   interactive = true,
@@ -363,6 +367,7 @@ export function ThemedBoard({
       add(lastMove.from, fill(lastMove.from, highlight, 50, 18));
       add(lastMove.to, fill(lastMove.to, highlight, 50, 18));
     }
+    for (const square of lit) add(square, fill(square, highlight, 50, 18));
     if (selected) add(selected, fill(selected, highlight, 72, 30));
     if (hint) add(hint, fill(hint, "green", 75, 40));
     // Squares marked with the right button, filled whole, as on chess sites.
@@ -377,6 +382,7 @@ export function ThemedBoard({
     check,
     selected,
     hint,
+    lit,
     targets,
     show.lastMove,
     show.legalMoves,

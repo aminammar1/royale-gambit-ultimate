@@ -36,8 +36,7 @@ fn invalid(field: &str, message: &str) -> DbError {
 fn checked(p: &LessonProgress) -> Result<()> {
     let id_ok = !p.lesson.is_empty()
         && p.lesson.len() <= 40
-        && p
-            .lesson
+        && p.lesson
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
     if !id_ok {
@@ -104,7 +103,10 @@ mod tests {
         save(&db, &progress("forks", 5, "fs..."), 30).unwrap();
         let all = list(&db).unwrap();
         assert_eq!(all.len(), 2);
-        assert_eq!((all[0].lesson.as_str(), all[0].at, all[0].updated_at), ("forks", 5, 30));
+        assert_eq!(
+            (all[0].lesson.as_str(), all[0].at, all[0].updated_at),
+            ("forks", 5, 30)
+        );
         assert_eq!(all[0].solved, "fs...");
         assert_eq!(all[1].lesson, "pins");
     }
@@ -120,7 +122,10 @@ mod tests {
             progress("forks", 0, "fx"),
             progress("forks", 0, &".".repeat(33)),
         ] {
-            assert!(matches!(save(&db, &p, 1), Err(DbError::Invalid { .. })), "{p:?}");
+            assert!(
+                matches!(save(&db, &p, 1), Err(DbError::Invalid { .. })),
+                "{p:?}"
+            );
         }
         assert!(list(&db).unwrap().is_empty());
     }

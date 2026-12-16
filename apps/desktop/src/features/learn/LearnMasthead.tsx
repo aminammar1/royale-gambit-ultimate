@@ -1,0 +1,39 @@
+import { Link, useLocation } from "react-router";
+import { useEdition } from "../../app/edition";
+import { editionDate } from "../../app/editionDate";
+import { Masthead } from "../../ui/Masthead";
+
+/** Learn's three parts, as tabs in the masthead. */
+const TABS = [
+  { to: "/learn", label: "The Path", owns: (path: string) => path === "/learn" || path.startsWith("/learn/lesson") },
+] as const;
+
+/** Learn's masthead: the kicker and title, the dateline, and the tabs to the Path, Videos and Books. */
+export function LearnMasthead({ kicker, title, dateline }: { kicker: string; title: string; dateline: string[] }) {
+  const edition = useEdition();
+  const { pathname } = useLocation();
+  return (
+    <Masthead
+      kicker={kicker}
+      title={title}
+      dateline={[`${edition} edition`, editionDate(new Date()), ...dateline]}
+      actions={
+        <nav aria-label="Learn" className="flex gap-6">
+          {TABS.map((t) => {
+            const on = t.owns(pathname);
+            return (
+              <Link
+                key={t.to}
+                to={t.to}
+                aria-current={on ? "page" : undefined}
+                className={`label border-b-2 py-1.5 text-[length:var(--text-sm)] ${on ? "border-ink text-ink" : "border-transparent text-ink-2 hover:text-ink"}`}
+              >
+                {t.label}
+              </Link>
+            );
+          })}
+        </nav>
+      }
+    />
+  );
+}
