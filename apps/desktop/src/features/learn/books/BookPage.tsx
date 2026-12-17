@@ -271,6 +271,8 @@ function Reader({ book }: { book: Book }) {
   );
   const [failed, setFailed] = useState<string>();
   const [left] = useState(() => views.get(book.id));
+  /** How far the opening has got, shown while it takes (a large book takes a few seconds). */
+  const [stage, setStage] = useState<"file" | "pages" | "drawing">("file");
   const [page, setPage] = useState(() => Math.max(1, book.page));
   const [wantTwo, setTwo] = useState(left?.wantTwo ?? true);
   const [zoom, setZoom] = useState(left?.zoom ?? 1);
@@ -324,24 +326,6 @@ function Reader({ book }: { book: Book }) {
     // Now that its pages are known (a book's first opening); set down, not glided.
     if (!left) restoreBoard(last, pdf.numPages, wantTwo);
   });
-  useEffect(() => {
-    if (kept?.id === book.id) return;
-    let alive = true;
-    booksDb
-      .bytes(book.id)
-      .then(openPdf)
-      .then(async (opened) => {
-        const aspect = await aspectOf(opened.pdf, 1);
-        if (!alive) return opened.close();
-        kept?.close();
-        kept = { id: book.id, ...opened, aspect };
-        loaded(opened.pdf, opened.title, aspect);
-      })
-      .catch((e: unknown) => alive && setFailed(typeof e === "string" ? e : "The book could not be read."));
-    return () => {
-      alive = false;
-    };
-  }, [book.id]);
 
   // The room the spread has: the section's width, and the window's height less the page's frame.
   useLayoutEffect(() => {
@@ -364,8 +348,39 @@ function Reader({ book }: { book: Book }) {
   const two = wantTwo && fitsTwo;
   const spread = spreadOf(page, pages, two);
   const maxHeight = Math.max(240, windowHeight - 300);
-  const pageWidth = doc ? Math.floor(Math.min(width / (two ? 2 : 1), maxHeight * doc.aspect) * zoom) : 0;
+  const pageWidthOf = (aspect: number) => Math.floor(Math.min(width / (two ? 2 : 1), maxHeight * aspect) * zoom);
+  const pageWidth = doc ? pageWidthOf(doc.aspect) : 0;
   const pageHeight = doc ? Math.round(pageWidth / doc.aspect) : 0;
+
+  /** The pages the book opens on, drawn before it shows, so they appear whole and together. */
+  const drawFirst = useEffectEvent((pdf: Pdf, aspect: number) => {
+    const s = spreadOf(Math.min(Math.max(1, book.page), pdf.numPages), pdf.numPages, two);
+    const w = pageWidthOf(aspect);
+    return Promise.all([s.left, s.right].map((n) => n && pageCanvas(pdf, n, w))).catch(() => undefined);
+  });
+  useEffect(() => {
+    if (kept?.id === book.id) return;
+    let alive = true;
+    booksDb
+      .bytes(book.id)
+      .then((bytes) => {
+        if (alive) setStage("pages");
+        return openPdf(bytes);
+      })
+      .then(async (opened) => {
+        const aspect = await aspectOf(opened.pdf, 1);
+        if (!alive) return opened.close();
+        kept?.close();
+        kept = { id: book.id, ...opened, aspect };
+        setStage("drawing");
+        await drawFirst(opened.pdf, aspect);
+        if (alive) loaded(opened.pdf, opened.title, aspect);
+      })
+      .catch((e: unknown) => alive && setFailed(typeof e === "string" ? e : "The book could not be read."));
+    return () => {
+      alive = false;
+    };
+  }, [book.id]);
   // Before the book is read, its frame is drawn A4-shaped, about as wide as it will be.
   const spreadWidth = doc
     ? two
@@ -474,7 +489,7 @@ function Reader({ book }: { book: Book }) {
             <div ref={box} className={`w-full ${zoom > 1 ? "overflow-auto" : ""}`}>
               {doc ? (
                 <div
-                  className="book-spread relative mx-auto box-content border border-rule"
+                  className="book-spread book-reveal relative mx-auto box-content border border-rule"
                   style={{ width: spreadWidth, height: pageHeight }}
                 >
                   {two ? (
@@ -517,14 +532,28 @@ function Reader({ book }: { book: Book }) {
                   ) : null}
                 </div>
               ) : (
-                // While it opens: the book's frame, empty, where its pages will be.
+                // While it opens: the book's frame where its pages will be, its title, and what is being done.
                 <div
                   role="status"
                   aria-label="Opening the book"
-                  className="relative mx-auto box-content border border-rule bg-paper-2"
+                  className="relative mx-auto box-content flex flex-col items-center justify-center border border-rule bg-paper-2 px-8 text-center"
                   style={{ width: spreadWidth, aspectRatio: two ? 2 * A4 : A4 }}
                 >
-                  {two ? <span aria-hidden className="absolute inset-y-0 left-1/2 w-px bg-rule" /> : null}
+                  <p className="label text-ink-2">Opening</p>
+                  <p className="mt-2 max-w-[28rem] font-masthead text-[length:var(--text-2xl)] leading-tight font-bold text-ink">
+                    {title}
+                  </p>
+                  <span aria-hidden className="book-loading mt-5" />
+                  <p className="mt-3 font-body text-ink-2 italic">
+                    {stage === "file"
+                      ? "Reading the file"
+                      : stage === "pages"
+                        ? book.pages
+                          ? `Reading its ${book.pages} pages`
+                          : "Reading its pages"
+                        : `Drawing page ${Math.max(1, book.page)}`}
+                    …
+                  </p>
                 </div>
               )}
             </div>
