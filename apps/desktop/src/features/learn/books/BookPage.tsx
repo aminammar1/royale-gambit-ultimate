@@ -40,8 +40,22 @@ const A4 = 1 / Math.SQRT2;
  */
 let kept: { id: number; pdf: Pdf; title: string; aspect: number; close: () => void } | undefined;
 
-/** Closes the book kept open, if it is this one. */
+/** How each book was left (its board, view and measured width), so coming back draws it as it was. */
+type View = {
+  game: Game;
+  cursor: number;
+  wantTwo: boolean;
+  zoom: number;
+  boardSide: "left" | "right";
+  width: number;
+};
+const views = new Map<number, View>();
+/** The board's width, as the divider last left it, for every book. */
+let boardWidth: number = BOARD_PX.start;
+
+/** Forgets how a book was left, and closes it if it is the one kept open. */
 export function forgetBook(id: number) {
+  views.delete(id);
   if (kept?.id !== id) return;
   kept.close();
   kept = undefined;
@@ -256,21 +270,26 @@ function Reader({ book }: { book: Book }) {
     kept?.id === book.id ? { pdf: kept.pdf, aspect: kept.aspect } : undefined,
   );
   const [failed, setFailed] = useState<string>();
+  const [left] = useState(() => views.get(book.id));
   const [page, setPage] = useState(() => Math.max(1, book.page));
-  const [wantTwo, setTwo] = useState(true);
-  const [zoom, setZoom] = useState(1);
+  const [wantTwo, setTwo] = useState(left?.wantTwo ?? true);
+  const [zoom, setZoom] = useState(left?.zoom ?? 1);
   const [turn, setTurn] = useState<Turn>();
   const [goTo, setGoTo] = useState<string>();
-  const [width, setWidth] = useState(0);
-  const [boardPx, setBoardPx] = useState(BOARD_PX.start);
-  const [boardSide, setBoardSide] = useState<"left" | "right">("right");
+  const [width, setWidth] = useState(left?.width ?? 0);
+  const [boardPx, setBoardPx] = useState(boardWidth);
+  const [boardSide, setBoardSide] = useState<"left" | "right">(left?.boardSide ?? "right");
   // The book opens on the board saved with its page, drawn there at once rather than played out.
   const [game, setGame] = useState<Game>(() => {
+    if (left) return left.game;
     const saved = savedOn(book.positions, spreadOf(Math.max(1, book.page), Math.max(1, book.pages), true));
     return saved ? gameOf(saved.pgn) : newGame();
   });
   const [cursor, setCursor] = useState(
-    () => savedOn(book.positions, spreadOf(Math.max(1, book.page), Math.max(1, book.pages), true))?.ply ?? 0,
+    () =>
+      left?.cursor ??
+      savedOn(book.positions, spreadOf(Math.max(1, book.page), Math.max(1, book.pages), true))?.ply ??
+      0,
   );
   /** Changes when a saved board is brought back, so its pieces are set down, not glided there. */
   const [shownAt, setShownAt] = useState(0);
@@ -303,7 +322,7 @@ function Reader({ book }: { book: Book }) {
     setPage(last);
     write({ title: book.title || title, pages: pdf.numPages, page: last });
     // Now that its pages are known (a book's first opening); set down, not glided.
-    restoreBoard(last, pdf.numPages, wantTwo);
+    if (!left) restoreBoard(last, pdf.numPages, wantTwo);
   });
   useEffect(() => {
     if (kept?.id === book.id) return;
@@ -332,6 +351,13 @@ function Reader({ book }: { book: Book }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [doc]);
+
+  useEffect(() => {
+    views.set(book.id, { game, cursor, wantTwo, zoom, boardSide, width });
+  }, [book.id, game, cursor, wantTwo, zoom, boardSide, width]);
+  useEffect(() => {
+    boardWidth = boardPx;
+  }, [boardPx]);
 
   const windowHeight = useSyncExternalStore(onResize, () => window.innerHeight);
   const fitsTwo = width >= TWO_PAGES_FROM;
@@ -375,8 +401,8 @@ function Reader({ book }: { book: Book }) {
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
     if (typing || e.altKey || e.ctrlKey || e.metaKey) return;
-    // The arrow keys belong to the board when it has the focus.
-    const onBoard = e.target instanceof Element && !!e.target.closest('[aria-label="Your board"]');
+    // The arrow keys belong to the board, and to the divider, when they have the focus.
+    const onBoard = e.target instanceof Element && !!e.target.closest('[aria-label="Your board"], [role="separator"]');
     if (e.key === "PageDown" || (!onBoard && e.key === "ArrowRight")) next();
     else if (e.key === "PageUp" || (!onBoard && e.key === "ArrowLeft")) previous();
     else return;
@@ -483,9 +509,6 @@ function Reader({ book }: { book: Book }) {
                   {two ? (
                     <span aria-hidden className="absolute inset-y-0 w-px bg-rule" style={{ left: pageWidth }} />
                   ) : null}
-                  {turn || nextPage(page, pages, two) === undefined ? null : (
-                    <button type="button" aria-label="Turn the page" onClick={next} className="book-corner" />
-                  )}
                 </div>
               ) : (
                 // While it opens: the book's frame, empty, where its pages will be.

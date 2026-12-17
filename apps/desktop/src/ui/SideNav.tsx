@@ -128,8 +128,8 @@ export function SideNav() {
               return (
                 <li key={path}>
                   <NavLink
-                    // Another section's item goes back to its last page; the current one's to its front page.
-                    to={path === "/" || pathname === path || pathname.startsWith(`${path}/`) ? path : kept.of(path)}
+                    // An item goes back to the page last open in its section, its own included.
+                    to={path !== "/" && pathname.startsWith(`${path}/`) ? pathname : kept.of(path)}
                     end={path === "/"}
                     aria-label={rail ? label : undefined}
                     aria-keyshortcuts={`Control+${SECTIONS.indexOf(section) + 1}`}
