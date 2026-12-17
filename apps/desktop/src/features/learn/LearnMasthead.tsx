@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { Link, useLocation } from "react-router";
+import { places } from "../../app/lastPlace";
 import { useEdition } from "../../app/edition";
 import { editionDate } from "../../app/editionDate";
 import { Masthead } from "../../ui/Masthead";
@@ -10,10 +12,14 @@ const TABS = [
   { to: "/learn/books", label: "Books", owns: (path: string) => path.startsWith("/learn/books") },
 ] as const;
 
+/** Each tab comes back to the lesson, video or book left open in it (the Path keeps its lessons). */
+const kept = places(["/learn/videos", "/learn/books", "/learn"]);
+
 /** Learn's masthead: the kicker and title, the dateline, and the tabs to the Path, Videos and Books. */
 export function LearnMasthead({ kicker, title, dateline }: { kicker: string; title: string; dateline: string[] }) {
   const edition = useEdition();
   const { pathname } = useLocation();
+  useEffect(() => kept.keep(pathname), [pathname]);
   return (
     <Masthead
       kicker={kicker}
@@ -26,7 +32,7 @@ export function LearnMasthead({ kicker, title, dateline }: { kicker: string; tit
             return (
               <Link
                 key={t.to}
-                to={t.to}
+                to={on ? t.to : kept.of(t.to)}
                 aria-current={on ? "page" : undefined}
                 className={`label border-b-2 py-1.5 text-[length:var(--text-sm)] ${on ? "border-ink text-ink" : "border-transparent text-ink-2 hover:text-ink"}`}
               >

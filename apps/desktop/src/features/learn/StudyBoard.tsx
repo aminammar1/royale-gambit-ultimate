@@ -46,10 +46,13 @@ export function StudyBoard({
   onShow,
   onMoved,
   analysisInHeader = false,
+  shownAt = 0,
 }: {
   title: ReactNode;
   /** Analysis as a link beside Paste FEN and Flip, for a column with buttons of its own below. */
   analysisInHeader?: boolean;
+  /** Changes when the caller brings back a saved board: its pieces are set down, not glided there. */
+  shownAt?: number;
   game: Game;
   cursor: number;
   onShow: (game: Game, cursor: number) => void;
@@ -60,6 +63,7 @@ export function StudyBoard({
   const [fenOpen, setFenOpen] = useState(false);
   const [fenText, setFenText] = useState("");
   const [fenError, setFenError] = useState<string>();
+  const [pasted, setPasted] = useState(0);
   const fen = fenAt(game, cursor);
   // A pick or a promotion belongs to the position it was made in; a new position drops it.
   const [picked, setPicked] = useState<{ fen: string; square?: string; promotion?: { from: string; to: string } }>();
@@ -90,6 +94,7 @@ export function StudyBoard({
     if (r.game.variant === "chess960") return setFenError("Chess960 positions open in Analysis, not here.");
     setFenError(undefined);
     setFenOpen(false);
+    setPasted((n) => n + 1);
     setFenText("");
     onShow(r.game, r.game.plies.length);
   };
@@ -141,6 +146,7 @@ export function StudyBoard({
         </form>
       ) : null}
       <ThemedBoard
+        key={`${shownAt}:${pasted}`}
         fen={fen}
         orientation={flipped ? "black" : "white"}
         onMove={(from, to, gesture) => tryMove(from, to, undefined, gesture)}

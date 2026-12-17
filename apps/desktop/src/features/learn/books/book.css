@@ -1,82 +1,105 @@
-/* Learn, Books: the page turn (design canvas "Royale Gambit v1.4: Learn", Book). A leaf hinged at
-   the spine turns over in 3D, its two faces two pages. The shading on the leaf and the shadow it
+/* Learn, Books: the page turn (design canvas "Royale Gambit v1.4: Learn", Book). The turning leaf
+   folds at the spine: its page narrows away, then the page on its back opens out on the other side. The shading on the leaf and the shadow it
    casts on the page beneath are gradients, the one exception to the no-gradient rule approved for
    them (2026-12-16, docs/DESIGN.md); they show only while a page turns. */
 
-.book-spread {
-  perspective: 2200px;
-}
-
-.book-leaf {
-  position: absolute;
-  top: 0;
-  transform-style: preserve-3d;
-  transform-origin: 0 50%;
-}
-
+/* No 3D: a leaf narrows towards the spine and the next one widens out of it. A 3D turn
+   (rotateY, preserve-3d) drew black triangles in WebKitGTK, and the leaf of a single page swung
+   out of the book; a fold in the page's own plane stays inside the frame on every webview. */
 .book-face {
   position: absolute;
-  inset: 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
+  top: 0;
+  overflow: hidden;
+  animation: var(--turn) var(--wait) both;
 }
 
-.book-face-back {
-  transform: rotateY(180deg);
+.book-out {
+  animation-name: book-out;
+  animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0.4);
 }
 
-.book-turn-forward {
-  animation: book-turn-forward 620ms cubic-bezier(0.45, 0, 0.2, 1) forwards;
+.book-in {
+  animation-name: book-in;
+  animation-timing-function: cubic-bezier(0.25, 0.6, 0.5, 1);
 }
 
-.book-turn-back {
-  animation: book-turn-back 620ms cubic-bezier(0.45, 0, 0.2, 1) forwards;
-}
-
-@keyframes book-turn-forward {
+@keyframes book-out {
   from {
-    transform: rotateY(0deg);
+    transform: scaleX(1);
   }
   to {
-    transform: rotateY(-180deg);
+    transform: scaleX(0);
   }
 }
 
-@keyframes book-turn-back {
+@keyframes book-in {
   from {
-    transform: rotateY(-180deg);
+    transform: scaleX(0);
   }
   to {
-    transform: rotateY(0deg);
+    transform: scaleX(1);
   }
 }
 
-.book-fold {
+/* The leaf darkens towards the spine as it stands up, and lightens as it lies down. */
+.book-shade {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  animation: book-fold 620ms ease-in-out forwards;
+  animation: var(--turn) var(--wait) both;
 }
 
-/* The leaf darkens towards the spine as it lifts. */
-.book-fold-front {
-  background: linear-gradient(to left, rgb(27 26 23 / 0%) 40%, rgb(27 26 23 / 22%));
+.book-out > .book-shade {
+  animation-name: book-shade-out;
 }
 
-.book-fold-back {
-  background: linear-gradient(to right, rgb(27 26 23 / 0%) 40%, rgb(27 26 23 / 22%));
+.book-in > .book-shade {
+  animation-name: book-shade-in;
+}
+
+@keyframes book-shade-out {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes book-shade-in {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.book-shade-left {
+  background: linear-gradient(to left, rgb(27 26 23 / 0%) 30%, rgb(27 26 23 / 28%));
+}
+
+.book-shade-right {
+  background: linear-gradient(to right, rgb(27 26 23 / 0%) 30%, rgb(27 26 23 / 28%));
 }
 
 /* The shadow the turning leaf casts on the page it uncovers. */
+.book-cast {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+  animation: book-cast 620ms ease-in-out forwards;
+}
+
 .book-cast-forward {
-  background: linear-gradient(to right, rgb(27 26 23 / 30%), rgb(27 26 23 / 0%) 60%);
+  background: linear-gradient(to right, rgb(27 26 23 / 26%), rgb(27 26 23 / 0%) 55%);
 }
 
 .book-cast-back {
-  background: linear-gradient(to left, rgb(27 26 23 / 30%), rgb(27 26 23 / 0%) 60%);
+  background: linear-gradient(to left, rgb(27 26 23 / 26%), rgb(27 26 23 / 0%) 55%);
 }
 
-@keyframes book-fold {
+@keyframes book-cast {
   0% {
     opacity: 0;
   }
@@ -89,9 +112,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .book-turn-forward,
-  .book-turn-back,
-  .book-fold {
+  .book-face,
+  .book-shade,
+  .book-cast {
     animation: none;
   }
 }

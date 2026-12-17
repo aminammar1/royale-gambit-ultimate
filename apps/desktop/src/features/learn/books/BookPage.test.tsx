@@ -17,11 +17,12 @@ vi.mock("./pdf", () => ({
   openPdf: async () => ({ pdf: { numPages: 12 }, title: "Endgame Manual", close: () => undefined }),
   aspectOf: async () => 0.7,
   pageCanvas: async () => document.createElement("canvas"),
+  pageReady: () => undefined,
 }));
 
 import { MemoryRouter, Route, Routes } from "react-router";
 import { useBooks } from "../../../db/books";
-import { BookRoute } from "./BookPage";
+import { BookRoute, forgetBook } from "./BookPage";
 
 const open = (path: string) =>
   render(
@@ -49,7 +50,10 @@ beforeEach(() => {
   listeners.clear();
   useBooks.setState({ loaded: false, books: [] });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  forgetBook(BOOK.id);
+});
 
 describe("Learn's Books", () => {
   it("opens a PDF from the picker and files its title and pages", async () => {

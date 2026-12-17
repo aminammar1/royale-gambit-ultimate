@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type FormEvent,
 } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -15,7 +16,7 @@ import { Button } from "../../../ui/Button";
 import { LearnMasthead } from "../LearnMasthead";
 import { gameOf, positionLabel, StudyBoard } from "../StudyBoard";
 import "./book.css";
-import { aspectOf, openPdf, pageCanvas, type Pdf } from "./pdf";
+import { aspectOf, openPdf, pageCanvas, pageReady, type Pdf } from "./pdf";
 import { nextPage, pagesText, previousPage, spreadOf, turnOf, type Spread } from "./spread";
 
 const TURN_MS = 620;
@@ -29,6 +30,30 @@ const onResize = (change: () => void) => {
 const TWO_PAGES_FROM = 480;
 /** The board's column (design canvas, Book · open: 402 px), and how far the divider moves it. */
 const BOARD_PX = { start: 400, min: 320, max: 640 };
+
+/** A page's shape before the book is read (A4), for the empty frame shown while it opens. */
+const A4 = 1 / Math.SQRT2;
+
+/**
+ * The book last read, kept open when the page is left (another section, the Path, Videos), so
+ * coming back shows it at once, at its page. Opening another book closes it.
+ */
+let kept: { id: number; pdf: Pdf; title: string; aspect: number; close: () => void } | undefined;
+
+/** Closes the book kept open, if it is this one. */
+export function forgetBook(id: number) {
+  if (kept?.id !== id) return;
+  kept.close();
+  kept = undefined;
+}
+const removeBook = (id: number) => {
+  forgetBook(id);
+  booksDb.remove(id);
+};
+
+/** The board saved with a page of the spread, if any. */
+const savedOn = (positions: BookPosition[], s: Spread) =>
+  positions.find((p) => p.page === s.left || p.page === s.right);
 
 const dayOf = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
@@ -160,7 +185,7 @@ function Shelf() {
                     type="button"
                     aria-label={`Remove ${b.title || b.name} from your books (the file stays)`}
                     className="inline-flex size-8 items-center justify-center text-ink-2 hover:text-ink"
-                    onClick={() => booksDb.remove(b.id)}
+                    onClick={() => removeBook(b.id)}
                   >
                     <X aria-hidden size={16} />
                   </button>
@@ -177,19 +202,20 @@ function Shelf() {
 /** A page drawn by pdf.js, or blank paper where a spread has no page. */
 function PageView({ pdf, n, width, height }: { pdf: Pdf; n?: number; width: number; height: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
+  // Before paint: a page drawn already shows in this frame, never as a blank page for one.
+  useLayoutEffect(() => {
     if (!n) return;
     let alive = true;
-    pageCanvas(pdf, n, width).then(
-      (source) => {
-        const c = canvas.current;
-        if (!alive || !c) return;
-        c.width = source.width;
-        c.height = source.height;
-        c.getContext("2d")?.drawImage(source, 0, 0);
-      },
-      () => undefined,
-    );
+    const copy = (source: ImageBitmap) => {
+      const c = canvas.current;
+      if (!alive || !c) return;
+      c.width = source.width;
+      c.height = source.height;
+      c.getContext("2d")?.drawImage(source, 0, 0);
+    };
+    const ready = pageReady(pdf, n, width);
+    if (ready) copy(ready);
+    else pageCanvas(pdf, n, width).then(copy, () => undefined);
     return () => {
       alive = false;
     };
@@ -203,9 +229,32 @@ function PageView({ pdf, n, width, height }: { pdf: Pdf; n?: number; width: numb
 
 type Turn = { forward: boolean; from: Spread; to: Spread; page: number };
 
+/**
+ * The pages that fold in a turn, each hinged at the spine. Two pages: the leaf's page narrows
+ * away, then the page on its back opens out on the other side. One page: the page folds away to
+ * its left edge (forward), or the page before opens out from it (back).
+ */
+function turnFaces(forward: boolean, two: boolean, t: ReturnType<typeof turnOf>) {
+  type Face = { side: "left" | "right"; n?: number; out: boolean };
+  if (!two) return [{ side: "right", n: t.front, out: forward }] satisfies Face[];
+  return (
+    forward
+      ? [
+          { side: "right", n: t.front, out: true },
+          { side: "left", n: t.back, out: false },
+        ]
+      : [
+          { side: "left", n: t.back, out: true },
+          { side: "right", n: t.front, out: false },
+        ]
+  ) satisfies Face[];
+}
+
 /** Books, one book (design canvas, Book · open): the spread with its page turn, the board beside it. */
 function Reader({ book }: { book: Book }) {
-  const [doc, setDoc] = useState<{ pdf: Pdf; aspect: number }>();
+  const [doc, setDoc] = useState<{ pdf: Pdf; aspect: number } | undefined>(() =>
+    kept?.id === book.id ? { pdf: kept.pdf, aspect: kept.aspect } : undefined,
+  );
   const [failed, setFailed] = useState<string>();
   const [page, setPage] = useState(() => Math.max(1, book.page));
   const [wantTwo, setTwo] = useState(true);
@@ -215,8 +264,16 @@ function Reader({ book }: { book: Book }) {
   const [width, setWidth] = useState(0);
   const [boardPx, setBoardPx] = useState(BOARD_PX.start);
   const [boardSide, setBoardSide] = useState<"left" | "right">("right");
-  const [game, setGame] = useState<Game>(() => newGame());
-  const [cursor, setCursor] = useState(0);
+  // The book opens on the board saved with its page, drawn there at once rather than played out.
+  const [game, setGame] = useState<Game>(() => {
+    const saved = savedOn(book.positions, spreadOf(Math.max(1, book.page), Math.max(1, book.pages), true));
+    return saved ? gameOf(saved.pgn) : newGame();
+  });
+  const [cursor, setCursor] = useState(
+    () => savedOn(book.positions, spreadOf(Math.max(1, book.page), Math.max(1, book.pages), true))?.ply ?? 0,
+  );
+  /** Changes when a saved board is brought back, so its pieces are set down, not glided there. */
+  const [shownAt, setShownAt] = useState(0);
   const [editing, setEditing] = useState<number>();
   const box = useRef<HTMLDivElement>(null);
   const split = useRef<HTMLDivElement>(null);
@@ -235,34 +292,35 @@ function Reader({ book }: { book: Book }) {
   }
   /** A page with a saved position brings its board back. */
   function restoreBoard(to: number, of: number, facing: boolean) {
-    const s = spreadOf(to, of, facing);
-    const saved = record.current.positions.find((p) => p.page === s.left || p.page === s.right);
-    if (saved) showBoard(gameOf(saved.pgn), saved.ply);
+    const saved = savedOn(record.current.positions, spreadOf(to, of, facing));
+    if (!saved) return;
+    showBoard(gameOf(saved.pgn), saved.ply);
+    setShownAt((n) => n + 1);
   }
   const loaded = useEffectEvent((pdf: Pdf, title: string, aspect: number) => {
     setDoc({ pdf, aspect });
     const last = Math.min(Math.max(1, book.page), pdf.numPages);
     setPage(last);
     write({ title: book.title || title, pages: pdf.numPages, page: last });
-    // The book opens on its board too. The width is not measured yet, so the spread chosen is used.
+    // Now that its pages are known (a book's first opening); set down, not glided.
     restoreBoard(last, pdf.numPages, wantTwo);
   });
   useEffect(() => {
+    if (kept?.id === book.id) return;
     let alive = true;
-    let close = () => {};
     booksDb
       .bytes(book.id)
       .then(openPdf)
       .then(async (opened) => {
-        close = opened.close;
         const aspect = await aspectOf(opened.pdf, 1);
-        if (alive) loaded(opened.pdf, opened.title, aspect);
-        else close();
+        if (!alive) return opened.close();
+        kept?.close();
+        kept = { id: book.id, ...opened, aspect };
+        loaded(opened.pdf, opened.title, aspect);
       })
       .catch((e: unknown) => alive && setFailed(typeof e === "string" ? e : "The book could not be read."));
     return () => {
       alive = false;
-      close();
     };
   }, [book.id]);
 
@@ -282,7 +340,12 @@ function Reader({ book }: { book: Book }) {
   const maxHeight = Math.max(240, windowHeight - 300);
   const pageWidth = doc ? Math.floor(Math.min(width / (two ? 2 : 1), maxHeight * doc.aspect) * zoom) : 0;
   const pageHeight = doc ? Math.round(pageWidth / doc.aspect) : 0;
-  const spreadWidth = two ? pageWidth * 2 : pageWidth;
+  // Before the book is read, its frame is drawn A4-shaped, about as wide as it will be.
+  const spreadWidth = doc
+    ? two
+      ? pageWidth * 2
+      : pageWidth
+    : Math.floor(Math.min(width, maxHeight * A4 * (two ? 2 : 1)));
   const boardPage = (boardSide === "left" ? spread.left : spread.right) ?? spread.left ?? spread.right ?? page;
 
   const settle = (to: number) => {
@@ -348,7 +411,7 @@ function Reader({ book }: { book: Book }) {
   };
 
   const under = turn ? turnOf(turn.from, turn.to, turn.forward).under : spread;
-  const leaf = turn && turnOf(turn.from, turn.to, turn.forward);
+  const faces = turn ? turnFaces(turn.forward, two, turnOf(turn.from, turn.to, turn.forward)) : [];
   const title = book.title || book.name;
 
   return (
@@ -368,7 +431,7 @@ function Reader({ book }: { book: Book }) {
             <Button variant="primary" onClick={open}>
               Open a PDF…
             </Button>
-            <Button onClick={() => booksDb.remove(book.id)}>Remove from your books</Button>
+            <Button onClick={() => removeBook(book.id)}>Remove from your books</Button>
           </div>
           {openError ? <p className="mt-2 font-body text-accent">✗ {openError}</p> : null}
         </div>
@@ -390,32 +453,32 @@ function Reader({ book }: { book: Book }) {
                   <div className="absolute top-0" style={{ left: two ? pageWidth : 0 }}>
                     <PageView pdf={doc.pdf} n={under.right} width={pageWidth} height={pageHeight} />
                   </div>
-                  {leaf ? (
-                    <>
-                      <span
-                        aria-hidden
-                        className={`book-fold ${turn.forward ? "book-cast-forward" : "book-cast-back"}`}
-                        style={{
-                          left: turn.forward ? (two ? pageWidth : 0) : 0,
+                  {faces.map((f) => (
+                    <div
+                      key={f.side}
+                      aria-hidden
+                      className={`book-face ${f.out ? "book-out" : "book-in"}`}
+                      style={
+                        {
+                          left: f.side === "left" ? 0 : two ? pageWidth : 0,
                           width: pageWidth,
-                          right: "auto",
-                        }}
-                      />
-                      <div
-                        aria-hidden
-                        className={`book-leaf ${turn.forward ? "book-turn-forward" : "book-turn-back"}`}
-                        style={{ left: two ? pageWidth : 0, width: pageWidth, height: pageHeight }}
-                      >
-                        <div className="book-face">
-                          <PageView pdf={doc.pdf} n={leaf.front} width={pageWidth} height={pageHeight} />
-                          <span className="book-fold book-fold-front" />
-                        </div>
-                        <div className="book-face book-face-back">
-                          <PageView pdf={doc.pdf} n={leaf.back} width={pageWidth} height={pageHeight} />
-                          <span className="book-fold book-fold-back" />
-                        </div>
-                      </div>
-                    </>
+                          height: pageHeight,
+                          transformOrigin: f.side === "left" ? "right" : "left",
+                          "--turn": `${two ? TURN_MS / 2 : TURN_MS}ms`,
+                          "--wait": `${two && !f.out ? TURN_MS / 2 : 0}ms`,
+                        } as CSSProperties
+                      }
+                    >
+                      <PageView pdf={doc.pdf} n={f.n} width={pageWidth} height={pageHeight} />
+                      <span className={`book-shade ${f.side === "left" ? "book-shade-right" : "book-shade-left"}`} />
+                    </div>
+                  ))}
+                  {turn ? (
+                    <span
+                      aria-hidden
+                      className={`book-cast ${turn.forward || !two ? "book-cast-forward" : "book-cast-back"}`}
+                      style={{ left: turn.forward && two ? pageWidth : 0, width: pageWidth, height: pageHeight }}
+                    />
                   ) : null}
                   {two ? (
                     <span aria-hidden className="absolute inset-y-0 w-px bg-rule" style={{ left: pageWidth }} />
@@ -425,7 +488,15 @@ function Reader({ book }: { book: Book }) {
                   )}
                 </div>
               ) : (
-                <p className="py-16 text-center font-body text-ink-2 italic">Opening {book.name}…</p>
+                // While it opens: the book's frame, empty, where its pages will be.
+                <div
+                  role="status"
+                  aria-label="Opening the book"
+                  className="relative mx-auto box-content border border-rule bg-paper-2"
+                  style={{ width: spreadWidth, aspectRatio: two ? 2 * A4 : A4 }}
+                >
+                  {two ? <span aria-hidden className="absolute inset-y-0 left-1/2 w-px bg-rule" /> : null}
+                </div>
               )}
             </div>
             <div className="mt-3.5 flex w-full items-center gap-3.5" style={{ maxWidth: Math.max(spreadWidth, 320) }}>
@@ -534,6 +605,7 @@ function Reader({ book }: { book: Book }) {
             <div className="flex flex-col">
               <StudyBoard
                 analysisInHeader
+                shownAt={shownAt}
                 title={
                   two && spread.left && spread.right ? (
                     <span className="flex items-baseline gap-2" role="group" aria-label="The page the board goes with">

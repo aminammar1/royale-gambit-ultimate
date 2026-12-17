@@ -31,15 +31,20 @@ export async function aspectOf(pdf: Pdf, n: number): Promise<number> {
   return v.width / v.height;
 }
 
-const drawn = new Map<string, Promise<HTMLCanvasElement>>();
+const drawn = new Map<string, Promise<ImageBitmap>>();
+const ready = new Map<string, ImageBitmap>();
 const KEEP = 16;
+const keyOf = (pdf: Pdf, n: number, width: number) => `${pdf.fingerprints[0]}:${n}:${Math.round(width)}`;
+
+/** Page `n` if it is drawn already, so it can be shown in the same frame (no blank page). */
+export const pageReady = (pdf: Pdf, n: number, width: number) => ready.get(keyOf(pdf, n, width));
 
 /**
  * Page `n` drawn `width` CSS pixels wide at the screen's density. The last few are kept, so a page
  * turned to has its next pages ready and the turn itself only moves pictures.
  */
-export function pageCanvas(pdf: Pdf, n: number, width: number): Promise<HTMLCanvasElement> {
-  const key = `${pdf.fingerprints[0]}:${n}:${Math.round(width)}`;
+export function pageCanvas(pdf: Pdf, n: number, width: number): Promise<ImageBitmap> {
+  const key = keyOf(pdf, n, width);
   const hit = drawn.get(key);
   if (hit) {
     drawn.delete(key);
@@ -55,10 +60,18 @@ export function pageCanvas(pdf: Pdf, n: number, width: number): Promise<HTMLCanv
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
     await page.render({ canvas, viewport }).promise;
-    return canvas;
+    // A picture of its own: pdf.js empties its canvases later, which drew kept pages blank.
+    const picture = await createImageBitmap(canvas);
+    canvas.width = 0;
+    if (drawn.has(key)) ready.set(key, picture);
+    return picture;
   })();
   job.catch(() => drawn.delete(key));
   drawn.set(key, job);
-  while (drawn.size > KEEP) drawn.delete(drawn.keys().next().value as string);
+  while (drawn.size > KEEP) {
+    const old = drawn.keys().next().value as string;
+    drawn.delete(old);
+    ready.delete(old);
+  }
   return job;
 }
