@@ -1,6 +1,7 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
-import { NavLink, useNavigate } from "react-router";
+import { NavLink, useLocation, useNavigate } from "react-router";
+import { places } from "../app/lastPlace";
 import logo from "../assets/logo.png";
 import { useEdition } from "../app/edition";
 import { SECTIONS, type Section } from "../app/sections";
@@ -28,6 +29,9 @@ function useNarrow() {
   return useSyncExternalStore(onNarrowChange, () => window.matchMedia(NARROW).matches);
 }
 
+/** The sections that come back to their last page; Puzzles' runs and attempts start afresh. */
+const kept = places(SECTIONS.map((s) => s.path).filter((p) => p !== "/puzzles"));
+
 /** Ctrl+1…8 opens a section and Ctrl+B narrows or widens the nav, as in desktop apps. */
 function useShortcuts() {
   const navigate = useNavigate();
@@ -37,7 +41,7 @@ function useShortcuts() {
       const section = /^[1-9]$/.test(event.key) ? SECTIONS[Number(event.key) - 1] : undefined;
       if (section) {
         event.preventDefault();
-        void navigate(section.path);
+        void navigate(kept.of(section.path));
       } else if (event.key.toLowerCase() === "b") {
         event.preventDefault();
         settingsDb.setNavCollapsed(!useSettings.getState().navCollapsed);
@@ -62,6 +66,8 @@ export function SideNav() {
   const edition = useEdition();
   const [tip, setTip] = useState<Tip>();
   useShortcuts();
+  const { pathname } = useLocation();
+  useEffect(() => kept.keep(pathname), [pathname]);
 
   const showTip = (s: Section) => (event: { currentTarget: HTMLElement }) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -122,7 +128,8 @@ export function SideNav() {
               return (
                 <li key={path}>
                   <NavLink
-                    to={path}
+                    // Another section's item goes back to its last page; the current one's to its front page.
+                    to={path === "/" || pathname === path || pathname.startsWith(`${path}/`) ? path : kept.of(path)}
                     end={path === "/"}
                     aria-label={rail ? label : undefined}
                     aria-keyshortcuts={`Control+${SECTIONS.indexOf(section) + 1}`}
