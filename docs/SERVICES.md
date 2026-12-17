@@ -10,9 +10,10 @@ One section per service. The diagram for each is in `docs/diagrams/NN-<name>.md`
 | `learn` | Go + Gin (Postgres) | M13, M14 | Lessons and YouTube lesson files. |
 | `games` | Go + Gin (Postgres, Redis) | M8, M12 | The games database and the explorer. |
 | `analysis` | Go + Gin (Redis, Stockfish) | M4 | Stockfish as a service. |
-| `bots` | FastAPI (Python 3.14) | M10 | Practice opponents. |
 | `review` | FastAPI (Python 3.14, Postgres) | M5 | Post-game review. |
 | `coach` | FastAPI (Python 3.14, Postgres) | M17 | Personalized advice (later). |
+
+Not a service: the champion bots (M10) run in the app (ADR-22, below). What needs a server at all: sign-in and the profile (`auth-profile`), saved reviews (`review`), rated puzzles and the full puzzle set (`puzzles`), the Library, imports and the explorer (`games`), and the server engine for a client without a local one (`analysis`); later the sync of local games through the outbox (planned: M7, M9) and the AI coach (`coach`, v1.6).
 
 ## Shared conventions (all services)
 - Path prefix `/v1/`. JSON in snake_case. Pagination with `limit` + `cursor`. Errors are `application/problem+json`.
@@ -101,13 +102,12 @@ Share a library between services (copy the template instead) · call another ser
 - **Calls / depends on:** Redis
 - **Tests that matter:** UCI parser tests, perspective normalization, cache key (EPD + depth + multipv + engine version), pool restart on crash, no zombie processes, load test.
 
-## bots
-**Practice opponents.** FastAPI (Python 3.14). Milestone: M10.
-- **Does:** Roster, opening books, strength policy; returns a move for a position and the clocks.
-- **Owns:** roster config only (no database at first)
-- **Events:** none
-- **Calls / depends on:** analysis
-- **Tests that matter:** Strength ordering test (stronger bot beats weaker over N games), book usage, move legality, time limits.
+## bots (not a service)
+**Planned as a FastAPI service, built in the app instead** (ADR-22). Milestone: M10.
+- **Where:** `apps/desktop/src/features/bots/` (roster, opening lines, the move, draw answers) and the Rust engine's `bot` slot (`docs/ENGINE.md`, Champion bots). Games are saved in SQLite with the bot's id.
+- **Works offline;** no route in the gateway, no database, no events.
+- **Tests that matter:** every book line legal (chess.js), the options the `bot` slot sends and refuses, the strength run (`scripts/bot-strength.mjs`, `docs/bots/champions.md`).
+- **A server version** waits for a flow that needs it (a mobile client without a local engine, M18).
 
 ## review
 **Post-game review.** FastAPI (Python 3.14, Postgres). Milestone: M5.

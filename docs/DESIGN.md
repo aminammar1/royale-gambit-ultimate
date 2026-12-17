@@ -73,7 +73,7 @@ Every screen is a "page": masthead strip (page title, edition/date line, small a
 
 ## Navigation (from the design)
 - Play's icons are Phosphor in its Fill weight (solid shapes, as chess sites' buttons; Amine, 2026-12-03), in `currentColor`; the rest of the app keeps lucide until restyled.
-- Left nav: an icon (lucide, 20px, stroke 1.5) and the section name: Home (newspaper), Play (pawn), Analyze (scan), Review (eval curve), Puzzles (knight), Settings (sliders), Profile (ID card). Later sections sit between Puzzles and Settings: Library (M9), Bots (M10), Learn (M13). The board's section letters were dropped (2026-11-25): players read them as noise. Current page: `--paper-2` fill, ink rules above and below, `aria-current="page"`.
+- Left nav: an icon (lucide, 20px, stroke 1.5) and the section name: Home (newspaper), Play (pawn), Analyze (scan), Review (eval curve), Puzzles (knight), Settings (sliders), Profile (ID card). Later sections sit between Puzzles and Settings: Library (M9), Champions (M10), Learn (M13). The board's section letters were dropped (2026-11-25): players read them as noise. Current page: `--paper-2` fill, ink rules above and below, `aria-current="page"`.
 - Under 1280px wide (a tiled window is often ~950px) the nav narrows to an 80px rail: the icon with the name set small beneath, the logo alone, the Hall of Champions as one 48px portrait that steps on a click, and the player slot's badge. The window's minimum is 760×600.
 
 ## Start-up and sign-in (beyond the boards)

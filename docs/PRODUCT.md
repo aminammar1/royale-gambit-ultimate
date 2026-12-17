@@ -1,6 +1,6 @@
 # Product
 
-**Royale Gambit Ultimate** is a desktop chess training app for Windows, macOS and Linux. Players use it to play over-the-board games locally, analyze positions with an engine, review their games for mistakes, and train with puzzles. The board, local games, local analysis and live accuracy work offline, and a game review runs on the computer when the review server cannot be reached (not saved then); features that need a service (saved reviews, rated puzzles, bots, library) use the backend.
+**Royale Gambit Ultimate** is a desktop chess training app for Windows, macOS and Linux. Players use it to play over-the-board games locally, analyze positions with an engine, review their games for mistakes, and train with puzzles. The board, local games, local analysis, live accuracy and the champion bots work offline, and a game review runs on the computer when the review server cannot be reached (not saved then); features that need a service (sign-in, saved reviews, rated puzzles, the library and explorer, later the sync of local games and the AI coach) use the backend.
 
 **Feel:** like a tournament bulletin from the golden age of chess printed on newsprint. Black ink, warm paper, serif headlines, score-sheet notation, one editor's-red pen mark. Serious, calm and cultured, the opposite of the bright, gamified look of other chess platforms.
 

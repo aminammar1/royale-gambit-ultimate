@@ -47,7 +47,7 @@ sequenceDiagram
   W->>W: win %, accuracy, classes, key moments
   W->>Q: review.completed
   R-->>C: done + result
-  Note over C: server unreachable (offline, timeout, 502-504): the client searches each position on its own Stockfish (review slot) and grades with grading.ts, the same math; shown, not saved
+  Note over C: server unreachable (offline, timeout, 502-504): the client searches each position on its own Stockfish (review slot) and grades with grading.ts, the same math, shown and not saved
 ```
 
 ```mermaid
@@ -94,18 +94,18 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   autonumber
-  title Play a bot
-  participant C as Client
-  participant B as bots
-  participant A as analysis
-  C->>B: POST /v1/bots/{id}/move (FEN, moves, clocks)
-  alt in opening book
-    B->>B: weighted book move
+  title Play a champion bot (in the app, ADR-22)
+  participant C as Game page
+  participant E as Rust core, bot slot
+  participant S as Stockfish
+  alt in his opening lines
+    C->>C: book move (roster.ts)
   else
-    B->>A: position + strength options
-    A-->>B: candidate moves
-    B->>B: apply policy for this Elo
+    C->>E: engine_analyse (slot bot, strength)
+    E->>S: UCI_Elo or Skill Level + go
+    S-->>E: bestmove
+    E-->>C: move
   end
-  B-->>C: move after a human-like delay
+  C->>C: human-like wait, then the move on the board
 ```
 

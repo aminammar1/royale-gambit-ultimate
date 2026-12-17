@@ -10,7 +10,7 @@ Mermaid diagrams, one file per part. GitHub, VS Code (Mermaid extension) and Cla
 - [learn (Go + Gin)](05-learn.md)
 - [games (Go)](06-games.md)
 - [analysis (Go + Gin)](07-analysis.md)
-- [bots (FastAPI)](08-bots.md)
+- [Champion bots (in the app, not a service)](08-bots.md)
 - [review (FastAPI)](09-review.md)
 - [coach (FastAPI, later)](10-coach.md)
 - [Key flows (sequence diagrams)](11-key-flows.md)

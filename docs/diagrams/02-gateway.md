@@ -25,15 +25,14 @@ flowchart LR
   LRN["learn<br/>/v1/learn"]
   GAM["games<br/>/v1/games /v1/explorer"]
   ANA["analysis<br/>/v1/analysis"]
-  BOT["bots<br/>/v1/bots"]
   REV["review<br/>/v1/reviews"]
   COA["coach<br/>/v1/coach"]
   C --> F1
   F2 -.-> AUTH
   F3 --> RD
-  F4 --> AUTH & PUZ & LRN & GAM & ANA & BOT & REV & COA
+  F4 --> AUTH & PUZ & LRN & GAM & ANA & REV & COA
   class C cli
-  class GW,AUTH,PUZ,LRN,GAM,ANA,BOT,REV,COA svc
+  class GW,AUTH,PUZ,LRN,GAM,ANA,REV,COA svc
   class RD db
 ```
 

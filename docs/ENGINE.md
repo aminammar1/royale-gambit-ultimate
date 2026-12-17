@@ -1,6 +1,6 @@
 # Engine: Stockfish, UCI and review math
 
-Read this when working on the Rust engine manager, the `analysis`, `review` or `bots` services, or the Analysis and Review pages.
+Read this when working on the Rust engine manager, the `analysis` or `review` services, the champion bots (in the app, ADR-22), or the Analysis and Review pages.
 
 ## Process lifecycle
 Same protocol in two places: the **Rust sidecar** in the desktop app (steps below, `apps/desktop/src-tauri/src/engine/`) and the **Go `analysis` service**, which runs a pool of these processes (one search per process at a time, a worker takes a job from the queue, restart a dead process, reap children on shutdown). Both launch `stockfish` as a plain child process.
@@ -91,7 +91,7 @@ Every Brilliant, Great, Miss, Mistake and Blunder, in game order, with the best 
 ## Champion bots (the `bot` slot, v1.3)
 The bots play on the app's own Stockfish, offline (ADR-05 amended). A request on any slot may carry a strength; the manager validates it like every other field and sends only the options that differ from what the process already has, so a slot goes back to full strength on its next plain search.
 - **1320 and above:** `UCI_LimitStrength true`, `UCI_Elo <elo>` (1320 to 3190, Stockfish 19's range), `go movetime <ms>`.
-- **Below 1320:** `UCI_LimitStrength false`, `Skill Level 0`, `go nodes <n>`: a node limit weakens it further (Carlsen at 9 and Gukesh at 7; the limits are first guesses, to fit by bot-against-bot matches, `docs/bots/champions.md`).
+- **Below 1320:** `UCI_LimitStrength false`, `Skill Level 0`, `go nodes <n>`: a node limit weakens it further, and a share of the moves is played at random in the app (kid Carlsen 400 nodes and 12%, kid Gukesh 3000 nodes and none), fitted by matches (`docs/bots/champions.md`).
 - **One line**, light load; the move is the `bestmove`, promotion as its fifth letter.
 - **Openings:** each champion's own lines (SAN, `features/bots/roster.ts`) for his first moves from the standard start, then the engine.
 - **Pace:** a book move after 0.5 to 1.2 s; an engine move gets a fortieth of the clock left (0.4 to 3 s), or 1.2 to 2.5 s untimed.

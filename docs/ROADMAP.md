@@ -230,7 +230,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 # v1.3: World champion bots
 
 ## M10: World champion bots
-*Replanned 2026-12-15, an open test feature:* ten champions, Tal, Fischer, Karpov, Kasparov, Kramnik, Anand, Carlsen, Ding, Gukesh and Sindarov, each as a kid and at his peak. Ratings, sources and the strength rules are in `docs/bots/champions.md`. **No `bots` service:** the app's own Stockfish plays the bots, so they work offline (ADR-05 amended).
+*Replanned 2026-12-15, an open test feature:* ten champions, Tal, Fischer, Karpov, Kasparov, Kramnik, Anand, Carlsen, Ding, Gukesh and Sindarov, each as a kid and at his peak. Ratings, sources and the strength rules are in `docs/bots/champions.md`. **No `bots` service:** the app's own Stockfish plays the bots, so they work offline (ADR-05 amended, ADR-22).
 1. **Design first:** the bot picker (the v1.3 canvas in `design/README.md`, built on `bots-roster.png`), checked before any code.
 2. **Engine:** a fourth engine slot, `bot`, in the Rust core. A request can carry a strength (`elo` 1320–3190, or `skill` 0–20 with a node limit), which sets `UCI_LimitStrength`, `UCI_Elo` and `Skill Level`, validated like every other field. Tests cover the options sent and refused values.
 3. **Roster:** `features/bots/roster.ts`, the twenty bots: name, version, age or year, rating, source line, a short line about the champion at that age, and the opening repertoire (SAN lines checked by chess.js in a test).
