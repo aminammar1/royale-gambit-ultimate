@@ -482,7 +482,7 @@ function Done({
             interactive={false}
             label={`${lesson.name}: lesson done`}
           />
-          <div className="absolute inset-0 flex items-center justify-center bg-paper/55">
+          <div className="absolute inset-0 z-[35] flex items-center justify-center bg-paper/55">
             <div
               role="dialog"
               aria-label="Lesson done"
