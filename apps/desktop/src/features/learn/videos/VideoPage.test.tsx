@@ -10,7 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: (cmd: string, args?: unknown) =
 import { MemoryRouter, Route, Routes } from "react-router";
 import { useVideos } from "../../../db/videos";
 import { report } from "./player";
-import { VideoRoute } from "./VideoPage";
+import { KeptVideo, VideoRoute } from "./VideoPage";
 
 const ID = "dQw4w9WgXcQ";
 const open = (path: string) =>
@@ -20,6 +20,7 @@ const open = (path: string) =>
         <Route path="/learn/videos" element={<VideoRoute />} />
         <Route path="/learn/videos/:id" element={<VideoRoute />} />
       </Routes>
+      <KeptVideo />
     </MemoryRouter>,
   );
 const saved = () =>

@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { newGame, toPgn, type Game } from "../../../chess/game";
 import { useVideos, videosDb, type Moment, type Video } from "../../../db/videos";
 import { Button } from "../../../ui/Button";
@@ -13,24 +13,47 @@ import { clock, parseVideo } from "./youtube";
 /** The video's place is written at most this often while it plays, and whenever it stops. */
 const SAVE_EVERY_S = 5;
 
-/** The route: the videos, or one of them by its id (with `?t=` seconds), remounted per video. */
-export function VideoRoute() {
-  const { id } = useParams();
-  const [params] = useSearchParams();
-  const t = Number(params.get("t"));
+function useVideosLoaded() {
   const loaded = useVideos((s) => s.loaded);
   useEffect(() => {
     if (!loaded) void videosDb.load();
   }, [loaded]);
-  const video = id ? parseVideo(id) : undefined;
+  return loaded;
+}
+
+/** The route: the list of videos. A video itself is drawn by `KeptVideo`, which outlives the route. */
+export function VideoRoute() {
+  const { id } = useParams();
+  const loaded = useVideosLoaded();
+  return id === undefined ? <VideoPage bad={false} loaded={loaded} active /> : null;
+}
+
+const VIDEO_PATH = /^\/learn\/videos\/([^/]+)$/;
+
+/**
+ * The video page last open (`/learn/videos/:id`, with `?t=` seconds), kept mounted while other
+ * pages show: hidden and paused, so coming back finds the same frame at the same second, as
+ * Analysis keeps its game. A video removed from the list is let go.
+ */
+export function KeptVideo() {
+  const { pathname, search } = useLocation();
+  const loaded = useVideosLoaded();
+  const here = VIDEO_PATH.exec(pathname)?.[1];
+  const [kept, setKept] = useState<{ key: string; start?: number; seen: boolean }>();
+  if (here !== undefined && kept?.key !== here) {
+    const t = Number(new URLSearchParams(search).get("t"));
+    setKept({ key: here, start: Number.isFinite(t) && t > 0 ? t : undefined, seen: false });
+  }
+  const video = kept ? parseVideo(kept.key) : undefined;
+  const listed = useVideos((s) => video !== undefined && s.videos.some((v) => v.id === video.id));
+  if (kept && listed && !kept.seen) setKept({ ...kept, seen: true });
+  if (kept?.seen && !listed && here === undefined) setKept(undefined);
+  if (!kept) return null;
+  const active = here === kept.key;
   return (
-    <VideoPage
-      key={id ?? ""}
-      id={video?.id}
-      start={Number.isFinite(t) && t > 0 ? t : undefined}
-      bad={id !== undefined && !video}
-      loaded={loaded}
-    />
+    <div hidden={!active} className="mx-auto max-w-[var(--page-max)]">
+      <VideoPage key={kept.key} id={video?.id} start={kept.start} bad={!video} loaded={loaded} active={active} />
+    </div>
   );
 }
 
@@ -39,7 +62,20 @@ export function VideoRoute() {
  * beside a board of one's own, with moments that bring a time and a position back. The place,
  * the board and the moments are kept on this computer.
  */
-function VideoPage({ id, start, bad, loaded }: { id?: string; start?: number; bad: boolean; loaded: boolean }) {
+function VideoPage({
+  id,
+  start,
+  bad,
+  loaded,
+  active,
+}: {
+  id?: string;
+  start?: number;
+  bad: boolean;
+  loaded: boolean;
+  /** Shown; a kept video page that is not is hidden and paused. */
+  active: boolean;
+}) {
   const navigate = useNavigate();
   const videos = useVideos((s) => s.videos);
   const link = useRef<HTMLInputElement>(null);
@@ -111,6 +147,7 @@ function VideoPage({ id, start, bad, loaded }: { id?: string; start?: number; ba
           id={id}
           start={start}
           saved={saved}
+          active={active}
           onTryAnother={() => {
             link.current?.focus();
           }}
@@ -168,11 +205,13 @@ function Studio({
   id,
   start,
   saved,
+  active,
   onTryAnother,
 }: {
   id: string;
   start?: number;
   saved?: Video;
+  active: boolean;
   onTryAnother: () => void;
 }) {
   const [game, setGame] = useState(() => (saved ? gameOf(saved.pgn) : newGame()));
@@ -197,9 +236,18 @@ function Studio({
     ply: saved?.ply ?? 0,
     moments: saved?.moments ?? [],
   });
+  // A video removed from the list writes nothing more, or it would come back.
+  const gone = useRef(false);
+  useEffect(
+    () =>
+      useVideos.subscribe((s, prev) => {
+        if (prev.videos.some((v) => v.id === id) && !s.videos.some((v) => v.id === id)) gone.current = true;
+      }),
+    [id],
+  );
   const write = (change: Partial<Omit<Video, "updatedAt" | "id">>) => {
     record.current = { ...record.current, ...change };
-    videosDb.save(record.current);
+    if (!gone.current) videosDb.save(record.current);
   };
 
   // The place in the video, written while it plays and when it stops; the title once YouTube says it.
@@ -256,6 +304,7 @@ function Studio({
     write({ moments: next });
   };
   const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (!active) return;
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
     if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "m") {
       e.preventDefault();
@@ -266,6 +315,15 @@ function Studio({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // Another page shows: the video pauses where it is, and that place is written.
+  const away = useEffectEvent(() => {
+    send({ cmd: "pause" });
+    onLeave();
+  });
+  useEffect(() => {
+    if (!active) away();
+  }, [active]);
 
   const editMoment = (i: number, note: string) => {
     const next = moments.map((m, k) => (k === i ? { ...m, note: note.slice(0, 500) } : m));

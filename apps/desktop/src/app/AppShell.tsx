@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useLayoutEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router";
+import { KeptVideo } from "../features/learn/videos/VideoPage";
 import { SideNav } from "../ui/SideNav";
 
 /** Nav on the left, the routed page in the newspaper column on the right; pages settle in like paper. */
@@ -29,6 +30,8 @@ export function AppShell() {
         >
           <Outlet />
         </motion.div>
+        {/* A video page outlives its route, so a video left for another page waits where it was. */}
+        <KeptVideo />
       </main>
     </div>
   );
