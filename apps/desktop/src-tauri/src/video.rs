@@ -43,7 +43,10 @@ const PAGE: &str = r#"<!doctype html>
     player = new YT.Player("player", {
       videoId: id, width: "100%", height: "100%",
       // No start for 0: a live stream would open at the start of its replay, not at live.
-      playerVars: Object.assign({ playsinline: 1, rel: 0, origin: location.origin }, start > 0 ? { start: start } : {}),
+      // YouTube's control bar is hidden (the app's controls sit under the video, ADR-22); captions
+      // show when the video has them, and old pop-up annotations stay off.
+      playerVars: Object.assign({ playsinline: 1, rel: 0, controls: 0, cc_load_policy: 1, iv_load_policy: 3,
+        origin: location.origin }, start > 0 ? { start: start } : {}),
       events: {
         onReady: () => { post({ kind: "ready" }); report(); },
         onStateChange: report,

@@ -294,7 +294,9 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Fallback:** errors 2, 5, 100, 101, 150 and 153, a page that never answers (20 s) and a player page that cannot start each show their reason, Open on YouTube (the Rust core opens only a YouTube watch address) and a place kept by hand.
 - **Kept on this computer:** the place, the board and the moments (`learn_videos`, migration 0011). A live stream reopens at live. A video opened at its place reports 0 until it plays; that 0 is ignored (it used to overwrite the place).
 - **Checked on Linux:** a video and a live stream play through the player page in WebKitGTK 2.54 from a `tauri://localhost` page, and in Chromium. Two embeds a channel refuses gave error 150 there, which shows the fallback.
-- **Not done:** a captions button (the IFrame API has no supported switch; YouTube's own CC stays in its player), the Set up board (Paste FEN and Analysis cover it).
+- **YouTube's control bar hidden (ADR-22 amended):** the app's controls are the only ones, with a full screen that takes the video and the controls together; captions show when a video has them.
+- **Kept while away:** the video page stays mounted, hidden and paused, while another page shows, so coming back finds the same frame at the same second (a video removed from the list is let go).
+- **Not done:** a captions switch (the IFrame API has no supported one), the Set up board (Paste FEN and Analysis cover it).
 - **To check on Windows and macOS:** WebView2 (`http://tauri.localhost`) and WKWebView framing `http://127.0.0.1` (mixed content, the local network permission on macOS); the AppImage's bundled WebKitGTK and its GStreamer plugins playing YouTube's codecs; the system firewall prompting for the loopback listener on Windows.
 
 *Books built 2026-12-17 (local commits on `feat/v1.4-learn`):*

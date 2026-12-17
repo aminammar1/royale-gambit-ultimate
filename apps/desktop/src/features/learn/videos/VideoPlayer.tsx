@@ -1,4 +1,4 @@
-import { ExternalLink, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { ExternalLink, Maximize, Minimize, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { videosDb, type Moment } from "../../../db/videos";
 import { Button } from "../../../ui/Button";
@@ -24,8 +24,9 @@ const iconButton =
 
 /**
  * YouTube's own player (the official embed, on the app's local player page) with the app's
- * controls under it, never over it; or, when the video will not play here, the notice and a
- * place kept by hand. Its logo, captions, end screens and ads stay as YouTube shows them.
+ * controls under it, never over it (YouTube's own control bar is hidden, ADR-22); or, when the
+ * video will not play here, the notice and a place kept by hand. Its logo, captions, end screens
+ * and ads stay as YouTube shows them. Fullscreen takes the video with these controls under it.
  */
 export function VideoPlayer({
   id,
@@ -43,6 +44,17 @@ export function VideoPlayer({
   const frame = useRef<HTMLIFrameElement>(null);
   const [src, setSrc] = useState<string>();
   const error = usePlayer((s) => s.error);
+  const stage = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const change = () => setFull(!!stage.current && document.fullscreenElement === stage.current);
+    document.addEventListener("fullscreenchange", change);
+    return () => document.removeEventListener("fullscreenchange", change);
+  }, []);
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void stage.current?.requestFullscreen().catch(() => undefined);
+  };
 
   useEffect(() => {
     usePlayer.setState({ ...EMPTY, time: start });
@@ -86,9 +98,9 @@ export function VideoPlayer({
       />
     );
   return (
-    <>
+    <div ref={stage} className={full ? "flex h-full flex-col bg-paper px-8 pt-6 pb-4" : undefined}>
       {/* YouTube's own player black, as on the canvas, until the embed paints. */}
-      <div className="relative aspect-video w-full bg-[#0f0f0f]">
+      <div className={`relative w-full bg-[#0f0f0f] ${full ? "min-h-0 flex-1" : "aspect-video"}`}>
         {src ? (
           <iframe
             ref={frame}
@@ -100,12 +112,22 @@ export function VideoPlayer({
           />
         ) : null}
       </div>
-      <Controls moments={moments} onSaveMoment={onSaveMoment} />
-    </>
+      <Controls moments={moments} onSaveMoment={onSaveMoment} full={full} onFull={toggleFull} />
+    </div>
   );
 }
 
-function Controls({ moments, onSaveMoment }: { moments: readonly Moment[]; onSaveMoment: () => void }) {
+function Controls({
+  moments,
+  onSaveMoment,
+  full,
+  onFull,
+}: {
+  moments: readonly Moment[];
+  onSaveMoment: () => void;
+  full: boolean;
+  onFull: () => void;
+}) {
   const ready = usePlayer((s) => s.ready);
   const time = usePlayer((s) => s.time);
   const duration = usePlayer((s) => s.duration);
@@ -232,6 +254,19 @@ function Controls({ moments, onSaveMoment }: { moments: readonly Moment[]; onSav
           }}
           className="h-3 w-16 cursor-pointer appearance-none bg-transparent [&::-moz-range-thumb]:size-2.5 [&::-moz-range-thumb]:rounded-none [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-ink [&::-webkit-slider-runnable-track]:h-[3px] [&::-webkit-slider-runnable-track]:bg-rule [&::-webkit-slider-thumb]:-mt-[3.5px] [&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:bg-ink"
         />
+        <button
+          type="button"
+          aria-label={full ? "Leave full screen" : "Full screen"}
+          aria-pressed={full}
+          className={iconButton}
+          onClick={onFull}
+        >
+          {full ? (
+            <Minimize aria-hidden size={20} strokeWidth={1.5} />
+          ) : (
+            <Maximize aria-hidden size={20} strokeWidth={1.5} />
+          )}
+        </button>
         <Button variant="primary" className="ml-2.5" onClick={onSaveMoment}>
           + Save moment <span className="ml-1 font-mono text-[0.6875rem] opacity-70">M</span>
         </Button>
