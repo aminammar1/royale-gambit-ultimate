@@ -439,6 +439,7 @@ function Reader({ book }: { book: Book }) {
   const under = turn ? turnOf(turn.from, turn.to, turn.forward).under : spread;
   const faces = turn ? turnFaces(turn.forward, two, turnOf(turn.from, turn.to, turn.forward)) : [];
   const title = book.title || book.name;
+  const shelfCount = useBooks((s) => s.books.length);
 
   return (
     <>
@@ -447,6 +448,11 @@ function Reader({ book }: { book: Book }) {
         title={title}
         lines={doc ? [pagesText(spread, pages), `Saved at page ${page}`] : []}
       />
+      <p className="mt-3">
+        <Link to="/learn/books" className="label border-b border-ink text-ink">
+          ‹ Your books ({shelfCount})
+        </Link>
+      </p>
       {failed ? (
         <div role="alert" className="mt-8 max-w-[40rem] border border-ink bg-paper-2 px-8 py-7">
           <h2 className="font-masthead text-[length:var(--text-2xl)] font-bold">This book cannot be opened</h2>

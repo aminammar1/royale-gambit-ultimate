@@ -45,7 +45,6 @@ function VideoPage({ id, start, bad, loaded }: { id?: string; start?: number; ba
   const link = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string>();
-  const [listOpen, setListOpen] = useState(false);
   const title = usePlayer((s) => s.title);
   const author = usePlayer((s) => s.author);
   const live = usePlayer((s) => s.live);
@@ -58,7 +57,6 @@ function VideoPage({ id, start, bad, loaded }: { id?: string; start?: number; ba
     if (!v) return setError("That is not a link to a YouTube video.");
     setError(undefined);
     setTyped("");
-    setListOpen(false);
     navigate(`/learn/videos/${v.id}${v.t ? `?t=${v.t}` : ""}`);
   };
 
@@ -93,25 +91,16 @@ function VideoPage({ id, start, bad, loaded }: { id?: string; start?: number; ba
         />
         <Button type="submit">Open</Button>
         {id ? (
-          <button
-            type="button"
-            className="label ml-2.5 border-b border-ink text-ink"
-            aria-expanded={listOpen}
-            onClick={() => setListOpen((o) => !o)}
-          >
-            Your videos ({videos.length})
-          </button>
+          // The list is a page of its own, where nothing plays: a video playing is saved as it goes.
+          <Link to="/learn/videos" className="label ml-2.5 border-b border-ink text-ink">
+            ‹ Your videos ({videos.length})
+          </Link>
         ) : null}
         {error ? (
           <p id="video-link-error" className="w-full font-body text-accent">
             <span aria-hidden>✗ </span>
             {error}
           </p>
-        ) : null}
-        {listOpen ? (
-          <div className="absolute top-full right-0 z-10 mt-1 max-h-[24rem] w-[min(36rem,100%)] overflow-y-auto border border-ink bg-paper p-3">
-            <YourVideos videos={videos} current={id} onOpen={() => setListOpen(false)} />
-          </div>
         ) : null}
       </form>
       {bad ? (
@@ -145,15 +134,13 @@ function VideoPage({ id, start, bad, loaded }: { id?: string; start?: number; ba
   );
 }
 
-function YourVideos({ videos, current, onOpen }: { videos: readonly Video[]; current?: string; onOpen?: () => void }) {
+function YourVideos({ videos }: { videos: readonly Video[] }) {
   return (
     <ul>
       {videos.map((v) => (
         <li key={v.id} className="flex items-baseline gap-3 border-b border-rule py-2">
           <Link
             to={`/learn/videos/${v.id}`}
-            onClick={onOpen}
-            aria-current={v.id === current ? "page" : undefined}
             className="min-w-0 flex-1 font-body hover:underline hover:underline-offset-4"
           >
             <span className="block truncate font-semibold">{v.title || v.id}</span>
