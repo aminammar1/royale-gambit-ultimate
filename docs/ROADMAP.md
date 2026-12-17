@@ -307,6 +307,12 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Checked on Linux (Chromium through Vite, the Rust core stubbed):** a 300-page PDF turned ten times without a frame over 16 ms (median 7 ms); 800×1100 to 3440×1440 with no sideways scrolling; Day and Night. The file picker and the drop ran through tests and the Rust code only, not by hand in the app.
 - **To check on Windows and macOS:** the file picker and drag-and-drop (macOS's sandboxed paths and file access after a restart); pdf.js's worker and wasm under `tauri://localhost` and `http://tauri.localhost`; the turn's frame rate in WebView2 and WKWebView.
 
+*Finished 2026-12-17, with two additions outside Learn (local commits; released with v1.3 and v1.4 once friends end the v1.2.2 test):*
+- **Full screen:** Settings → Open in full screen (off by default) fills the screen now and at every start (set by the Rust core before the window shows, after the check that it fits the screen). F11 on every page switches the window from its own state and leaves that choice alone. Checked on Linux (Hyprland); Windows (taskbar) and macOS (its own Space) to check.
+- **Code review of v1.4 (fixed):** a section's own page lost its mark after one of its other pages was open; Profile, tenth in the nav, had no shortcut (Ctrl+0 now); a book left while it opened lost its page count; pages of another shape than page 1 were stretched (now letterboxed); a link with a time did nothing for the video already open; a stream live for over a week could not be saved; a PDF whose header follows a few stray bytes, or whose name is not UTF-8 (now refused with a reason), could not be opened; pdf.js's legacy build, for older macOS webviews.
+- **Settings kept across restarts:** the Rust core stored only the settings it listed, and eleven had been added since without it (the nav rail, Page size, piece speed, the highlight, mark and arrow colours, arrow style, engine load, live accuracy, ∞ depth, the Library's own names, the reviewed games), so each came back to its default at every start, released versions included. All are listed now, and a test fails when a saved key is missing there.
+- **Accepted on Linux;** Windows and macOS problems go to a point release.
+
 ---
 
 # v1.5: Kids mode

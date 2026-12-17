@@ -32,13 +32,13 @@ function useNarrow() {
 /** The sections that come back to their last page; Puzzles' runs and attempts start afresh. */
 const kept = places(SECTIONS.map((s) => s.path).filter((p) => p !== "/puzzles"));
 
-/** Ctrl+1…8 opens a section and Ctrl+B narrows or widens the nav, as in desktop apps. */
+/** Ctrl+1…9 and 0 (the tenth) open a section and Ctrl+B narrows or widens the nav, as in desktop apps. */
 function useShortcuts() {
   const navigate = useNavigate();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-      const section = /^[1-9]$/.test(event.key) ? SECTIONS[Number(event.key) - 1] : undefined;
+      const section = /^[0-9]$/.test(event.key) ? SECTIONS[(Number(event.key) + 9) % 10] : undefined;
       if (section) {
         event.preventDefault();
         void navigate(kept.of(section.path));
@@ -129,10 +129,12 @@ export function SideNav() {
                 <li key={path}>
                   <NavLink
                     // An item goes back to the page last open in its section, its own included.
-                    to={path !== "/" && pathname.startsWith(`${path}/`) ? pathname : kept.of(path)}
+                    to={
+                      path !== "/" && (pathname === path || pathname.startsWith(`${path}/`)) ? pathname : kept.of(path)
+                    }
                     end={path === "/"}
                     aria-label={rail ? label : undefined}
-                    aria-keyshortcuts={`Control+${SECTIONS.indexOf(section) + 1}`}
+                    aria-keyshortcuts={`Control+${(SECTIONS.indexOf(section) + 1) % 10}`}
                     // The tooltip lives on the rail only: setting it re-renders the nav, which lagged the hover.
                     {...(rail && {
                       onMouseEnter: showTip(section),

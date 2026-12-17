@@ -1,7 +1,9 @@
 // pdf.js for Learn's Books: a document from the bytes the Rust core read, its pages drawn on
 // canvases at the size shown. The worker and pdf.js's data files ship with the app (vite.config.ts).
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+// The legacy build carries its own fallbacks for the newest built-ins (Promise.try,
+// Map.getOrInsertComputed, Math.sumPrecise), which older macOS webviews lack.
+import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
+import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { titleOf } from "./spread";
 
 GlobalWorkerOptions.workerSrc = workerUrl;

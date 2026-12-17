@@ -236,7 +236,9 @@ function PageView({ pdf, n, width, height }: { pdf: Pdf; n?: number; width: numb
   }, [pdf, n, width]);
   return (
     <div className="absolute top-0 bg-paper" style={{ width, height }}>
-      {n ? <canvas ref={canvas} aria-label={`Page ${n}`} role="img" className="block size-full" /> : null}
+      {n ? (
+        <canvas ref={canvas} aria-label={`Page ${n}`} role="img" className="block size-full object-contain" />
+      ) : null}
     </div>
   );
 }
@@ -370,11 +372,13 @@ function Reader({ book }: { book: Book }) {
       .then(async (opened) => {
         const aspect = await aspectOf(opened.pdf, 1);
         if (!alive) return opened.close();
-        kept?.close();
-        kept = { id: book.id, ...opened, aspect };
         setStage("drawing");
         await drawFirst(opened.pdf, aspect);
-        if (alive) loaded(opened.pdf, opened.title, aspect);
+        // Kept only once loaded: a book left while it opened is read again, its page count saved then.
+        if (!alive) return opened.close();
+        kept?.close();
+        kept = { id: book.id, ...opened, aspect };
+        loaded(opened.pdf, opened.title, aspect);
       })
       .catch((e: unknown) => alive && setFailed(typeof e === "string" ? e : "The book could not be read."));
     return () => {

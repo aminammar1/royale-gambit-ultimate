@@ -125,7 +125,7 @@ type SettingsState = {
   /** The nav is narrowed to its icons (the button at its top, or Ctrl+B). */
   navCollapsed: boolean;
   pageSize: PageSize;
-  /** The window fills the screen, from the next start too (Settings, or F11). */
+  /** The app opens in full screen (Settings); F11 changes the window, not this choice. */
   fullscreen: boolean;
 };
 
@@ -238,6 +238,10 @@ async function save(key: string, value: string): Promise<void> {
   }
 }
 
+function fullscreenWindow(on?: boolean): void {
+  invoke("window_fullscreen", { on }).catch((error: unknown) => console.warn("full screen did not change", error));
+}
+
 export const settingsDb = {
   /** Remembers a finished review under each of the game's keys, the newest last. */
   setReviewed: (keys: readonly string[], review: Reviewed) => {
@@ -262,8 +266,10 @@ export const settingsDb = {
   setFullscreen: (on: boolean) => {
     useSettings.setState({ fullscreen: on });
     void save("window_fullscreen", on ? "on" : "off");
-    invoke("window_fullscreen", { on }).catch((error: unknown) => console.warn("full screen did not change", error));
+    fullscreenWindow(on);
   },
+  /** F11: the window in or out of full screen, from its own state; the start-up choice stays. */
+  toggleFullscreen: () => fullscreenWindow(),
   setPageSize: (size: PageSize) => {
     useSettings.setState({ pageSize: size });
     void save("page_size", size);

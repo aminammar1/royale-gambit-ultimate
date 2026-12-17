@@ -96,14 +96,14 @@ export function SettingsPage() {
             </div>
             <div className="flex items-center justify-between border-b border-rule py-3">
               <dt className="label text-ink">
-                Full screen <span className="ml-1 font-mono text-[0.6875rem] text-ink-2 normal-case">F11</span>
+                Open in full screen <span className="ml-1 font-mono text-[0.6875rem] text-ink-2 normal-case">F11</span>
               </dt>
               <dd>
                 <button
                   type="button"
                   role="switch"
                   aria-checked={fullscreen}
-                  title="The app fills the screen, and opens so next time"
+                  title="The app opens in full screen; F11 leaves it or comes back to it"
                   onClick={() => settingsDb.setFullscreen(!fullscreen)}
                   className="label border border-ink-2 px-3 py-1 text-ink hover:border-ink"
                 >

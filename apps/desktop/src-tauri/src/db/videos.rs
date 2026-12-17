@@ -13,8 +13,10 @@ const MAX_NOTE: usize = 500;
 const MAX_PGN: usize = 64 * 1024;
 const MAX_PLY: i64 = 2000;
 const MAX_MOMENTS: usize = 500;
-/// A week of live stream, in seconds; no place in a video is further.
+/// A week, in seconds: no place in a video is further. A live stream counts from its start, so a
+/// stream live for months has places past it and has no bound but this one, a century.
 const MAX_SECONDS: f64 = 7.0 * 24.0 * 3600.0;
+const MAX_LIVE_SECONDS: f64 = 100.0 * 365.0 * 24.0 * 3600.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -51,8 +53,9 @@ fn invalid(field: &str, message: &str) -> DbError {
     }
 }
 
-fn seconds_ok(t: f64) -> bool {
-    t.is_finite() && (0.0..=MAX_SECONDS).contains(&t)
+fn seconds_ok(t: f64, live: bool) -> bool {
+    let max = if live { MAX_LIVE_SECONDS } else { MAX_SECONDS };
+    t.is_finite() && (0.0..=max).contains(&t)
 }
 
 fn board_ok(pgn: &str, ply: i64) -> bool {
@@ -66,7 +69,7 @@ fn checked(v: &Video) -> Result<()> {
     if v.title.chars().count() > MAX_TEXT || v.channel.chars().count() > MAX_TEXT {
         return Err(invalid("title", "too long"));
     }
-    if !seconds_ok(v.at) {
+    if !seconds_ok(v.at, v.live) {
         return Err(invalid("at", "not a place in a video"));
     }
     if !board_ok(&v.pgn, v.ply) {
@@ -76,7 +79,8 @@ fn checked(v: &Video) -> Result<()> {
         return Err(invalid("moments", "too many"));
     }
     for m in &v.moments {
-        if !seconds_ok(m.t) || m.note.chars().count() > MAX_NOTE || !board_ok(&m.pgn, m.ply) {
+        if !seconds_ok(m.t, v.live) || m.note.chars().count() > MAX_NOTE || !board_ok(&m.pgn, m.ply)
+        {
             return Err(invalid("moments", "a moment this page cannot keep"));
         }
     }
@@ -196,5 +200,17 @@ mod tests {
             );
         }
         assert!(list(&db).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_stream_live_for_months_keeps_its_place() {
+        let db = Database::in_memory();
+        let months = 90.0 * 24.0 * 3600.0;
+        let mut live = video("dQw4w9WgXcQ", months);
+        live.moments[0].t = months;
+        assert!(matches!(save(&db, &live, 1), Err(DbError::Invalid { .. })));
+        live.live = true;
+        save(&db, &live, 1).unwrap();
+        assert_eq!(list(&db).unwrap()[0].at, months);
     }
 }

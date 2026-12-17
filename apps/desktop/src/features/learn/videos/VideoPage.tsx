@@ -40,9 +40,11 @@ export function KeptVideo() {
   const loaded = useVideosLoaded();
   const here = VIDEO_PATH.exec(pathname)?.[1];
   const [kept, setKept] = useState<{ key: string; start?: number; seen: boolean }>();
-  if (here !== undefined && kept?.key !== here) {
-    const t = Number(new URLSearchParams(search).get("t"));
-    setKept({ key: here, start: Number.isFinite(t) && t > 0 ? t : undefined, seen: false });
+  const t = Number(new URLSearchParams(search).get("t"));
+  const asked = Number.isFinite(t) && t > 0 ? t : undefined;
+  // A new video, or a link with another time for this one (which opens it again there).
+  if (here !== undefined && (kept?.key !== here || (asked !== undefined && asked !== kept.start))) {
+    setKept({ key: here, start: asked, seen: kept?.key === here && kept.seen });
   }
   const video = kept ? parseVideo(kept.key) : undefined;
   const listed = useVideos((s) => video !== undefined && s.videos.some((v) => v.id === video.id));
@@ -52,7 +54,14 @@ export function KeptVideo() {
   const active = here === kept.key;
   return (
     <div hidden={!active} className="mx-auto max-w-[var(--page-max)]">
-      <VideoPage key={kept.key} id={video?.id} start={kept.start} bad={!video} loaded={loaded} active={active} />
+      <VideoPage
+        key={`${kept.key}@${kept.start ?? ""}`}
+        id={video?.id}
+        start={kept.start}
+        bad={!video}
+        loaded={loaded}
+        active={active}
+      />
     </div>
   );
 }
