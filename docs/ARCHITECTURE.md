@@ -5,7 +5,7 @@ Microservices from the start, one monorepo, a local-first desktop client. Diagra
 ## Shape
 - **Desktop client** (`apps/desktop`): Tauri 2 + React + TypeScript + Rust. Local-first: board, local games, local Stockfish analysis, settings and the local profile work with no network. Everything shared goes through the gateway.
 - **Gateway** (`services/gateway`, Go): the only public entry. Validates JWTs, rate-limits, routes `/v1/<service>/**`.
-- **Services** (`services/*`): `gateway`, `puzzles`, `learn`, `games`, `analysis` (Go + Gin) · `review`, `coach` (FastAPI) · `auth-profile` (Spring Boot). Each owns its own database and deploys on its own. The champion bots are not a service: they run in the app on the local Stockfish (ADR-22).
+- **Services** (`services/*`): `gateway`, `puzzles`, `games`, `analysis` (Go + Gin) · `review`, `coach` (FastAPI) · `auth-profile` (Spring Boot). Each owns its own database and deploys on its own. The champion bots and Learn are not services: they run in the app (ADR-22).
 - **Infra** (`infra/`): PostgreSQL (one database per service), Redis (cache, rate limits), RabbitMQ (events and jobs), MailHog in dev. Docker Compose runs it all: `make up`.
 
 ## Repository layout
@@ -14,7 +14,7 @@ apps/desktop/            Tauri client
   src/                   React app (features/, chess/, engine/, db/, api/, ui/, styles/)
   src-tauri/             Rust core (engine/, db/, commands.rs)
 services/
-  gateway/  puzzles/  learn/           Go + Gin
+  gateway/  puzzles/                   Go + Gin
   games/  analysis/                    Go + Gin
   auth-profile/                        Spring Boot (Java 25 LTS, Maven)
   review/  coach/                      FastAPI (Python 3.14, uv)
@@ -59,8 +59,8 @@ Only `src/engine/`, `src/db/` and `src/api/auth` call Tauri `invoke`/`listen`. T
 **Local-first rules:** a local action writes to SQLite first and shows success; a background outbox will sync it to the services and retry with backoff (planned: M7, M9; today local games stay on the computer). Features that need a service (rated puzzles, explorer, import) show a clear "needs connection" state when offline and never block the board. Review falls back to the local engine when the review server cannot be reached (ADR-08), unsaved.
 
 **What runs where:**
-- **In the app, offline:** the board, local games, analysis on the local Stockfish, live accuracy, a review when the review server is out of reach (shown, not saved), the puzzle starter pack, settings and the local profile, and the champion bots (the `bot` engine slot, ADR-22).
-- **On the server:** sign-in and the profile (`auth-profile`), saved reviews (`review`), rated puzzles and the full puzzle set (`puzzles`), the Library, imports and the explorer (`games`), and the server engine for a client without a local one (`analysis`); later the sync of local games through the outbox (planned: M7, M9) and the AI coach (`coach`, v1.6).
+- **In the app, offline:** the board, local games, analysis on the local Stockfish, live accuracy, a review when the review server is out of reach (shown, not saved), the puzzle starter pack, settings and the local profile, the champion bots (the `bot` engine slot), and Learn: the Path, its progress, each video's place and moments, and the player's own books (ADR-22). Videos need the internet, not the backend: the Rust core serves a local player page around YouTube's official embed (ADR-23).
+- **On the server:** sign-in and the profile (`auth-profile`), saved reviews (`review`), rated puzzles and the full puzzle set (`puzzles`), the Library, imports and the explorer (`games`), and the server engine for a client without a local one (`analysis`); later the sync of local games through the outbox (planned: M7, M9), the sync of Learn's progress across computers (v2, with the production backend) and the AI coach (`coach`, v1.6).
 
 ### Engine contract (local Stockfish, IPC)
 Commands: `engine_start()`, `engine_analyze({ fen, moves?, multipv, depth?, movetimeMs?, infinite? }) -> requestId`, `engine_stop()`, `engine_set_option({ name, value })`, `engine_quit()`.
@@ -68,7 +68,7 @@ Events: `engine://info { requestId, depth, multipv, scoreCp?, mate?, wdl?, pv: s
 One process per slot (`analysis`, `grading`, `review`, `bot`; `docs/ENGINE.md`); each slot's requests are serialized (a new request sends `stop`, waits for `bestmove`). Stale `requestId` events are dropped on the TS side.
 
 ## Data
-- Local: SQLite in the app data folder (`profile`, `games`, `themes`, `settings`, `outbox`, `explorer_cache`). Games are PGN plus indexed columns.
+- Local: SQLite in the app data folder (`profile`, `app_state`, `settings`, `local_games`, `local_players`, `learn_progress`, `learn_videos`, `learn_books`; an `outbox` comes with the sync). Games are PGN plus indexed columns.
 - Cloud: PostgreSQL, one database per service, migrations in each service (Flyway for Spring, golang-migrate for Go, Alembic for Python). IDs are UUIDv7, times are UTC ISO-8601.
 - Redis only holds data that can be rebuilt. No MongoDB.
 

@@ -7,13 +7,12 @@ One section per service. The diagram for each is in `docs/diagrams/NN-<name>.md`
 | `gateway` | Go + Gin (no database) | P2 | The single public entry. |
 | `auth-profile` | Spring Boot (Java 25 LTS, Postgres) | P2, M7, M11 | Who you are, and your profile. |
 | `puzzles` | Go + Gin (Postgres) | M6, M15 | Tactics training. |
-| `learn` | Go + Gin (Postgres) | M13, M14 | Lessons and YouTube lesson files. |
 | `games` | Go + Gin (Postgres, Redis) | M8, M12 | The games database and the explorer. |
 | `analysis` | Go + Gin (Redis, Stockfish) | M4 | Stockfish as a service. |
 | `review` | FastAPI (Python 3.14, Postgres) | M5 | Post-game review. |
 | `coach` | FastAPI (Python 3.14, Postgres) | M17 | Personalized advice (later). |
 
-Not a service: the champion bots (M10) run in the app (ADR-22, below). What needs a server at all: sign-in and the profile (`auth-profile`), saved reviews (`review`), rated puzzles and the full puzzle set (`puzzles`), the Library, imports and the explorer (`games`), and the server engine for a client without a local one (`analysis`); later the sync of local games through the outbox (planned: M7, M9) and the AI coach (`coach`, v1.6).
+Not services: the champion bots (M10) and Learn (M13, M14) run in the app (ADR-22, below). What needs a server at all: sign-in and the profile (`auth-profile`), saved reviews (`review`), rated puzzles and the full puzzle set (`puzzles`), the Library, imports and the explorer (`games`), and the server engine for a client without a local one (`analysis`); later the sync of local games through the outbox (planned: M7, M9), the sync of Learn's progress across computers (v2, with the production backend) and the AI coach (`coach`, v1.6).
 
 ## Shared conventions (all services)
 - Path prefix `/v1/`. JSON in snake_case. Pagination with `limit` + `cursor`. Errors are `application/problem+json`.
@@ -78,13 +77,12 @@ Share a library between services (copy the template instead) · call another ser
 - **Calls / depends on:** none
 - **Tests that matter:** Solution validator incl. alternative mates, rating update fixtures, daily puzzle is deterministic per date, importer is reproducible.
 
-## learn
-**Lessons and YouTube lesson files.** Go + Gin (Postgres). Milestone: M13, M14.
-- **Does:** Lessons by level, steps, progress; lesson files that map video timestamps to FENs.
-- **Owns:** lessons, steps, progress, lesson_files
-- **Events:** out: `lesson.completed`
-- **Calls / depends on:** none (the client embeds the video)
-- **Tests that matter:** Progress idempotency, lesson file schema validation.
+## learn (not a service)
+**Planned as a Go service, built in the app instead** (ADR-22 amended). Milestones: M13, M14.
+- **Where:** `apps/desktop/src/features/learn/` (the Path's course, Videos, Books) and the Rust core: the local tables `learn_progress`, `learn_videos`, `learn_books`, the YouTube player page (`src-tauri/src/video.rs`, ADR-23) and the PDF reader's file access (`src-tauri/src/books.rs`).
+- **Offline:** the Path and Books work with no network; videos need the internet (YouTube), never the backend. No gateway route, no server database, no events.
+- **Tests that matter:** every lesson position and line legal (chess.js, `course.test.ts`), every practice puzzle checked by Stockfish (`scripts/learn-check.mjs`, `accepted.json`), the Rust checks on saved videos and books.
+- **Progress sync across computers** comes in v2 with the production backend; a `learn` service is built then, contract first, only if the sync needs one.
 
 ## games
 **The games database and the explorer.** Go + Gin (Postgres, RabbitMQ; Redis from M12). Port 8085. Milestone: M8, M12.

@@ -3,7 +3,7 @@
 //! accepts). So the app serves one small page from 127.0.0.1 on a free port, the player page,
 //! which holds the official IFrame Player API embed and talks to the app by postMessage. Nothing is
 //! downloaded or extracted: the video plays in YouTube's own player, its branding and ads intact
-//! (ADR-22). The page is the only thing served; any other path is a 404.
+//! (ADR-23). The page is the only thing served; any other path is a 404.
 
 use std::time::Duration;
 
@@ -43,7 +43,7 @@ const PAGE: &str = r#"<!doctype html>
     player = new YT.Player("player", {
       videoId: id, width: "100%", height: "100%",
       // No start for 0: a live stream would open at the start of its replay, not at live.
-      // YouTube's control bar is hidden (the app's controls sit under the video, ADR-22); captions
+      // YouTube's control bar is hidden (the app's controls sit under the video, ADR-23); captions
       // show when the video has them, and old pop-up annotations stay off.
       playerVars: Object.assign({ playsinline: 1, rel: 0, controls: 0, cc_load_policy: 1, iv_load_policy: 3,
         origin: location.origin }, start > 0 ? { start: start } : {}),

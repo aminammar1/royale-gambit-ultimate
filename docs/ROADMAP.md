@@ -265,7 +265,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - Each lesson is a few short steps (a line of text and the board showing it), then **practice puzzles on the board**: positions written for the lesson, and for the tactics chapters puzzles of that theme from the bundled set. Solving reuses the puzzle player (hint, retry, show the solution).
 - **Progress and resume:** each finished step and solved puzzle is kept; the Path opens on "Continue" at the exact step left. Nothing is locked: the order is advised, any lesson can be opened.
 - Lessons ship with the app (they work offline, like the puzzle starter pack); every lesson's positions and solutions are checked by chess.js in a test.
-- **Progress is local only** (decided 2026-12-16): SQLite on this computer (`learn_progress`), no `learn` service and no sync in v1.4; sync comes in v2 with the production backend (ADR-01: a service with no job yet does not exist yet).
+- **Progress is local only** (decided 2026-12-16): SQLite on this computer (`learn_progress`), no `learn` service and no sync in v1.4; sync comes in v2 with the production backend (ADR-01: a service with no job yet does not exist yet; ADR-22 amended).
 - **Every practice puzzle is checked with the bundled Stockfish** (`apps/desktop/scripts/learn-check.mjs`): the line's moves are the best, and every other last move that wins as well is accepted (`accepted.json`), so a beginner is never marked wrong for a good move.
 **Accept:** every chapter above with its lessons and practice; every lesson position and solution legal and checked by chess.js; quitting mid-lesson and starting the app again resumes at the same step; screenshots in Day and Night next to the Learn canvas.
 
@@ -288,13 +288,13 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - Saved on this computer: each book's page and the board position on each page.
 **Accept:** a public video and a live stream play in the app on Windows, macOS and Linux (or the ADR says which cannot and the fallback shows); a refused video shows the fallback; video time, page and board come back after a restart; the page turn keeps the screen's frame rate on a 300-page PDF; screenshots in Day and Night.
 
-*YouTube mode built 2026-12-17 (local commits on `feat/v1.4-learn`, ADR-22):*
+*YouTube mode built 2026-12-17 (local commits on `feat/v1.4-learn`, ADR-23):*
 - **Player page:** served by the Rust core on `127.0.0.1`; the webview's CSP gains `frame-src http://127.0.0.1:*`. Controls under the video: play, ±10 s, the place with the moments marked, speed, mute and volume, Live and Go to live, Save moment (M).
 - **Board and moments:** a board of one's own (Paste FEN, Flip, back and forward, Open this position in Analysis); moments keep a time, a note and the board, and the board follows them as the video reaches them. The video can pause when a piece moves. Your videos lists the videos opened, to reopen or remove.
 - **Fallback:** errors 2, 5, 100, 101, 150 and 153, a page that never answers (20 s) and a player page that cannot start each show their reason, Open on YouTube (the Rust core opens only a YouTube watch address) and a place kept by hand.
 - **Kept on this computer:** the place, the board and the moments (`learn_videos`, migration 0011). A live stream reopens at live. A video opened at its place reports 0 until it plays; that 0 is ignored (it used to overwrite the place).
 - **Checked on Linux:** a video and a live stream play through the player page in WebKitGTK 2.54 from a `tauri://localhost` page, and in Chromium. Two embeds a channel refuses gave error 150 there, which shows the fallback.
-- **YouTube's control bar hidden (ADR-22 amended):** the app's controls are the only ones, with a full screen that takes the video and the controls together; captions show when a video has them.
+- **YouTube's control bar hidden (ADR-23 amended):** the app's controls are the only ones, with a full screen that takes the video and the controls together; captions show when a video has them.
 - **Kept while away:** the video page stays mounted, hidden and paused, while another page shows, so coming back finds the same frame at the same second (a video removed from the list is let go).
 - **Not done:** a captions switch (the IFrame API has no supported one), the Set up board (Paste FEN and Analysis cover it).
 - **To check on Windows and macOS:** WebView2 (`http://tauri.localhost`) and WKWebView framing `http://127.0.0.1` (mixed content, the local network permission on macOS); the AppImage's bundled WebKitGTK and its GStreamer plugins playing YouTube's codecs; the system firewall prompting for the loopback listener on Windows.

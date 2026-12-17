@@ -24,7 +24,7 @@ const iconButton =
 
 /**
  * YouTube's own player (the official embed, on the app's local player page) with the app's
- * controls under it, never over it (YouTube's own control bar is hidden, ADR-22); or, when the
+ * controls under it, never over it (YouTube's own control bar is hidden, ADR-23); or, when the
  * video will not play here, the notice and a place kept by hand. Its logo, captions, end screens
  * and ads stay as YouTube shows them. Fullscreen takes the video with these controls under it.
  */

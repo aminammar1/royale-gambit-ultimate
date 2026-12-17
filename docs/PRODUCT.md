@@ -1,6 +1,6 @@
 # Product
 
-**Royale Gambit Ultimate** is a desktop chess training app for Windows, macOS and Linux. Players use it to play over-the-board games locally, analyze positions with an engine, review their games for mistakes, and train with puzzles. The board, local games, local analysis, live accuracy and the champion bots work offline, and a game review runs on the computer when the review server cannot be reached (not saved then); features that need a service (sign-in, saved reviews, rated puzzles, the library and explorer, later the sync of local games and the AI coach) use the backend.
+**Royale Gambit Ultimate** is a desktop chess training app for Windows, macOS and Linux. Players use it to play over-the-board games locally, analyze positions with an engine, review their games for mistakes, and train with puzzles. The board, local games, local analysis, live accuracy, the champion bots and Learn (the Path and the player's own books; videos need the internet, not the backend) work offline, and a game review runs on the computer when the review server cannot be reached (not saved then); features that need a service (sign-in, saved reviews, rated puzzles, the library and explorer, later the sync of local games and of Learn's progress (v2) and the AI coach) use the backend.
 
 **Feel:** like a tournament bulletin from the golden age of chess printed on newsprint. Black ink, warm paper, serif headlines, score-sheet notation, one editor's-red pen mark. Serious, calm and cultured, the opposite of the bright, gamified look of other chess platforms.
 
@@ -20,7 +20,7 @@ Services needed: gateway, auth-profile, analysis, review, puzzles.
 7. **Light "Day Edition" and dark "Night Edition" themes.**
 
 ## Later versions
-The full plan is in `ROADMAP.md`: Platform (gateway, auth), v1.0 Train, v1.1 Library, v1.2 Polish, v1.3 World champion bots, v1.4 Lessons (Learn, YouTube), v1.5 Kids mode, v1.6 AI coach, v2.0 Production (with Chess.com sign-in and the champions' games), v3.0 Mobile. The backend is microservices from the start (see `ARCHITECTURE.md`).
+The full plan is in `ROADMAP.md`: Platform (gateway, auth), v1.0 Train, v1.1 Library, v1.2 Polish, v1.3 World champion bots, v1.4 Learn (the Path, YouTube mode, Books), v1.5 Kids mode, v1.6 AI coach, v2.0 Production (with Chess.com sign-in and the champions' games), v3.0 Mobile. The backend is microservices from the start (see `ARCHITECTURE.md`).
 
 ## Quality bar
 - Fast cold start; 60 fps piece drag and animation; engine output never blocks the UI.

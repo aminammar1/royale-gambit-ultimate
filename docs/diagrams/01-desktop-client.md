@@ -1,6 +1,6 @@
 # Desktop client
 
-Local-first: the board, local games, local engine analysis, live accuracy, the champion bots (ADR-22), settings and the local profile all work with no network. Everything shared (saved reviews, rated puzzles, library, accounts) goes through the gateway. The outbox in the second diagram is planned (M7, M9): today local games stay on the computer.
+Local-first: the board, local games, local engine analysis, live accuracy, the champion bots and Learn (ADR-22), settings and the local profile all work with no network. Everything shared (saved reviews, rated puzzles, library, accounts) goes through the gateway. The outbox in the second diagram is planned (M7, M9): today local games stay on the computer.
 Owner milestones: M0 to M3 (local core), then each feature as its service lands.
 
 ```mermaid
@@ -21,7 +21,7 @@ flowchart LR
   end
   subgraph CORE["Rust core · src-tauri"]
     EM["EngineManager<br/>UCI over stdin/stdout<br/>slots: analysis · grading · review · bot"]
-    SQL[("SQLite<br/>local games · settings<br/>outbox · cache")]
+    SQL[("SQLite<br/>local games · settings<br/>Learn progress · videos · books")]
     KEY["OS keychain<br/>refresh token"]
   end
   SF["Stockfish sidecar"]

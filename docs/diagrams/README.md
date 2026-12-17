@@ -7,7 +7,7 @@ Mermaid diagrams, one file per part. GitHub, VS Code (Mermaid extension) and Cla
 - [gateway (Go + Gin)](02-gateway.md)
 - [auth-profile (Spring Boot)](03-auth-profile.md)
 - [puzzles (Go + Gin)](04-puzzles.md)
-- [learn (Go + Gin)](05-learn.md)
+- [Learn (in the app, not a service)](05-learn.md)
 - [games (Go)](06-games.md)
 - [analysis (Go + Gin)](07-analysis.md)
 - [Champion bots (in the app, not a service)](08-bots.md)

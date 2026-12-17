@@ -15,7 +15,6 @@ flowchart TB
       GW["gateway :8080"]
       S1["auth-profile"]
       S2["puzzles"]
-      S3["learn"]
       S4["games"]
       S5["analysis"]
       S7["review"]
@@ -27,10 +26,10 @@ flowchart TB
     end
   end
   DESK -->|"http://localhost:8080"| GW
-  GW --> S1 & S2 & S3 & S4 & S5 & S7
+  GW --> S1 & S2 & S4 & S5 & S7
   S1 --> MH
   class DESK cli
-  class GW,S1,S2,S3,S4,S5,S7,OBS svc
+  class GW,S1,S2,S4,S5,S7,OBS svc
   class PG,RD db
   class MQ mq
 ```
