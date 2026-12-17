@@ -1,9 +1,54 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULTS, GLIDE_MS, HIGHLIGHT_COLOURS, HIGHLIGHT_NAMES, fromRows, withMyName } from "./settings";
+import {
+  ARROW_STYLES,
+  BOARD_THEMES,
+  DEFAULTS,
+  ENGINE_DEPTHS,
+  ENGINE_LOADS,
+  GLIDE_MS,
+  HIGHLIGHT_COLOURS,
+  HIGHLIGHT_NAMES,
+  PAGE_SIZES,
+  PIECE_SETS,
+  PIECE_SPEEDS,
+  fromRows,
+  withMyName,
+} from "./settings";
+
+// The Rust core stores only the keys and values it knows; one missing there is never kept.
+import rust from "../../src-tauri/src/db/settings.rs?raw";
+import here from "./settings.ts?raw";
+
+describe("the settings the Rust core accepts", () => {
+  it("include every key this file saves", () => {
+    const keys = [...here.matchAll(/save\("([a-z_]+)"/g), ...here.matchAll(/: "(board_[a-z_]+)",/g)].map((m) => m[1]);
+    expect(keys.length).toBeGreaterThan(15);
+    for (const key of keys) expect(rust, key).toMatch(new RegExp(`\\(\\s*"${key}",`));
+  });
+
+  it("include every value the app offers", () => {
+    const values = [
+      ...BOARD_THEMES,
+      ...PIECE_SETS,
+      ...ENGINE_DEPTHS.map(String),
+      ...ENGINE_LOADS,
+      ...PIECE_SPEEDS,
+      ...ARROW_STYLES,
+      ...HIGHLIGHT_COLOURS,
+      ...PAGE_SIZES,
+    ];
+    for (const value of values) expect(rust, value).toContain(`"${value}"`);
+  });
+});
 
 describe("saved settings", () => {
   it("fall back to the defaults on a new machine", () => {
     expect(fromRows({})).toEqual(DEFAULTS);
+  });
+
+  it("keep the full screen choice for the next start", () => {
+    expect(fromRows({ window_fullscreen: "on" }).fullscreen).toBe(true);
+    expect(fromRows({ window_fullscreen: "off" }).fullscreen).toBe(false);
   });
 
   it("read the stored rows and ignore what this version does not know", () => {
