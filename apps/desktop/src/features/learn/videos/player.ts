@@ -68,11 +68,15 @@ export function report(data: unknown) {
   else if (m.kind === "error") usePlayer.setState({ error: num(m.code, 0) });
   else if (m.kind === "state") {
     const now = usePlayer.getState();
+    const state = num(m.state, now.state);
+    // A video opened at a place reports 0 until it plays: that 0 is not where it is, and saving it
+    // lost the place left.
+    const time = num(m.time, now.time);
     usePlayer.setState({
       ready: true,
-      time: num(m.time, now.time),
+      time: time === 0 && state !== 1 ? now.time : time,
       duration: num(m.duration, now.duration),
-      state: num(m.state, now.state),
+      state,
       rate: num(m.rate, now.rate),
       rates:
         Array.isArray(m.rates) && m.rates.length
