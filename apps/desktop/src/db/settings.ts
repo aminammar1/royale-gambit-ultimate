@@ -125,6 +125,8 @@ type SettingsState = {
   /** The nav is narrowed to its icons (the button at its top, or Ctrl+B). */
   navCollapsed: boolean;
   pageSize: PageSize;
+  /** The window fills the screen, from the next start too (Settings, or F11). */
+  fullscreen: boolean;
 };
 
 export const DEFAULTS: Omit<SettingsState, "loaded"> = {
@@ -145,6 +147,7 @@ export const DEFAULTS: Omit<SettingsState, "loaded"> = {
   reviewed: {},
   navCollapsed: false,
   pageSize: "auto",
+  fullscreen: false,
 };
 
 export const useSettings = create<SettingsState>(() => ({ loaded: false, ...DEFAULTS }));
@@ -221,6 +224,7 @@ export function fromRows(rows: Record<string, string>): Omit<SettingsState, "loa
     reviewed: reviewedOf(rows.reviewed_games),
     navCollapsed: rows.nav_collapsed === "on",
     pageSize: PAGE_SIZES.find((p) => p === rows.page_size) ?? DEFAULTS.pageSize,
+    fullscreen: rows.window_fullscreen === "on",
   };
 }
 
@@ -253,6 +257,12 @@ export const settingsDb = {
   setNavCollapsed: (collapsed: boolean) => {
     useSettings.setState({ navCollapsed: collapsed });
     void save("nav_collapsed", collapsed ? "on" : "off");
+  },
+  /** Saved for the next start (the Rust core opens the window so) and applied to the window now. */
+  setFullscreen: (on: boolean) => {
+    useSettings.setState({ fullscreen: on });
+    void save("window_fullscreen", on ? "on" : "off");
+    invoke("window_fullscreen", { on }).catch((error: unknown) => console.warn("full screen did not change", error));
   },
   setPageSize: (size: PageSize) => {
     useSettings.setState({ pageSize: size });

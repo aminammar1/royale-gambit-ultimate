@@ -49,14 +49,30 @@ fn apply_zoom(window: &tauri::WebviewWindow) {
     }
 }
 
-/// Opens maximized where the opening size would not fit the screen, so no edge is cut off. The
+/// Settings, Window: the player chose to open the app in full screen (`window_fullscreen`).
+fn opens_fullscreen(app: &tauri::App) -> bool {
+    app.try_state::<db::Database>()
+        .and_then(|db| db::settings::all(&db).ok())
+        .is_some_and(|rows| rows.get("window_fullscreen").is_some_and(|v| v == "on"))
+}
+
+/// Settings, Window: full screen on or off, now; the choice itself is saved with `settings_set`.
+#[tauri::command]
+fn window_fullscreen(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
+    window.set_fullscreen(on).map_err(|e| e.to_string())
+}
+
+/// Opens in full screen when the player chose it, else maximized where the opening size would
+/// not fit the screen, so no edge is cut off. The
 /// window starts hidden (`tauri.conf.json`) and is shown once sized, so the page is never laid out
 /// for a window taller than the screen (WebView2 at 125% or 150% scale).
 fn fit_window(app: &tauri::App) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
-    if let Ok(Some(monitor)) = window.current_monitor() {
+    if opens_fullscreen(app) {
+        let _ = window.set_fullscreen(true);
+    } else if let Ok(Some(monitor)) = window.current_monitor() {
         let area = monitor
             .work_area()
             .size
@@ -137,6 +153,7 @@ pub fn run() {
             books::book_take_dropped,
             video::video_player_url,
             video::video_open,
+            window_fullscreen,
             engine::commands::engine_analyse,
             engine::commands::engine_stop,
         ]);

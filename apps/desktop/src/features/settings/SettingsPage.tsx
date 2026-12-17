@@ -48,6 +48,7 @@ export function SettingsPage() {
   const identities = useIdentities((s) => s.list);
   const boardTheme = useSettings((s) => s.boardTheme);
   const pageSize = useSettings((s) => s.pageSize);
+  const fullscreen = useSettings((s) => s.fullscreen);
   return (
     <>
       <Masthead
@@ -91,6 +92,23 @@ export function SettingsPage() {
                 <Link to="/settings/board" className="label border border-ink-2 px-3 py-1 text-ink hover:border-ink">
                   {BOARD_THEME_NAMES[boardTheme]} · change
                 </Link>
+              </dd>
+            </div>
+            <div className="flex items-center justify-between border-b border-rule py-3">
+              <dt className="label text-ink">
+                Full screen <span className="ml-1 font-mono text-[0.6875rem] text-ink-2 normal-case">F11</span>
+              </dt>
+              <dd>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={fullscreen}
+                  title="The app fills the screen, and opens so next time"
+                  onClick={() => settingsDb.setFullscreen(!fullscreen)}
+                  className="label border border-ink-2 px-3 py-1 text-ink hover:border-ink"
+                >
+                  {fullscreen ? "On" : "Off"}
+                </button>
               </dd>
             </div>
             <div className="flex items-center justify-between gap-4 border-b border-rule py-3">
