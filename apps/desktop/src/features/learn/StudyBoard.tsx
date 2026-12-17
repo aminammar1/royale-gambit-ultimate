@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { playBoardSound, soundFor } from "../../audio/boardSounds";
 import {
@@ -45,8 +45,11 @@ export function StudyBoard({
   cursor,
   onShow,
   onMoved,
+  analysisInHeader = false,
 }: {
-  title: string;
+  title: ReactNode;
+  /** Analysis as a link beside Paste FEN and Flip, for a column with buttons of its own below. */
+  analysisInHeader?: boolean;
   game: Game;
   cursor: number;
   onShow: (game: Game, cursor: number) => void;
@@ -90,6 +93,7 @@ export function StudyBoard({
     setFenText("");
     onShow(r.game, r.game.plies.length);
   };
+  const toAnalysis = () => navigate("/analyze", { state: { pgn: toPgn(game), ply: cursor } });
   const moves = numberedMoves(
     game.startFen,
     game.plies.map((p) => p.san),
@@ -100,6 +104,11 @@ export function StudyBoard({
       <div className="flex items-baseline justify-between gap-3 pb-2">
         <span className="label text-ink-2">{title}</span>
         <span className="flex gap-4">
+          {analysisInHeader ? (
+            <button type="button" className="label border-b border-ink text-ink" onClick={toAnalysis}>
+              Analysis
+            </button>
+          ) : null}
           <button
             type="button"
             className="label border-b border-ink text-ink"
@@ -172,9 +181,11 @@ export function StudyBoard({
           ))}
         </p>
       </div>
-      <Button className="mt-2.5" onClick={() => navigate("/analyze", { state: { pgn: toPgn(game), ply: cursor } })}>
-        Open this position in Analysis
-      </Button>
+      {analysisInHeader ? null : (
+        <Button className="mt-2.5" onClick={toAnalysis}>
+          Open this position in Analysis
+        </Button>
+      )}
     </>
   );
 }

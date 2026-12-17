@@ -95,3 +95,22 @@
     animation: none;
   }
 }
+
+/* The corner of the right-hand page, lifted: a click turns the page (design canvas, Book · open).
+   Its shading is part of the approved page-curl gradient. */
+.book-corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 2.875rem;
+  height: 2.875rem;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  background: linear-gradient(135deg, transparent 50%, var(--paper-2) 50%, var(--rule) 72%, var(--paper) 100%);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+.book-corner:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}

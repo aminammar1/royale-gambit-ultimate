@@ -13,7 +13,7 @@ import { newGame, toPgn, type Game } from "../../../chess/game";
 import { booksDb, useBooks, type Book, type BookPosition } from "../../../db/books";
 import { Button } from "../../../ui/Button";
 import { LearnMasthead } from "../LearnMasthead";
-import { BOARD_COLUMN, gameOf, positionLabel, StudyBoard } from "../StudyBoard";
+import { gameOf, positionLabel, StudyBoard } from "../StudyBoard";
 import "./book.css";
 import { aspectOf, openPdf, pageCanvas, type Pdf } from "./pdf";
 import { nextPage, pagesText, previousPage, spreadOf, turnOf, type Spread } from "./spread";
@@ -26,7 +26,9 @@ const onResize = (change: () => void) => {
   return () => window.removeEventListener("resize", change);
 };
 /** Below this width the book shows one page at a time, whatever was chosen. */
-const TWO_PAGES_FROM = 640;
+const TWO_PAGES_FROM = 480;
+/** The board's column (design canvas, Book · open: 402 px), and how far the divider moves it. */
+const BOARD_PX = { start: 400, min: 320, max: 640 };
 
 const dayOf = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
@@ -211,7 +213,7 @@ function Reader({ book }: { book: Book }) {
   const [turn, setTurn] = useState<Turn>();
   const [goTo, setGoTo] = useState<string>();
   const [width, setWidth] = useState(0);
-  const [share, setShare] = useState(0.62);
+  const [boardPx, setBoardPx] = useState(BOARD_PX.start);
   const [boardSide, setBoardSide] = useState<"left" | "right">("right");
   const [game, setGame] = useState<Game>(() => newGame());
   const [cursor, setCursor] = useState(0);
@@ -342,7 +344,7 @@ function Reader({ book }: { book: Book }) {
   const drag = (e: React.PointerEvent<HTMLButtonElement>) => {
     const r = split.current?.getBoundingClientRect();
     if (!r || !(e.buttons & 1)) return;
-    setShare(Math.min(0.75, Math.max(0.35, (r.right - e.clientX) / r.width)));
+    setBoardPx(Math.min(BOARD_PX.max, Math.max(BOARD_PX.min, Math.round(r.right - e.clientX))));
   };
 
   const under = turn ? turnOf(turn.from, turn.to, turn.forward).under : spread;
@@ -371,16 +373,15 @@ function Reader({ book }: { book: Book }) {
           {openError ? <p className="mt-2 font-body text-accent">✗ {openError}</p> : null}
         </div>
       ) : (
-        // The board on the left, the book on the right; stacked, the book comes first.
-        <div ref={split} className="mt-4 flex flex-row-reverse pb-6 max-[1023px]:flex-col max-[1023px]:gap-6">
-          <section
-            aria-label="The book"
-            className="flex min-w-0 flex-col items-center"
-            style={{ flex: `${share} 1 0` }}
-          >
+        // The book on the left, the board in a column of its own on the right (design canvas, Book · open).
+        <div ref={split} className="mt-4 flex pb-6 max-[1023px]:flex-col max-[1023px]:gap-8">
+          <section aria-label="The book" className="flex min-w-0 flex-1 flex-col items-center">
             <div ref={box} className={`w-full ${zoom > 1 ? "overflow-auto" : ""}`}>
               {doc ? (
-                <div className="book-spread relative mx-auto" style={{ width: spreadWidth, height: pageHeight }}>
+                <div
+                  className="book-spread relative mx-auto box-content border border-rule"
+                  style={{ width: spreadWidth, height: pageHeight }}
+                >
                   {two ? (
                     <div className="absolute top-0 left-0">
                       <PageView pdf={doc.pdf} n={under.left} width={pageWidth} height={pageHeight} />
@@ -419,12 +420,15 @@ function Reader({ book }: { book: Book }) {
                   {two ? (
                     <span aria-hidden className="absolute inset-y-0 w-px bg-rule" style={{ left: pageWidth }} />
                   ) : null}
+                  {turn || nextPage(page, pages, two) === undefined ? null : (
+                    <button type="button" aria-label="Turn the page" onClick={next} className="book-corner" />
+                  )}
                 </div>
               ) : (
                 <p className="py-16 text-center font-body text-ink-2 italic">Opening {book.name}…</p>
               )}
             </div>
-            <div className="mt-3 flex w-full max-w-[44rem] items-center gap-3">
+            <div className="mt-3.5 flex w-full items-center gap-3.5" style={{ maxWidth: Math.max(spreadWidth, 320) }}>
               <Button onClick={previous} disabled={!doc || previousPage(page, pages, two) === undefined}>
                 ‹ Previous
               </Button>
@@ -441,7 +445,10 @@ function Reader({ book }: { book: Book }) {
                 Next page ›
               </Button>
             </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div
+              className="mt-3 flex w-full flex-wrap items-center gap-x-5 gap-y-2"
+              style={{ maxWidth: Math.max(spreadWidth, 320) }}
+            >
               <span className="label text-ink-2">Show</span>
               {(["Two pages", "One page"] as const).map((label, i) => (
                 <button
@@ -456,7 +463,7 @@ function Reader({ book }: { book: Book }) {
                   {label}
                 </button>
               ))}
-              <span className="label ml-3 text-ink-2">Zoom</span>
+              <span className="label ml-auto text-ink-2">Zoom</span>
               <span className="flex items-center gap-1 font-mono text-[length:var(--text-sm)]">
                 <button
                   type="button"
@@ -481,11 +488,11 @@ function Reader({ book }: { book: Book }) {
                 </button>
               </span>
               {goTo === undefined ? (
-                <button type="button" className="label ml-3 border-b border-ink text-ink" onClick={() => setGoTo("")}>
+                <button type="button" className="label border-b border-ink text-ink" onClick={() => setGoTo("")}>
                   Go to page…
                 </button>
               ) : (
-                <form onSubmit={submitGoTo} className="ml-3 flex items-center gap-2">
+                <form onSubmit={submitGoTo} className="flex items-center gap-2">
                   <input
                     autoFocus
                     aria-label={`Page, 1 to ${pages}`}
@@ -506,38 +513,52 @@ function Reader({ book }: { book: Book }) {
               role="separator"
               aria-orientation="vertical"
               aria-label="Drag to share the room between the book and the board"
-              aria-valuenow={Math.round(share * 100)}
-              aria-valuemin={35}
-              aria-valuemax={75}
+              aria-valuenow={boardPx}
+              aria-valuemin={BOARD_PX.min}
+              aria-valuemax={BOARD_PX.max}
               onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
               onPointerMove={drag}
               onKeyDown={(e) => {
-                // The book is on the right: the divider moving left gives it room.
-                if (e.key === "ArrowLeft") setShare((s) => Math.min(0.75, s + 0.03));
-                if (e.key === "ArrowRight") setShare((s) => Math.max(0.35, s - 0.03));
+                // The board is on the right: the divider moving left widens it.
+                if (e.key === "ArrowLeft") setBoardPx((w) => Math.min(BOARD_PX.max, w + 20));
+                if (e.key === "ArrowRight") setBoardPx((w) => Math.max(BOARD_PX.min, w - 20));
               }}
               className="relative h-11 w-3.5 cursor-col-resize self-center rounded-[var(--radius)] border border-ink-2 bg-paper"
             />
           </div>
-          <section aria-label="Your board" className="flex min-w-[16rem] flex-col" style={{ flex: `${1 - share} 1 0` }}>
-            <div className={BOARD_COLUMN}>
-              {two && spread.left && spread.right ? (
-                <div className="mb-1 flex gap-3" role="group" aria-label="The page the board goes with">
-                  {(["left", "right"] as const).map((side) => (
-                    <button
-                      key={side}
-                      type="button"
-                      aria-pressed={boardSide === side}
-                      onClick={() => setBoardSide(side)}
-                      className={`label border-b ${boardSide === side ? "border-ink text-ink" : "border-transparent text-ink-2"}`}
-                    >
-                      Page {spread[side]}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <StudyBoard title={`Board for page ${boardPage}`} game={game} cursor={cursor} onShow={showBoard} />
-              <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <section
+            aria-label="Your board"
+            className="flex shrink-0 flex-col max-[1023px]:mx-auto max-[1023px]:w-full max-[1023px]:max-w-[32rem]"
+            style={{ flexBasis: boardPx }}
+          >
+            <div className="flex flex-col">
+              <StudyBoard
+                analysisInHeader
+                title={
+                  two && spread.left && spread.right ? (
+                    <span className="flex items-baseline gap-2" role="group" aria-label="The page the board goes with">
+                      Board for page
+                      {(["left", "right"] as const).map((side) => (
+                        <button
+                          key={side}
+                          type="button"
+                          aria-pressed={boardSide === side}
+                          onClick={() => setBoardSide(side)}
+                          className={`border-b ${boardSide === side ? "border-ink text-ink" : "border-transparent text-ink-2 hover:text-ink"}`}
+                        >
+                          {spread[side]}
+                        </button>
+                      ))}
+                    </span>
+                  ) : (
+                    `Board for page ${boardPage}`
+                  )
+                }
+                game={game}
+                cursor={cursor}
+                onShow={showBoard}
+              />
+              <div className="mt-2.5 grid grid-cols-[1fr_auto] gap-2">
                 <Button variant="primary" onClick={savePosition}>
                   Save to page {boardPage}
                 </Button>
