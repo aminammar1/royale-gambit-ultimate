@@ -35,6 +35,49 @@ Stockfish 19 comes inside the app on every system. You don't need to install it.
 
 ---
 
+## New in 1.5
+
+Version 1.5 brings three releases at once: the world champions (1.3), Learn (1.4) and your coach (1.5).
+
+### Play the world champions
+Ten world champions, from Tal to Sindarov, each as a kid and at his peak: twenty bots. Each opens with his own repertoire, then plays at his rating on the Stockfish inside the app, so they work offline. Take back, offer a draw or resign as in any game, and review it in one click.
+
+<table><tr>
+<td width="50%"><img alt="The champions page, Day Edition" src="docs/screenshots/champions-day.webp"></td>
+<td width="50%"><img alt="A game against Bobby Fischer at 13, Night Edition" src="docs/screenshots/champion-game-night.webp"></td>
+</tr></table>
+
+### Learn
+**The Path** takes a beginner from the board to simple endgames: nine chapters, 35 lessons, each a few steps on the board and then practice puzzles. Your place is kept, and nothing is locked.
+
+<table><tr>
+<td width="50%"><img alt="The Path, Day Edition" src="docs/screenshots/learn-day.webp"></td>
+<td width="50%"><img alt="A lesson on forks, Night Edition" src="docs/screenshots/lesson-night.webp"></td>
+</tr></table>
+
+**Videos** play a YouTube video or live stream beside a board of your own; save moments, and the board follows them as the video plays. **Books** open a chess book you have as a PDF beside a board, with a page turn and a position kept for each page.
+
+<table><tr>
+<td width="50%"><img alt="Carlsen against Niemann at the 2024 World Blitz, beside the same position" src="docs/screenshots/videos-day.webp"></td>
+<td width="50%"><img alt="Capablanca's Chess Fundamentals beside its board" src="docs/screenshots/books-day.webp"></td>
+</tr></table>
+
+### Your coach
+Pick one of six mascots, one per piece, and give it a name. On Game Review it comments on the key moments: praise for good moves, a warning and the better idea for mistakes. Choose its colour, an accessory and when it speaks in Settings › Coach, or switch it off.
+
+<table><tr>
+<td width="50%"><img alt="The coach on Game Review, Night Edition" src="docs/screenshots/review-coach-night.webp"></td>
+<td width="50%"><img alt="Settings › Coach, Day Edition" src="docs/screenshots/coach-settings-day.webp"></td>
+</tr></table>
+
+### Also new
+- **Puzzles that climb:** each rated puzzle solved first try aims 50 points higher, up to 1000 above your rating; a miss, a hint or the solution takes it back 100. Storm and Rush start harder too, and offline practice climbs the same way.
+- **Delete account:** Settings › Accounts & sync removes your account from every server, then from this computer.
+- **Full screen:** a setting, or F11 on any page.
+- **Settings kept:** every setting you change now comes back after a restart.
+
+---
+
 ## What it does
 
 | | |
@@ -42,11 +85,8 @@ Stockfish 19 comes inside the app on every system. You don't need to install it.
 | **The front page**: the day's quote from a world champion, quick ways into each section, the daily puzzle as a chess column, and your recent games with both accuracies. | ![The front page, Night Edition](docs/screenshots/home-night.webp) |
 | **Analysis** with Stockfish 19 running on your computer: best move, the top three lines, an eval bar and arrows on the board. It works offline. **Live accuracy** grades every move as it is played or pasted, with both players' accuracy and an eval graph. | ![Analysis, Day Edition](docs/screenshots/analysis-day.webp) |
 | **Game review**: accuracy for each side, a game rating, the opening, accuracy by phase, key moments, and every move classed from Brilliant to Blunder. With no connection, the game is reviewed on your computer instead. | ![Game review](docs/screenshots/review-day.webp) |
-| **Your coach** *(new in 1.5)*: pick one of six mascots, one per piece, give it a name, and it comments on the key moments of your reviewed games: praise for good moves, a warning and the better idea for mistakes. Dress it or switch it off in Settings › Coach. | ![The coach on Game Review, Night Edition](docs/screenshots/review-coach-night.webp) |
 | **Play** at one board: clocks from bullet to classical, Chess960, odds games, positions you set up yourself, players kept on this computer with their own Elo ratings, and every finished game saved. | ![Play setup](docs/screenshots/play-day.webp) |
-| **World champions** *(new in 1.3)*: play ten world champions, from Tal to Sindarov, each as a kid and at his peak. Each opens with his own repertoire, then plays at his rating on the Stockfish inside the app, offline. | ![A game against Fischer, Day Edition](docs/screenshots/champion-game-day.webp) |
 | **Puzzles**: rated puzzles that climb with you as you solve them, a daily puzzle and its calendar, Storm, Rush, a ladder of twelve levels and themes. A starter pack works offline. | ![Puzzles, Night Edition](docs/screenshots/puzzles-night.webp) |
-| **Learn** *(new in 1.4)*: **the Path**, 35 lessons from the board to simple endgames, each with practice puzzles; **Videos**, a YouTube video or live stream beside a board of your own, with saved moments; **Books**, your own PDF beside a board, with a page turn and a position kept for each page. | ![Videos, Day Edition](docs/screenshots/videos-day.webp) |
 | **Library**: import your games from Lichess, Chess.com or over-the-board tournaments, plus PGN files of up to 300 MB, and search them all. A player's card shows their record and the openings they play with each colour. | ![The archive, Night Edition](docs/screenshots/library-night.webp) |
 | **Your player card**: pick your country and a username. No email or password is needed to start, and the card stays on your computer. | ![Registration](docs/screenshots/register-day.webp) |
 | **Sign in** with an emailed code or with your Lichess account, or play without an account. Beside the form: every undisputed world champion. | ![Sign in, Night Edition](docs/screenshots/signin-night.webp) |
@@ -55,8 +95,6 @@ Stockfish 19 comes inside the app on every system. You don't need to install it.
 **Also in the app:**
 - **Opening explorer:** masters' games, the Lichess database and your own games.
 - **Profile:** your ratings, the rating history and your reviewed games over time.
-- **Your account:** delete it from Settings at any time; it is removed from every server.
-- **Full screen:** a setting, or F11 on any page.
 - **Board themes and piece sets:** twelve boards, nine piece sets (two in 3D), arrows and highlights in your colours, soft board sounds.
 
 ### Works offline
@@ -221,7 +259,8 @@ Royale Gambit Ultimate is free software under the **GNU General Public License v
 - **Puzzles:** the Lichess puzzle database, CC0.
 - **Opening names:** [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), CC0.
 - **Over-the-board games:** the Lichess broadcast database, CC BY-SA 4.0.
-- **The video in the Learn screenshot:** Take Take Take on YouTube, played through YouTube's embed.
+- **The book in the Books screenshot:** J. R. Capablanca, *Chess Fundamentals* (1921), public domain, from [Project Gutenberg](https://www.gutenberg.org/ebooks/33870).
+- **The video in the Videos screenshot:** Take Take Take on YouTube, played through YouTube's embed.
 - **Fonts:** Playfair Display, Source Serif 4 and IBM Plex, all under the SIL Open Font License.
 - **Board sounds:** CC0. Credits in `apps/desktop/src/assets/sounds/CREDITS.md`.
 - **Piece sets:** credited in `apps/desktop/src/assets/pieces/CREDITS.md`.
