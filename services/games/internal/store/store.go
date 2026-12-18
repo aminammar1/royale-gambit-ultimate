@@ -182,6 +182,18 @@ func (s *Store) SaveGames(ctx context.Context, owner uuid.UUID, source string, j
 func (s *Store) save(ctx context.Context, owner uuid.UUID, source string, jobID, collection *uuid.UUID, games []*pgn.Game) (SaveResult, error) {
 	var res SaveResult
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// An import's games go in only while its job is there: a deleted account's job is
+		// deleted first (DeleteUser), and that waits on this lock for a batch already going in.
+		if jobID != nil {
+			var there bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM import_jobs WHERE id = $1 FOR KEY SHARE)`,
+				*jobID).Scan(&there); err != nil {
+				return err
+			}
+			if !there {
+				return nil
+			}
+		}
 		// The database stays until these games are in: its deletion waits on this lock.
 		if collection != nil {
 			var mine bool
@@ -754,6 +766,42 @@ func (s *Store) deleteWhere(ctx context.Context, owner uuid.UUID, where string, 
 			return total, nil
 		}
 	}
+}
+
+// DeleteUser deletes everything kept for a user whose account was deleted (user.deleted): their
+// imports first (an import running stops saving), then their games with their explorer index, a
+// batch a transaction, their databases, and the explorer games they opened. Deleting again
+// deletes nothing.
+func (s *Store) DeleteUser(ctx context.Context, user uuid.UUID) (int, error) {
+	if _, err := s.pool.Exec(ctx, `DELETE FROM import_jobs WHERE owner_id = $1`, user); err != nil {
+		return 0, err
+	}
+	total := 0
+	for {
+		// game_positions goes with its games (ON DELETE CASCADE).
+		tag, err := s.pool.Exec(ctx, `DELETE FROM games WHERE id IN (
+			SELECT id FROM games WHERE owner_id = $1 LIMIT `+fmt.Sprint(deleteBatch)+`)`, user)
+		if err != nil {
+			return total, err
+		}
+		total += int(tag.RowsAffected())
+		if tag.RowsAffected() < deleteBatch {
+			break
+		}
+	}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		for _, q := range []string{
+			`DELETE FROM position_moves WHERE owner_id = $1`,
+			`DELETE FROM collections WHERE owner_id = $1`,
+			`DELETE FROM game_views WHERE viewer = $1`,
+		} {
+			if _, err := tx.Exec(ctx, q, user); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return total, err
 }
 
 // Storage is the size of an owner's library (contract: Storage).

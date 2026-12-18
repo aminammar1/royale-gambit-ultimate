@@ -191,3 +191,17 @@ def handler(engine: AsyncEngine, client: httpx2.AsyncClient, chunk: int) -> brok
             raise exc
 
     return handle
+
+
+USERS_QUEUE = "review.users"
+
+
+def user_deleted(engine: AsyncEngine) -> broker.Handler:
+    """user.deleted (contracts/events/user.deleted.schema.json): the user's reviews go."""
+
+    async def handle(data: dict[str, Any], tries: int) -> None:
+        user_id = uuid.UUID(str(data["user_id"]))
+        deleted = await store.delete_user(engine, user_id)
+        log.info("user deleted", extra={"fields": {"user_id": str(user_id), "reviews": deleted}})
+
+    return handle

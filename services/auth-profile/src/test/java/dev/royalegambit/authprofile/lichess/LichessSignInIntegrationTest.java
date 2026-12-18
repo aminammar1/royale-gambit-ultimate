@@ -246,6 +246,23 @@ class LichessSignInIntegrationTest {
 	}
 
 	@Test
+	void aDeletedAccountSignsInAgainAsANewEmptyAccount() {
+		String name = lichessName();
+		JsonNode first = this.http.body(signIn(name));
+		String token = first.get("access_token").asString();
+		assertThat(this.http.send("DELETE", "/v1/account", null, token).statusCode()).isEqualTo(204);
+		assertThat(this.jdbc.sql("SELECT count(*) FROM identities WHERE provider = 'lichess' AND user_id = :id")
+			.param("id", UUID.fromString(first.get("user_id").asString()))
+			.query(Integer.class)
+			.single()).isZero();
+
+		JsonNode again = this.http.body(signIn(name));
+		assertThat(again.get("user_id")).isNotEqualTo(first.get("user_id"));
+		assertThat(registrations(again.get("user_id").asString())).isEqualTo(1);
+		this.http.problem(this.http.get("/v1/profile", again.get("access_token").asString()), 404);
+	}
+
+	@Test
 	void theLastWayIntoAnAccountCannotBeUnlinked() {
 		String token = this.http.body(signIn(lichessName())).get("access_token").asString();
 		assertThat(type(unlink(token), 409)).isEqualTo(PROBLEMS + "last-identity");

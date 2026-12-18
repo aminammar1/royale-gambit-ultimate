@@ -313,6 +313,16 @@ async def fail(engine: AsyncEngine, review_id: uuid.UUID, error: str) -> None:
         )
 
 
+async def delete_user(engine: AsyncEngine, user_id: uuid.UUID) -> int:
+    """Every review the user asked for (user.deleted); a job still running finds its row gone
+    and stops. Deleting again deletes nothing."""
+    async with engine.begin() as conn:
+        result = await conn.execute(
+            text("DELETE FROM reviews WHERE user_id = :user"), {"user": user_id}
+        )
+        return result.rowcount
+
+
 async def unpublished(engine: AsyncEngine, limit: int) -> list[tuple[uuid.UUID, str, Any]]:
     async with engine.connect() as conn:
         rows = await conn.execute(

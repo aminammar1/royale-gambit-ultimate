@@ -1,12 +1,14 @@
 package dev.royalegambit.authprofile.web;
 
 import java.net.URI;
+import java.sql.SQLException;
 
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -67,6 +69,23 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
 	ResponseEntity<Object> forbidden(AccessDeniedException ex, WebRequest request) {
 		ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "this account cannot do that");
 		return handleExceptionInternal(ex, body, new HttpHeaders(), HttpStatus.FORBIDDEN, request);
+	}
+
+	/**
+	 * A write that names a user who is no longer there: the account was deleted while one
+	 * of its access tokens (good for 15 minutes) was still about. The token is stale, so
+	 * 401.
+	 */
+	@ExceptionHandler(DataIntegrityViolationException.class)
+	ResponseEntity<Object> integrity(DataIntegrityViolationException ex, WebRequest request) {
+		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+			if (cause instanceof SQLException sql && "23503".equals(sql.getSQLState())) {
+				ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
+						"this account no longer exists");
+				return handleExceptionInternal(ex, body, new HttpHeaders(), HttpStatus.UNAUTHORIZED, request);
+			}
+		}
+		return unexpected(ex, request);
 	}
 
 	@ExceptionHandler(Exception.class)

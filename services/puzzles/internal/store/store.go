@@ -203,6 +203,23 @@ func (s *Store) Run(ctx context.Context, n int) ([]puzzle.Puzzle, error) {
 	return out, nil
 }
 
+// DeleteUser deletes everything kept for a user whose account was deleted (user.deleted): their
+// rating, first attempts and runs. Deleting again deletes nothing.
+func (s *Store) DeleteUser(ctx context.Context, user uuid.UUID) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		for _, q := range []string{
+			`DELETE FROM attempts WHERE user_id = $1`,
+			`DELETE FROM runs WHERE user_id = $1`,
+			`DELETE FROM ratings WHERE user_id = $1`,
+		} {
+			if _, err := tx.Exec(ctx, q, user); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // RunScore is a finished run, as the app files it.
 type RunScore struct {
 	ID                                     uuid.UUID

@@ -323,6 +323,42 @@ def test_completed_event_published_once(stack: tuple[TestClient, Analysis, Setti
     assert len(events[0]["trace_id"]) == 32
 
 
+def test_a_deleted_account_loses_its_reviews(stack: tuple[TestClient, Analysis, Settings]) -> None:
+    client, _, settings = stack
+    gone, kept = uuid.uuid4(), uuid.uuid4()
+    mine = client.post("/v1/reviews", json={"pgn": pgn(case("greek-gift"))}, headers=auth(gone))
+    theirs = client.post("/v1/reviews", json={"pgn": pgn(case("greek-gift"))}, headers=auth(kept))
+    assert mine.status_code in (200, 202) and theirs.status_code in (200, 202)
+
+    async def announce() -> None:
+        conn = await aio_pika.connect(settings.rabbitmq_url)
+        channel = await conn.channel()
+        exchange = await channel.get_exchange("rg.events")
+        data = {"user_id": str(gone), "deleted_at": "2026-12-18T10:00:00+00:00"}
+        envelope = {
+            "id": str(uuid.uuid4()),
+            "type": "user.deleted",
+            "occurred_at": "2026-12-18T10:00:00+00:00",
+            "trace_id": "0" * 32,
+            "data": data,
+        }
+        # Twice: at-least-once delivery, and the second finds nothing to delete.
+        for _ in range(2):
+            await exchange.publish(
+                aio_pika.Message(json.dumps(envelope).encode()), routing_key="user.deleted"
+            )
+        await conn.close()
+
+    asyncio.run(announce())
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        if client.get(f"/v1/reviews/{mine.json()['id']}", headers=auth(gone)).status_code == 404:
+            break
+        time.sleep(0.1)
+    assert client.get(f"/v1/reviews/{mine.json()['id']}", headers=auth(gone)).status_code == 404
+    assert client.get(f"/v1/reviews/{theirs.json()['id']}", headers=auth(kept)).status_code == 200
+
+
 @pytest.mark.parametrize(
     ("tc", "speed"),
     [

@@ -82,6 +82,8 @@ func Build(u Upstreams) Table {
 		{Prefix: "/v1/auth/lichess", Upstream: u.AuthProfile, SignIn: true},
 		{Prefix: "/v1/auth/identities", Upstream: u.AuthProfile, Auth: Required},
 		{Prefix: "/v1/profile", Upstream: u.AuthProfile, Auth: Required},
+		// Deleting one's account: auth-profile turns guests away.
+		{Prefix: "/v1/account", Upstream: u.AuthProfile, Auth: Required},
 		// Engine time is the costliest thing we give away: a token (a guest's is fine) and the
 		// per-user rate limit, always.
 		{Prefix: "/v1/analysis", Upstream: u.Analysis, Auth: Required, Timeout: AnalysisTimeout},

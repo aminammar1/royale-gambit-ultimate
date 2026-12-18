@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://royale-gambit.dev/contracts/events/user.deleted.schema.json",
+  "title": "user.deleted",
+  "description": "`data` of the event auth-profile publishes when a player deletes their account. Every consumer deletes everything it keeps for this user id; deleting again changes nothing.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["user_id", "deleted_at"],
+  "properties": {
+    "user_id": { "type": "string", "format": "uuid", "description": "The deleted user, the JWT `sub`" },
+    "deleted_at": { "type": "string", "format": "date-time" }
+  }
+}

@@ -48,11 +48,18 @@ def create_app(settings: Settings) -> FastAPI:
         app.state.broker = mq = await broker.Broker.connect(settings.rabbitmq_url)
         # Declared before anything is published: an event sent before its queue exists is lost.
         await mq.declare(worker.QUEUE, "review.requested")
+        await mq.declare(worker.USERS_QUEUE, "user.deleted")
         # analysis is called on the internal network (ARCHITECTURE.md); a batch of `chunk`
         # positions at depth 18 takes seconds, never minutes.
         # 30 s, as for every call to analysis (SERVICES.md): a chunk of 10 positions takes a few.
         client = httpx2.AsyncClient(base_url=settings.analysis_url, timeout=30)
-        tasks = [asyncio.create_task(broker.relay(engine, mq))]
+        tasks = [
+            asyncio.create_task(broker.relay(engine, mq)),
+            # Not tied to run_worker: a deleted account's reviews go whichever process hears it.
+            asyncio.create_task(
+                mq.consume(worker.USERS_QUEUE, "user.deleted", 10, worker.user_deleted(engine))
+            ),
+        ]
         if settings.run_worker:
             handle = worker.handler(engine, client, settings.chunk)
             tasks.append(

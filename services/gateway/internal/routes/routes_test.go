@@ -50,6 +50,7 @@ func TestTheTableGuardsWhatNeedsGuarding(t *testing.T) {
 		{"/v1/auth/refresh", routes.Optional, false},
 		{"/v1/auth/identities/lichess", routes.Required, false},
 		{"/v1/profile", routes.Required, false},
+		{"/v1/account", routes.Required, false},
 	}
 	for _, c := range cases {
 		r, ok := table.Match(c.path)

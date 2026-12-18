@@ -460,6 +460,33 @@ func TestNotReadyWithoutTheBroker(t *testing.T) {
 	}
 }
 
+// A deleted account (user.deleted): its rating, attempts and runs go; another player's stay.
+func TestADeletedUserStartsOver(t *testing.T) {
+	ctx := context.Background()
+	gone, kept := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	for _, u := range []uuid.UUID{gone, kept} {
+		attempt(t, u, "smp02", `{"moves":["e1e8"]}`)
+		body := fmt.Sprintf(`{"id":"%s","mode":"storm","score":5,"mistakes":1,"best_combo":2,"duration_ms":180000}`, uuid.Must(uuid.NewV7()))
+		if code := call(t, u, "POST", "/v1/puzzles/runs", body, nil); code != 200 {
+			t.Fatalf("file run: %d", code)
+		}
+	}
+	for range 2 { // at-least-once: the second finds nothing
+		if err := db.DeleteUser(ctx, gone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r, err := db.Rating(ctx, gone); err != nil || r.Rating != 1500 {
+		t.Fatalf("rating after delete: %+v %v", r, err)
+	}
+	if again := attempt(t, gone, "smp02", `{"moves":["e1e8"]}`); !again.Rated || again.RatingBefore != 1500 {
+		t.Fatalf("a deleted player's puzzle is new again: %+v", again)
+	}
+	if r, _ := db.Rating(ctx, kept); r.Rating <= 1500 {
+		t.Fatalf("another player's rating went too: %+v", r)
+	}
+}
+
 func TestModes(t *testing.T) {
 	u := uuid.Must(uuid.NewV7())
 
