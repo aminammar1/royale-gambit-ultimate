@@ -75,7 +75,7 @@ class SecurityConfig {
 				.requestMatchers("/internal/**")
 				.permitAll()
 				// Guests keep their profile on the device (ADR-15).
-				.requestMatchers("/v1/profile")
+				.requestMatchers("/v1/profile", "/v1/account")
 				.hasRole(Role.USER.name())
 				.anyRequest()
 				.authenticated())

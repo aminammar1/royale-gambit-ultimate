@@ -40,6 +40,19 @@ pub struct NewGame {
     /// change, not a new rating, so a game started before the last one's save landed cannot undo it.
     #[serde(default)]
     pub rating_change: Option<RatingChange>,
+    /// The champion bot at one side (M10), as "fischer-kid"; such a game is never rated.
+    #[serde(default)]
+    pub bot: Option<String>,
+}
+
+/// A bot's id: a champion's name in lower case, then "-kid" or "-peak".
+fn is_bot_id(id: &str) -> bool {
+    id.len() <= 32
+        && id.rsplit_once('-').is_some_and(|(name, version)| {
+            !name.is_empty()
+                && name.bytes().all(|b| b.is_ascii_lowercase())
+                && matches!(version, "kid" | "peak")
+        })
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -86,6 +99,14 @@ pub fn save(db: &Database, game: &NewGame) -> Result<i64> {
     if game.played_at <= 0 {
         return Err(invalid("playedAt", "must be a time"));
     }
+    if let Some(bot) = &game.bot {
+        if !is_bot_id(bot) {
+            return Err(invalid("bot", "not a champion bot"));
+        }
+        if game.rating_change.is_some() {
+            return Err(invalid("ratingChange", "a game against a bot is not rated"));
+        }
+    }
     let rated = match (game.rating_change, game.white_id, game.black_id) {
         (None, ..) => None,
         (Some(r), Some(w), Some(b)) if w != b => {
@@ -107,8 +128,8 @@ pub fn save(db: &Database, game: &NewGame) -> Result<i64> {
     let mut conn = db.conn()?;
     let tx = conn.transaction()?;
     tx.execute(
-        "INSERT INTO local_games (pgn, result, reason, time_control, played_at, white_id, black_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO local_games (pgn, result, reason, time_control, played_at, white_id, black_id, bot)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
             game.pgn,
             game.result,
@@ -116,7 +137,8 @@ pub fn save(db: &Database, game: &NewGame) -> Result<i64> {
             game.time_control,
             game.played_at,
             game.white_id,
-            game.black_id
+            game.black_id,
+            game.bot
         ],
     )?;
     let id = tx.last_insert_rowid();
@@ -197,6 +219,7 @@ mod tests {
             white_id: None,
             black_id: None,
             rating_change: None,
+            bot: None,
         }
     }
 
@@ -401,9 +424,56 @@ mod tests {
         refused(
             NewGame {
                 played_at: 0,
-                ..base
+                ..base.clone()
             },
             "playedAt",
+        );
+        for bot in [
+            "Fischer-kid",
+            "fischer",
+            "fischer-old",
+            "-kid",
+            "fischer-kid; DROP TABLE",
+        ] {
+            refused(
+                NewGame {
+                    bot: Some(bot.into()),
+                    ..base.clone()
+                },
+                "bot",
+            );
+        }
+    }
+
+    #[test]
+    fn a_game_against_a_bot_keeps_the_bot_and_is_never_rated() {
+        let db = Database::in_memory();
+        let id = save(
+            &db,
+            &NewGame {
+                bot: Some("fischer-kid".into()),
+                ..scholars_mate()
+            },
+        )
+        .unwrap();
+        let bot: Option<String> = db
+            .conn()
+            .unwrap()
+            .query_row("SELECT bot FROM local_games WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(bot.as_deref(), Some("fischer-kid"));
+        let rated = NewGame {
+            bot: Some("carlsen-peak".into()),
+            rating_change: Some(RatingChange {
+                white: 5,
+                black: -5,
+            }),
+            ..scholars_mate()
+        };
+        assert!(
+            matches!(save(&db, &rated), Err(DbError::Invalid { field, .. }) if field == "ratingChange")
         );
     }
 }

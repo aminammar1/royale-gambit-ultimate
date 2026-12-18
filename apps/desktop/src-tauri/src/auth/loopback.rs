@@ -114,7 +114,7 @@ async fn answer(mut stream: TcpStream, expected_state: &str) -> Option<Result<St
 
 /// The request target of the first line, read without trusting the client to be quick
 /// or small.
-async fn request_target(stream: &mut TcpStream) -> Option<String> {
+pub(crate) async fn request_target(stream: &mut TcpStream) -> Option<String> {
     let mut head = Vec::with_capacity(1024);
     let mut chunk = [0u8; 1024];
     while !head.windows(4).any(|w| w == b"\r\n\r\n") {
@@ -132,7 +132,7 @@ async fn request_target(stream: &mut TcpStream) -> Option<String> {
     }
 }
 
-fn split(target: &str) -> Option<(&str, &str)> {
+pub(crate) fn split(target: &str) -> Option<(&str, &str)> {
     if !target.starts_with('/') {
         return None;
     }

@@ -49,7 +49,14 @@ paths:
   /v1/puzzles/next:
     get:
       operationId: nextPuzzle
-      summary: A puzzle near the player's rating that they have not tried yet
+      summary: A puzzle the player has not tried yet, harder with each first-try solve
+      description: |
+        Without `max`, aimed at the player's rating plus their climb (the record's `climb`): it
+        starts at -300, rises 50 points with each first-try solve up to +1000, and a miss, a hint
+        or the solution takes it 100 points back, never under -300. If no untried puzzle is there,
+        it looks wider around that target. With `min` and
+        `max` (a ladder level), the puzzle comes from a slice of the band that rises 20 points
+        with each of the player's first-try solves in it, then from the whole band.
       parameters:
         - { name: theme, in: query, description: "Only puzzles with this Lichess theme, e.g. `fork`", schema: { type: string, pattern: "^[A-Za-z0-9]{1,40}$" } }
         - { name: min, in: query, description: "Only puzzles rated this or more (a level); with `max`, the player's rating is not used", schema: { type: integer, minimum: 0, maximum: 4000 } }
@@ -89,7 +96,10 @@ paths:
   /v1/puzzles/run:
     get:
       operationId: puzzleRun
-      summary: A ladder of puzzles for a run, rising in rating from about 600, tried before or not
+      summary: A ladder of puzzles for a run, tried before or not
+      description: |
+        Starts 400 below the player's rating (never under 1000) and rises 35 points a puzzle,
+        easiest first.
       parameters:
         - { name: count, in: query, description: "How many puzzles (default 60)", schema: { type: integer, minimum: 1, maximum: 100, default: 60 } }
       responses:
@@ -270,11 +280,12 @@ components:
         at: { type: string, format: date-time }
     Record:
       type: object
-      required: [rating, peak, streak, longest_streak, solved, failed, recent]
+      required: [rating, peak, streak, climb, longest_streak, solved, failed, recent]
       properties:
         rating: { $ref: "#/components/schemas/Rating" }
         peak: { oneOf: [{ $ref: "#/components/schemas/Dated" }, { type: "null" }], description: The highest rating after a rated attempt }
         streak: { type: integer, minimum: 0 }
+        climb: { type: integer, minimum: -300, maximum: 1000, description: "How far from the rating the next rated puzzle aims (see nextPuzzle)" }
         longest_streak: { oneOf: [{ $ref: "#/components/schemas/Dated" }, { type: "null" }] }
         solved: { type: integer, minimum: 0 }
         failed: { type: integer, minimum: 0 }

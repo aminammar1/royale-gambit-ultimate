@@ -1,9 +1,12 @@
 //! Rust core of the desktop app: `auth` holds the session and the keychain, `db` the local
-//! SQLite store, `engine` the local Stockfish.
+//! SQLite store, `engine` the local Stockfish, `video` the YouTube player page
+//! and `books` the player's own PDFs (Learn).
 
 pub mod auth;
+pub mod books;
 pub mod db;
 pub mod engine;
+pub mod video;
 
 use tauri::Manager;
 
@@ -46,7 +49,26 @@ fn apply_zoom(window: &tauri::WebviewWindow) {
     }
 }
 
-/// Opens maximized where the opening size would not fit the screen, so no edge is cut off. The
+/// Settings, Window: the player chose to open the app in full screen (`window_fullscreen`).
+fn opens_fullscreen(app: &tauri::App) -> bool {
+    app.try_state::<db::Database>()
+        .and_then(|db| db::settings::all(&db).ok())
+        .is_some_and(|rows| rows.get("window_fullscreen").is_some_and(|v| v == "on"))
+}
+
+/// Full screen on or off now (Settings), or the other way from the window's own state when `on` is
+/// absent (F11): the window manager or a video's full screen may have changed it meanwhile.
+#[tauri::command]
+fn window_fullscreen(window: tauri::WebviewWindow, on: Option<bool>) -> Result<(), String> {
+    let on = match on {
+        Some(on) => on,
+        None => !window.is_fullscreen().map_err(|e| e.to_string())?,
+    };
+    window.set_fullscreen(on).map_err(|e| e.to_string())
+}
+
+/// Opens maximized where the opening size would not fit the screen, so no edge is cut off (also
+/// once the player leaves full screen), then in full screen when the player chose it. The
 /// window starts hidden (`tauri.conf.json`) and is shown once sized, so the page is never laid out
 /// for a window taller than the screen (WebView2 at 125% or 150% scale).
 fn fit_window(app: &tauri::App) {
@@ -62,6 +84,9 @@ fn fit_window(app: &tauri::App) {
             let _ = window.maximize();
         }
     }
+    if opens_fullscreen(app) {
+        let _ = window.set_fullscreen(true);
+    }
     apply_zoom(&window);
     let _ = window.show();
 }
@@ -74,9 +99,15 @@ pub fn run() {
     );
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(session)
+        .manage(video::VideoServer::default())
+        .manage(books::Dropped::default())
         // Resized also follows a move to a screen of another scale.
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(drop) = event {
+                books::on_drag_drop(window.app_handle(), drop);
+            }
             if matches!(
                 event,
                 tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
@@ -100,8 +131,10 @@ pub fn run() {
             auth::commands::auth_lichess,
             auth::commands::auth_unlink_lichess,
             auth::commands::auth_sign_out,
+            auth::commands::auth_delete_account,
             auth::commands::auth_gateway_url,
             db::commands::profile_get,
+            db::commands::local_data_wipe,
             db::commands::profile_register,
             db::commands::profile_continue_as_guest,
             db::commands::profile_claim,
@@ -115,6 +148,20 @@ pub fn run() {
             db::commands::player_add,
             db::commands::player_update,
             db::commands::player_remove,
+            db::commands::learn_progress_list,
+            db::commands::learn_progress_save,
+            db::commands::learn_videos_list,
+            db::commands::learn_video_save,
+            db::commands::learn_video_remove,
+            db::commands::learn_books_list,
+            db::commands::learn_book_save,
+            db::commands::learn_book_remove,
+            books::book_pick,
+            books::book_bytes,
+            books::book_take_dropped,
+            video::video_player_url,
+            video::video_open,
+            window_fullscreen,
             engine::commands::engine_analyse,
             engine::commands::engine_stop,
         ]);

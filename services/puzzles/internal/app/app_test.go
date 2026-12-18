@@ -460,6 +460,61 @@ func TestNotReadyWithoutTheBroker(t *testing.T) {
 	}
 }
 
+// A deleted account (user.deleted): its rating, attempts and runs go; another player's stay.
+// The climb is kept: a solve takes it a step up, a miss only a step back.
+func TestTheClimbIsKept(t *testing.T) {
+	u := uuid.Must(uuid.NewV7())
+	climb := func() int {
+		var rec struct {
+			Climb int `json:"climb"`
+		}
+		if code := call(t, u, "GET", "/v1/puzzles/me", "", &rec); code != 200 {
+			t.Fatalf("me: %d", code)
+		}
+		return rec.Climb
+	}
+	if c := climb(); c != -300 {
+		t.Fatalf("a new player: %d", c)
+	}
+	attempt(t, u, "smp02", `{"moves":["e1e8"]}`)
+	attempt(t, u, "smp01", `{"moves":["d1d8"]}`)
+	attempt(t, u, "smp05", `{"moves":["d2d8","d1d8"]}`)
+	if c := climb(); c != -150 {
+		t.Fatalf("three solves: %d", c)
+	}
+	attempt(t, u, "smp04", `{"moves":["d5e7","e7g6"]}`) // a miss
+	if c := climb(); c != -250 {
+		t.Fatalf("after a miss, a step back, not to the start: %d", c)
+	}
+}
+
+func TestADeletedUserStartsOver(t *testing.T) {
+	ctx := context.Background()
+	gone, kept := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	for _, u := range []uuid.UUID{gone, kept} {
+		attempt(t, u, "smp02", `{"moves":["e1e8"]}`)
+		body := fmt.Sprintf(`{"id":"%s","mode":"storm","score":5,"mistakes":1,"best_combo":2,"duration_ms":180000}`, uuid.Must(uuid.NewV7()))
+		if code := call(t, u, "POST", "/v1/puzzles/runs", body, nil); code != 200 {
+			t.Fatalf("file run: %d", code)
+		}
+	}
+	for range 2 { // at-least-once: the second finds nothing
+		if err := db.DeleteUser(ctx, gone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r, err := db.Rating(ctx, gone); err != nil || r.Rating != 1500 {
+		t.Fatalf("rating after delete: %+v %v", r, err)
+	}
+	// Their token, still valid for minutes, writes nothing more.
+	if code := call(t, gone, "POST", "/v1/puzzles/smp02/attempts", `{"moves":["e1e8"]}`, nil); code != 401 {
+		t.Fatalf("a deleted account's token: %d", code)
+	}
+	if r, _ := db.Rating(ctx, kept); r.Rating <= 1500 {
+		t.Fatalf("another player's rating went too: %+v", r)
+	}
+}
+
 func TestModes(t *testing.T) {
 	u := uuid.Must(uuid.NewV7())
 
@@ -475,12 +530,12 @@ func TestModes(t *testing.T) {
 		t.Fatalf("empty level: %d", code)
 	}
 
-	// A run: the whole sample, easiest first, tried before or not.
+	// A run: rising from 400 under the rating, tried before or not; the sample's easiest is left out.
 	var ladder []struct {
 		ID     string `json:"id"`
 		Rating int    `json:"rating"`
 	}
-	if code := call(t, u, "GET", "/v1/puzzles/run?count=10", "", &ladder); code != 200 || len(ladder) != 5 {
+	if code := call(t, u, "GET", "/v1/puzzles/run?count=10", "", &ladder); code != 200 || len(ladder) < 3 || ladder[0].Rating < 1000 {
 		t.Fatalf("run: %d %+v", code, ladder)
 	}
 	for i := 1; i < len(ladder); i++ {

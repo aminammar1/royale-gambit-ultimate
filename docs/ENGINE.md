@@ -1,6 +1,6 @@
 # Engine: Stockfish, UCI and review math
 
-Read this when working on the Rust engine manager, the `analysis`, `review` or `bots` services, or the Analysis and Review pages.
+Read this when working on the Rust engine manager, the `analysis` or `review` services, the champion bots (in the app, ADR-22), or the Analysis and Review pages.
 
 ## Process lifecycle
 Same protocol in two places: the **Rust sidecar** in the desktop app (steps below, `apps/desktop/src-tauri/src/engine/`) and the **Go `analysis` service**, which runs a pool of these processes (one search per process at a time, a worker takes a job from the queue, restart a dead process, reap children on shutdown). Both launch `stockfish` as a plain child process.
@@ -11,7 +11,7 @@ Same protocol in two places: the **Rust sidecar** in the desktop app (steps belo
 3. Per request: `position fen <FEN> [moves <uci...>]` then `go depth N` or `go infinite` (the Analysis page's ∞). The desktop sends no `ucinewgame`: stepping through a game keeps the hash useful.
 4. To change the position while searching: send `stop`, **wait for `bestmove`** (discard it), then send the new `position`/`go`. Never interleave two searches.
 5. On app exit (`RunEvent::Exit`): `quit`, wait about 500 ms, then kill. If the process dies during a search, start it again once and repeat the search, then send the search an `error` event. When no engine runs (not installed, will not start), the Analysis page asks the `analysis` service instead for the rest of the session (ADR-05).
-6. Up to three processes run side by side, each with its own queue (the commands take the `slot`): `analysis` for the Analysis page, `grading` for live accuracy, and `review` for the Review page when the review server cannot be reached. A search on one never stops another: a new search on a slot stops that slot's running one, which would leave its caller with shallow lines. A process starts with its slot's first search.
+6. Up to four processes run side by side, each with its own queue (the commands take the `slot`): `analysis` for the Analysis page, `grading` for live accuracy, `review` for the Review page when the review server cannot be reached, and `bot` for the champion bots. A search on one never stops another: a new search on a slot stops that slot's running one, which would leave its caller with shallow lines. A process starts with its slot's first search.
 
 ### Live accuracy (Analysis page)
 The Analysis page grades the game as moves are played or arrive (ADR-08, amended 2026-12-09). Each position, the start included, is searched once on the `grading` engine at the calibration's depth and lines (`calibration.json`: depth 18, MultiPV 2) with the Light load, or on `analysis` through the gateway when no local engine runs. Searched positions are kept for the session by start and moves, so a new move searches only its own position. `apps/desktop/src/chess/grading.ts` grades the moves whose positions are both known with the review's math below and the fitted constants: classes on the score sheet and the board, both accuracies, the game rating when the PGN gives the opponent's rating, and the eval graph. It is a copy of `services/review`'s `grading.py` held to the same golden cases; a change to the math changes both and the cases together. Standard chess only, as the review.
@@ -86,10 +86,16 @@ Each move is in the opening, the middlegame or the endgame, by the board before 
 `GET /v1/reviews/stats` (the Profile) takes the player's names and sums up their finished reviews: the mean accuracy and game rating, by colour, by speed (from the PGN's `TimeControl`, as Lichess reads it) and by phase, the moves of each class, the openings with their accuracy and score, and the newest games one by one.
 
 ### Key moments
-Every Brilliant, Great, Miss, Mistake and Blunder, in game order, with the best move (SAN), its score and the eval before and after. No written commentary: that is the coach (M17).
+Every Brilliant, Great, Miss, Mistake and Blunder, in game order, with the best move (SAN), its score and the eval before and after. No written commentary here: from v1.5 the coach module in `review` adds a template sentence per key moment for the mascot (M17, ROADMAP v1.5); longer explanations by a language model come later.
 
-## Bots (`bots` service)
-`setoption name UCI_LimitStrength value true` + `setoption name UCI_Elo value <1320..3190>` (check the range on the actual binary via `uci` option output), or `Skill Level 0..20`. Use `go movetime` with small times and some randomness for low levels. The `bots` service sends these options to `analysis`; it does not run Stockfish itself.
+## Champion bots (the `bot` slot, v1.3)
+The bots play on the app's own Stockfish, offline (ADR-05 amended). A request on any slot may carry a strength; the manager validates it like every other field and sends only the options that differ from what the process already has, so a slot goes back to full strength on its next plain search.
+- **1320 and above:** `UCI_LimitStrength true`, `UCI_Elo <elo>` (1320 to 3190, Stockfish 19's range), `go movetime <ms>`.
+- **Below 1320:** `UCI_LimitStrength false`, `Skill Level 0`, `go nodes <n>`: a node limit weakens it further, and a share of the moves is played at random in the app (kid Carlsen 400 nodes and 12%, kid Gukesh 3000 nodes and none), fitted by matches (`docs/bots/champions.md`).
+- **One line**, light load; the move is the `bestmove`, promotion as its fifth letter.
+- **Openings:** each champion's own lines (SAN, `features/bots/roster.ts`) for his first moves from the standard start, then the engine.
+- **Pace:** a book move after 0.5 to 1.2 s; an engine move gets a fortieth of the clock left (0.4 to 3 s), or 1.2 to 2.5 s untimed.
+- **Draw offers:** a full-strength search to depth 14 on the same slot; he accepts when his own score (from White's view, turned to his side) is 20 centipawns or worse.
 
 ## Tests to keep
 Golden review files live in `contracts/fixtures/review/` and are the source of truth for `review`. Parsing fixtures for cp, mate, bounds, multipv, wdl and a missing pv; perspective flips for white and black to move; win%/accuracy fixtures; queue test (stop → bestmove → new search); integration test with the real binary from the start position.

@@ -105,7 +105,7 @@ const problem = (error: unknown): string => {
 };
 
 /** A row of choices, one picked: chips that join edge to edge, the picked one inked. */
-function Chips<T extends string>({
+export function Chips<T extends string>({
   label,
   options,
   value,
@@ -206,7 +206,7 @@ function Switch({
  * The time control: one button saying what is chosen ("10 min (Rapid)"); pressed,
  * it opens every choice by kind in place, and a pick closes it.
  */
-function TimePicker({ value }: { value: TimeControl | null }) {
+export function TimePicker({ value }: { value: TimeControl | null }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();

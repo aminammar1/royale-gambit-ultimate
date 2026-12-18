@@ -226,6 +226,19 @@ export function pvToSan(fen: string, pv: readonly string[], variant: Variant = "
   return out;
 }
 
+/** Every legal move in `fen`, in UCI. */
+export const legalUcis = (fen: string): string[] => new Chess(fen).moves({ verbose: true }).map((m) => m.lan);
+
+/** A move written in SAN (a book's "Nf3", "O-O") as UCI in `fen`, or undefined when it is not legal there. */
+export function sanToUci(fen: string, san: string): string | undefined {
+  try {
+    const m = new Chess(fen).move(san);
+    return m.from + m.to + (m.promotion ?? "");
+  } catch {
+    return undefined;
+  }
+}
+
 /** "20." for White to move, "19…" for Black: the number printed before a move in `fen`. */
 export function moveNumberLabel(fen: string): string {
   const [, side, , , , full] = fen.split(" ");

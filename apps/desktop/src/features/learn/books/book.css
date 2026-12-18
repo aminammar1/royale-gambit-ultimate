@@ -1,0 +1,172 @@
+/* Learn, Books: the page turn (design canvas "Royale Gambit v1.4: Learn", Book). The turning leaf
+   folds at the spine: its page narrows away, then the page on its back opens out on the other side. The shading on the leaf and the shadow it
+   casts on the page beneath are gradients, the one exception to the no-gradient rule approved for
+   them (2026-12-16, docs/DESIGN.md); they show only while a page turns. */
+
+/* No 3D: a leaf narrows towards the spine and the next one widens out of it. A 3D turn
+   (rotateY, preserve-3d) drew black triangles in WebKitGTK, and the leaf of a single page swung
+   out of the book; a fold in the page's own plane stays inside the frame on every webview. */
+.book-face {
+  position: absolute;
+  top: 0;
+  overflow: hidden;
+  animation: var(--turn) var(--wait) both;
+}
+
+.book-out {
+  animation-name: book-out;
+  animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0.4);
+}
+
+.book-in {
+  animation-name: book-in;
+  animation-timing-function: cubic-bezier(0.25, 0.6, 0.5, 1);
+}
+
+@keyframes book-out {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes book-in {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* The leaf darkens towards the spine as it stands up, and lightens as it lies down. */
+.book-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: var(--turn) var(--wait) both;
+}
+
+.book-out > .book-shade {
+  animation-name: book-shade-out;
+}
+
+.book-in > .book-shade {
+  animation-name: book-shade-in;
+}
+
+@keyframes book-shade-out {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes book-shade-in {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.book-shade-left {
+  background: linear-gradient(to left, rgb(27 26 23 / 0%) 30%, rgb(27 26 23 / 28%));
+}
+
+.book-shade-right {
+  background: linear-gradient(to right, rgb(27 26 23 / 0%) 30%, rgb(27 26 23 / 28%));
+}
+
+/* The shadow the turning leaf casts on the page it uncovers. */
+.book-cast {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+  animation: book-cast 620ms ease-in-out forwards;
+}
+
+.book-cast-forward {
+  background: linear-gradient(to right, rgb(27 26 23 / 26%), rgb(27 26 23 / 0%) 55%);
+}
+
+.book-cast-back {
+  background: linear-gradient(to left, rgb(27 26 23 / 26%), rgb(27 26 23 / 0%) 55%);
+}
+
+@keyframes book-cast {
+  0% {
+    opacity: 0;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-face,
+  .book-shade,
+  .book-cast {
+    animation: none;
+  }
+}
+
+/* Opening a book: a line of ink running along a rule while the file is read and its first pages
+   drawn, then the drawn pages fade in together. */
+.book-loading {
+  position: relative;
+  display: block;
+  width: 12rem;
+  height: 2px;
+  overflow: hidden;
+  background: var(--rule);
+}
+
+.book-loading::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: var(--ink);
+  animation: book-loading 1.4s linear infinite;
+}
+
+@keyframes book-loading {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+
+.book-reveal {
+  animation: book-reveal 220ms ease-out;
+}
+
+@keyframes book-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-loading::after {
+    animation: none;
+    width: 100%;
+  }
+  .book-reveal {
+    animation: none;
+  }
+}

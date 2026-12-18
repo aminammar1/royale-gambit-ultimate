@@ -11,6 +11,7 @@ Latest stable of everything (ADR-17); Java uses the latest LTS. Exact versions a
 | Tauri Linux libraries | desktop build (M0) | `pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl libayatana-appindicator librsvg xdotool` |
 
 Toolchains pinned in Dockerfiles (latest stable on 2026-11-25): Go 1.27.4, Python 3.15.2 with uv 0.13.9, Temurin JDK 25 LTS; infra images Postgres 19, Redis 8.8, RabbitMQ 4.4, Mailpit 1.34. Stockfish 19 (official `stockfish-linux-x86-64-universal` release, SHA-256 pinned) is baked into the `analysis` image (2026-11-26). The desktop app bundles the same release (2026-12-09): `pnpm engine:fetch` (`apps/desktop/scripts/fetch-stockfish.mjs`, checksum per platform) puts it in `src-tauri/binaries/stockfish-<target-triple>`, gitignored; `pnpm check`, `tauri:dev` and `tauri:build` run it first, so a fresh clone needs network once.
+Learn's Books (2026-12-17) add `pdfjs-dist` 6.5.438 (the PDF reader; `vite.config.ts` serves and bundles its fonts, maps and wasm decoders under `/pdfjs/`) and `tauri-plugin-dialog` 2.8.4 (the file picker, called only from the Rust core).
 
 Compose profiles: none (infra only), `full` (all services), `obs` (OpenTelemetry collector, Jaeger, Prometheus, Grafana).
 

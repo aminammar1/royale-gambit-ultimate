@@ -1,0 +1,125 @@
+{
+  "_about": "The coach's sentences (v1.5). {move} is the move played with its number, {best} the engine's move, {name} the coach's name, {who} the side that moved (\"Your opponent\", \"White\", \"Black\"). mine: the player's own moves, spoken to; theirs: the other side's, or both sides when the player's side is not known. At least three per class and voice.",
+  "intro": {
+    "king": "I'm {name}. Let's see what decided this game.",
+    "queen": "{name} here. I've marked the moments that mattered.",
+    "rook": "{name} at your service. Here are the key moments, one by one.",
+    "bishop": "I'm {name}, and I never forget a game. Let's walk through this one.",
+    "knight": "Hi, I'm {name}! Ready to hop through the big moments?",
+    "pawn": "Hi, I'm {name}. I'm still learning too, so let's look at this game together."
+  },
+  "mine": {
+    "brilliant": [
+      "Brilliant! {move} gives something up and wins with it. That's a move to remember.",
+      "{move}! A real find: it gives up material and comes out ahead.",
+      "Take a bow. {move} is brilliant, the kind of move {name} hopes to see."
+    ],
+    "great": [
+      "Great move! {move} was the one move that kept everything together.",
+      "{move} is great: the only good move here, and you found it.",
+      "Well spotted. {move} was hard to see, and it was the move."
+    ],
+    "best": [
+      "{move} is the engine's move too. Nicely done.",
+      "Spot on: {move} is the best move.",
+      "{move}, exactly what the engine wanted."
+    ],
+    "excellent": [
+      "{move} is excellent, almost as good as the best.",
+      "A strong move: {move}. {best} was only a shade better.",
+      "{move} keeps your game in good shape."
+    ],
+    "good": [
+      "{move} is fine. {best} was a little sharper.",
+      "A solid move, {move}. Have a look at {best} next time.",
+      "{move} is good; {best} was the engine's choice."
+    ],
+    "book": [
+      "{move} is a book move: still in opening theory.",
+      "A known move, {move}. The opening is on track.",
+      "{move} comes straight from the opening books."
+    ],
+    "forced": [
+      "{move} was forced: there was nothing else.",
+      "No choice here: {move} was the only move.",
+      "{move} was forced. On to the next one."
+    ],
+    "inaccuracy": [
+      "{move} is a little loose. {best} was more precise.",
+      "Not the best: {move} lets some of your edge go. Try {best}.",
+      "{move} is an inaccuracy. {best} kept more."
+    ],
+    "mistake": [
+      "{move} is a mistake. {best} was the move here.",
+      "Careful: {move} gives your opponent chances. {best} held on.",
+      "That one costs you. {best} was better than {move}."
+    ],
+    "miss": [
+      "You missed a chance! {best} would have won more than {move}.",
+      "{move} lets it slip: {best} was there for the taking.",
+      "So close. {best} was the strong move; {move} misses it."
+    ],
+    "blunder": [
+      "Ouch. {move} is a blunder. {best} was much better.",
+      "{move} is a blunder: it gives away a lot. {best} was the move.",
+      "That one hurts. {best} held everything together; {move} lets it go."
+    ]
+  },
+  "theirs": {
+    "brilliant": [
+      "{who} plays {move}, a brilliant shot. Worth a second look.",
+      "Wow. {who} found {move}, a brilliant move.",
+      "{who}'s {move} is brilliant: a sacrifice that pays off."
+    ],
+    "great": [
+      "{who} plays {move}, the one great move here.",
+      "{who} finds {move}. The only good move, and a hard one.",
+      "{who} keeps it together with {move}, a great move."
+    ],
+    "best": [
+      "{who} plays the best move, {move}.",
+      "{who} finds {move}, the engine's choice.",
+      "{who} plays {move}: exactly right."
+    ],
+    "excellent": [
+      "{who} plays {move}, an excellent move.",
+      "{who} keeps a firm grip with {move}.",
+      "{who}'s {move} is nearly the best."
+    ],
+    "good": [
+      "{who} plays {move}, a good move; {best} was a touch better.",
+      "{who}'s {move} is solid.",
+      "{who} plays {move}. Fine, though {best} was sharper."
+    ],
+    "book": [
+      "{who} plays {move}, a book move.",
+      "{who} stays in the opening books with {move}.",
+      "{who}'s {move} is known theory."
+    ],
+    "forced": [
+      "{who} had to play {move}: it was forced.",
+      "{who} had only {move}.",
+      "{who} plays {move}, the only move."
+    ],
+    "inaccuracy": [
+      "{who} plays {move}, a small slip. {best} was more precise.",
+      "{who}'s {move} is an inaccuracy.",
+      "{who} loosens the grip with {move}; {best} was better."
+    ],
+    "mistake": [
+      "{who} makes a mistake: {move}. Look for the way to punish it.",
+      "{who}'s {move} is a mistake. {best} was the move.",
+      "{who} slips with {move}. {best} held on."
+    ],
+    "miss": [
+      "{who} misses a chance: {best} was stronger than {move}.",
+      "{who} lets it slip with {move}. {best} was there.",
+      "{who}'s {move} misses {best}."
+    ],
+    "blunder": [
+      "{who} blunders with {move}! {best} was the move.",
+      "{who}'s {move} is a blunder. Can you see why?",
+      "{who} plays {move}, a blunder that gives away a lot. {best} was needed."
+    ]
+  }
+}

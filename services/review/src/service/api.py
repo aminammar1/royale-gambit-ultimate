@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from service import grading, stats, store, worker
+from service import coach, grading, stats, store, worker
 from service.auth import Owner
 from service.problems import Problem, problem
 
@@ -266,6 +266,22 @@ async def get_review(
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
     return JSONResponse(review_json(row))
+
+
+@router.get("/v1/reviews/{review_id}/coach")
+async def review_coach(
+    review_id: uuid.UUID,
+    owner: Owner,
+    request: Request,
+    name: Annotated[str, Query(min_length=1, max_length=coach.MAX_NAME)],
+    piece: Annotated[str, Query()],
+    side: Annotated[str | None, Query(pattern="^[wb]$")] = None,
+) -> dict[str, Any]:
+    if (why := coach.name_problem(name)) is not None:
+        raise Problem(400, "invalid-request", why)
+    if piece not in coach.PIECES:
+        raise Problem(400, "invalid-request", f"piece: one of {', '.join(coach.PIECES)}")
+    return coach.lines(await _own(request, owner, review_id), name, piece, side)
 
 
 @router.delete("/v1/reviews/{review_id}/job", status_code=204)

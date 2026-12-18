@@ -27,6 +27,20 @@ class Accounts {
 		this.jdbc = jdbc;
 	}
 
+	/**
+	 * Deletes a user and everything kept for it here: its sign-in codes by address, then
+	 * the user, whose identities (and the Lichess token), refresh tokens, link flows and
+	 * profile go with it (ON DELETE CASCADE). Call inside a transaction.
+	 * @return whether there was such a user
+	 */
+	boolean delete(UUID userId) {
+		this.jdbc.sql("""
+				DELETE FROM email_codes WHERE email IN (
+					SELECT subject FROM identities WHERE user_id = :user AND provider = 'email')
+				""").param("user", userId).update();
+		return this.jdbc.sql("DELETE FROM users WHERE id = :user").param("user", userId).update() > 0;
+	}
+
 	UUID create(Role role) {
 		UUID id = UuidV7.next();
 		this.jdbc.sql("INSERT INTO users (id, role) VALUES (:id, :role)")

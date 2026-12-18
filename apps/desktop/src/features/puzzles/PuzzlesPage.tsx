@@ -24,13 +24,18 @@ import { Masthead } from "../../ui/Masthead";
 import { ThemedBoard, landingMs, type MoveGesture, type PromotionPiece } from "../board/ThemedBoard";
 import { LEVEL_GOAL, levelByNumber } from "./ladder";
 import { refreshPuzzleRecord, usePuzzleRecord } from "./record";
-import { advancePractice, loadPuzzle, localDay } from "./source";
+import { advancePractice, loadPuzzle, localDay, recordPractice } from "./source";
 import { motifOf, promptOf, themeLabel } from "./themes";
 
 type Phase = "loading" | "empty" | "opening" | "yours" | "reply" | "wrong" | "solved" | "shown";
 
 /** A line of today's sheet: a puzzle tried, and what it did to the rating. */
 type Entry = { number: number; label: string; correct: boolean; change: number };
+
+// The service's climb (services/puzzles/internal/puzzle/climb.go), shown to the player.
+const CLIMB_STEP = 50;
+const CLIMB_MAX = 1000;
+const CLIMB_BACK = 100;
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "±0");
 
@@ -148,6 +153,7 @@ export function PuzzlesPage() {
     setSent(true);
     const label = motifOf(puzzle.themes).label;
     if (!rated) {
+      recordPractice(correct && !flags.hint && !flags.solution_shown);
       setPractice((p) => ({
         streak: correct && !flags.hint ? p.streak + 1 : 0,
         sheet: [...p.sheet, { number: puzzle.number, label, correct, change: 0 }],
@@ -235,6 +241,7 @@ export function PuzzlesPage() {
     : practice.sheet;
   const rating = rated ? (outcome?.rating.rating ?? record?.rating.rating) : undefined;
   const streak = rated ? (outcome?.streak ?? record?.streak ?? 0) : practice.streak;
+  const climb = record?.climb;
 
   return (
     <>
@@ -298,6 +305,17 @@ export function PuzzlesPage() {
               </div>
             ))}
           </dl>
+          {!rated && !daily ? (
+            <p className="mt-3 font-body text-[length:var(--text-base)] text-ink-2">
+              Practice climbs too: a puzzle solved first try brings one at least 50 points harder, a miss one about 100
+              easier.
+            </p>
+          ) : null}
+          {rated && !daily && !level ? (
+            <p className="mt-3 font-body text-[length:var(--text-base)] text-ink-2">
+              {`The climb: your puzzles aim ${climb === undefined ? "near your rating" : `${signed(climb)} from your rating`}. Each solved first try takes it ${CLIMB_STEP} points up, to +${CLIMB_MAX}; a miss, ${CLIMB_BACK} back.`}
+            </p>
+          ) : null}
           <p className="label mt-6 text-ink-2">Today’s sheet</p>
           {sheet.length === 0 ? (
             <p className="mt-2 border-b border-rule pb-3 font-body text-ink-2 italic">Nothing filed yet today.</p>

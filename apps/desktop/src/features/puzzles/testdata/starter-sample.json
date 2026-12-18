@@ -20,7 +20,7 @@
     "number": 3,
     "fen": "6k1/5ppp/8/q7/8/8/P4PPP/3R2K1 b - - 0 1",
     "moves": ["a5a2", "d1d8"],
-    "rating": 950,
+    "rating": 1050,
     "themes": ["backRankMate", "endgame", "mate", "mateIn1", "oneMove"]
   },
   {

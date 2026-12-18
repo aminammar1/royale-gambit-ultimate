@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/internal/accounts"
 	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/internal/app"
 	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/internal/auth"
 	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/internal/broker"
@@ -77,6 +78,10 @@ func run() error {
 		return err
 	}
 	defer mq.Close()
+	// Bound before anything else: a user.deleted published meanwhile is kept for the consumer.
+	if err := mq.Declare(accounts.Queue, accounts.Event); err != nil {
+		return fmt.Errorf("rabbitmq: %w", err)
+	}
 	verifier, err := auth.NewVerifier(ctx, cfg.JWKSURL, cfg.Issuer)
 	if err != nil {
 		return err
@@ -90,6 +95,13 @@ func run() error {
 		defer running.Done()
 		(&outbox.Relay{Store: db, Pub: mq, Log: log, Every: 500 * time.Millisecond}).Run(ctx)
 	}()
+	errc := make(chan error, 2)
+	running.Add(1)
+	go func() {
+		defer running.Done()
+		gone := &accounts.Handler{Store: db, Log: log}
+		errc <- fmt.Errorf("user.deleted consumer: %w", mq.Consume(ctx, accounts.Queue, accounts.Event, 10, gone.Handle))
+	}()
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -97,7 +109,6 @@ func run() error {
 		ReadHeaderTimeout: 5 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
-	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	log.Info("listening", "port", cfg.Port)
 

@@ -5,7 +5,7 @@ Microservices from the start, one monorepo, a local-first desktop client. Diagra
 ## Shape
 - **Desktop client** (`apps/desktop`): Tauri 2 + React + TypeScript + Rust. Local-first: board, local games, local Stockfish analysis, settings and the local profile work with no network. Everything shared goes through the gateway.
 - **Gateway** (`services/gateway`, Go): the only public entry. Validates JWTs, rate-limits, routes `/v1/<service>/**`.
-- **Services** (`services/*`): `gateway`, `puzzles`, `learn`, `games`, `analysis` (Go + Gin) · `bots`, `review`, `coach` (FastAPI) · `auth-profile` (Spring Boot). Each owns its own database and deploys on its own.
+- **Services** (`services/*`): `gateway`, `puzzles`, `games`, `analysis` (Go + Gin) · `review`, `coach` (FastAPI) · `auth-profile` (Spring Boot). Each owns its own database and deploys on its own. The champion bots and Learn are not services: they run in the app (ADR-22).
 - **Infra** (`infra/`): PostgreSQL (one database per service), Redis (cache, rate limits), RabbitMQ (events and jobs), MailHog in dev. Docker Compose runs it all: `make up`.
 
 ## Repository layout
@@ -14,10 +14,10 @@ apps/desktop/            Tauri client
   src/                   React app (features/, chess/, engine/, db/, api/, ui/, styles/)
   src-tauri/             Rust core (engine/, db/, commands.rs)
 services/
-  gateway/  puzzles/  learn/           Go + Gin
+  gateway/  puzzles/                   Go + Gin
   games/  analysis/                    Go + Gin
   auth-profile/                        Spring Boot (Java 25 LTS, Maven)
-  bots/  review/  coach/               FastAPI (Python 3.14, uv)
+  review/  coach/                      FastAPI (Python 3.14, uv)
 contracts/
   openapi/<service>.yaml               the REST contract of each service (source of truth)
   events/<event-name>.schema.json      the payload of each event
@@ -43,7 +43,7 @@ Each service has the same top-level shape: `README.md` (one screen), `Dockerfile
 
 ## Authentication
 - Sign-in by email code or link, guest tokens, then Lichess and Chess.com linking (all in `auth-profile`).
-- JWT signed with RS256, access token 15 minutes, refresh token 30 days and rotated on use. Public keys are served as JWKS. The gateway and every service verify the signature; they do not call `auth-profile` per request. *Exception (M4, 2026-11-26):* `analysis` holds no user data and trusts the gateway's check; it listens only on the internal network (and 127.0.0.1 in dev). Internal callers (`review` in M5, later `bots`) call it straight on the internal network with no token, the same trust: it holds no user data and is never published outside it (decided in M5, 2026-12-07).
+- JWT signed with RS256, access token 15 minutes, refresh token 30 days and rotated on use. Public keys are served as JWKS. The gateway and every service verify the signature; they do not call `auth-profile` per request. *Exception (M4, 2026-11-26):* `analysis` holds no user data and trusts the gateway's check; it listens only on the internal network (and 127.0.0.1 in dev). Internal callers (`review` since M5) call it straight on the internal network with no token, the same trust: it holds no user data and is never published outside it (decided in M5, 2026-12-07).
 - Claims: `sub` (user id, UUIDv7), `role` (`guest` | `user`), `scope`. Guests get low quotas and their data stays on the device.
 - Client stores the refresh token in the OS keychain (Rust), never in SQLite or the web layer.
 
@@ -56,15 +56,19 @@ Rust core: EngineManager ── UCI ──► Stockfish sidecar ; rusqlite ; key
 ```
 Only `src/engine/`, `src/db/` and `src/api/auth` call Tauri `invoke`/`listen`. The web layer has no shell, fs or process permissions.
 
-**Local-first rules:** a local action writes to SQLite first and shows success; a background outbox syncs to the services and retries with backoff. Features that need a service (bots, rated puzzles, explorer, import) show a clear "needs connection" state when offline and never block the board. Review falls back to the local engine when the review server cannot be reached (ADR-08), unsaved.
+**Local-first rules:** a local action writes to SQLite first and shows success; a background outbox will sync it to the services and retry with backoff (planned: M7, M9; today local games stay on the computer). Features that need a service (rated puzzles, explorer, import) show a clear "needs connection" state when offline and never block the board. Review falls back to the local engine when the review server cannot be reached (ADR-08), unsaved.
+
+**What runs where:**
+- **In the app, offline:** the board, local games, analysis on the local Stockfish, live accuracy, a review when the review server is out of reach (shown, not saved), the puzzle starter pack, settings and the local profile, the champion bots (the `bot` engine slot), and Learn: the Path, its progress, each video's place and moments, and the player's own books (ADR-22). Videos need the internet, not the backend: the Rust core serves a local player page around YouTube's official embed (ADR-23).
+- **On the server:** sign-in and the profile (`auth-profile`), saved reviews (`review`), rated puzzles and the full puzzle set (`puzzles`), the Library, imports and the explorer (`games`), and the server engine for a client without a local one (`analysis`); later the sync of local games through the outbox (planned: M7, M9), the sync of Learn's progress across computers (v2, with the production backend) and the the full AI coach (later versions; the v1.5 mascot's sentences come from `review`).
 
 ### Engine contract (local Stockfish, IPC)
 Commands: `engine_start()`, `engine_analyze({ fen, moves?, multipv, depth?, movetimeMs?, infinite? }) -> requestId`, `engine_stop()`, `engine_set_option({ name, value })`, `engine_quit()`.
 Events: `engine://info { requestId, depth, multipv, scoreCp?, mate?, wdl?, pv: string[] }` (throttled to at most 10/s per line) and `engine://bestmove { requestId, best, ponder? }`.
-One process; requests are serialized (new request sends `stop`, waits for `bestmove`). Stale `requestId` events are dropped on the TS side.
+One process per slot (`analysis`, `grading`, `review`, `bot`; `docs/ENGINE.md`); each slot's requests are serialized (a new request sends `stop`, waits for `bestmove`). Stale `requestId` events are dropped on the TS side.
 
 ## Data
-- Local: SQLite in the app data folder (`profile`, `games`, `themes`, `settings`, `outbox`, `explorer_cache`). Games are PGN plus indexed columns.
+- Local: SQLite in the app data folder (`profile`, `app_state`, `settings`, `local_games`, `local_players`, `learn_progress`, `learn_videos`, `learn_books`; an `outbox` comes with the sync). Games are PGN plus indexed columns.
 - Cloud: PostgreSQL, one database per service, migrations in each service (Flyway for Spring, golang-migrate for Go, Alembic for Python). IDs are UUIDv7, times are UTC ISO-8601.
 - Redis only holds data that can be rebuilt. No MongoDB.
 

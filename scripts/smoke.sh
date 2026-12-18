@@ -35,12 +35,17 @@ curl -fsS -X POST "$base/v1/auth/guest" | json_field access_token >/dev/null
 # A real email sign-in: the code comes back through Mailpit.
 email="smoke-$(date +%s)-$RANDOM@example.com"
 curl -fsS -X POST -H 'Content-Type: application/json' -d "{\"email\":\"$email\"}" "$base/v1/auth/email/start"
-sleep 1
-code=$(curl -fsS "$MAILPIT/api/v1/messages?limit=200" | python3 -c "
+# The mail can take a few seconds on a busy machine: wait for it, up to 15 s.
+code=
+for _ in $(seq 30); do
+  sleep 0.5
+  code=$(curl -fsS "$MAILPIT/api/v1/messages?limit=200" | python3 -c "
 import json, re, sys
 for m in json.load(sys.stdin)['messages']:
     if m['To'][0]['Address'] == '$email':
         print(re.search(r'\d{6}', m['Subject']).group()); break")
+  [[ -n $code ]] && break
+done
 token=$(curl -fsS -X POST -H 'Content-Type: application/json' -d "{\"email\":\"$email\",\"code\":\"$code\"}" \
   "$base/v1/auth/email/verify" | json_field access_token)
 echo "   email sign-in ok"
@@ -49,7 +54,11 @@ curl -fsS -X PUT -H "Authorization: Bearer $token" -H 'Content-Type: application
   -d "{\"username\":\"smoke$(date +%s)\",\"country\":\"MA\",\"settings\":{},\"updated_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" \
   "$base/v1/profile" >/dev/null
 check_metrics "$base"
-contract_check auth-profile.yaml "$base" --header "Authorization: Bearer $token"
+# Deleting the account is checked once, by hand below: fuzzed, it would delete the smoke account mid-run.
+contract_check auth-profile.yaml "$base" --header "Authorization: Bearer $token" --exclude-operation-id deleteMyAccount
+deleted=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $token" "$base/v1/account")
+[[ $deleted == 204 ]] || { echo "   DELETE /v1/account answered $deleted"; fail=1; }
+echo "   account delete ok"
 
 start='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 base=http://localhost:8084
@@ -117,12 +126,17 @@ echo "== gateway $gw"
 curl -fsS "$gw/health/ready" >/dev/null
 email="via-gateway-$(date +%s)-$RANDOM@example.com"
 curl -fsS -X POST -H 'Content-Type: application/json' -d "{\"email\":\"$email\"}" "$gw/v1/auth/email/start"
-sleep 1
-code=$(curl -fsS "$MAILPIT/api/v1/messages?limit=200" | python3 -c "
+# The mail can take a few seconds on a busy machine: wait for it, up to 15 s.
+code=
+for _ in $(seq 30); do
+  sleep 0.5
+  code=$(curl -fsS "$MAILPIT/api/v1/messages?limit=200" | python3 -c "
 import json, re, sys
 for m in json.load(sys.stdin)['messages']:
     if m['To'][0]['Address'] == '$email':
         print(re.search(r'\d{6}', m['Subject']).group()); break")
+  [[ -n $code ]] && break
+done
 token=$(curl -fsS -X POST -H 'Content-Type: application/json' -d "{\"email\":\"$email\",\"code\":\"$code\"}" \
   "$gw/v1/auth/email/verify" | json_field access_token)
 status=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "$gw/v1/profile")

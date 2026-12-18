@@ -138,6 +138,15 @@ impl Gateway {
         self.send(request).await.map(drop)
     }
 
+    /// Deletes the signed-in account and everything the services keep for it.
+    pub async fn delete_account(&self, bearer: &str) -> Result<()> {
+        let request = self
+            .http
+            .delete(self.url("/v1/account"))
+            .bearer_auth(bearer);
+        self.send(request).await.map(drop)
+    }
+
     fn url(&self, path: &str) -> Url {
         let mut url = self.base.clone();
         url.set_path(path);

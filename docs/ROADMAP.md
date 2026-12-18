@@ -6,25 +6,26 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 - Build only the current milestone. Later ones are listed so you know where the app is going. Never create a service, table or screen "for later".
 - A service is created in the milestone that first needs it, from its language's template or reference service (ADR-12), with its contract written first (`contracts/openapi/<name>.yaml`).
 - Every milestone ends with `make check` green and `make up` still starting everything.
+- **Design first** (from 2026-12-18): every new feature or screen is drawn in Claude Design, Amine judges it, and only then is it built.
 
 | Version | Theme | Milestones | Status |
 | --- | --- | --- | --- |
 | **Platform** | Monorepo, contracts, gateway, auth | P1–P2 | ☑ |
 | **v1.0** | Train: board, local game, analysis, review, puzzles, profile | M0–M7 | ◐ (M3 variations, rest of M7 left) |
 | **v1.1** | Library: import and search games | M8–M9 | ☑ (built before v1.0) |
-| **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.1 out, v1.2.2 for scaled Windows screens; colours wait on the Windows test) |
-| **v1.3** | Bots | M10 | ☐ |
-| **v1.4** | Connected: Lichess and Chess.com sign-in, opening explorer | M11–M12 | ☐ |
-| **v1.5** | Lessons: Learn and YouTube mode | M13–M14 | ☐ |
-| **v1.6** | Kids mode | M15 | ☐ |
-| **v2.0** | Production: deploy, observability, backups, auto-update | M16 | ☐ |
-| **v2.1** | AI coach | M17 | ☐ |
+| **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.0, v1.2.1 and v1.2.2 released; the colours wait on the Windows test) |
+| **v1.3** | World champion bots | M10 | ☑ (built 2026-12-16, local commits; release screenshots on release day) |
+| **v1.4** | Learn: the beginner Path, YouTube mode and Books | M13–M14 | ☑ (built and accepted on Linux 2026-12-17; Windows and macOS checks go to a point release) |
+| **v1.5** | AI coach, first step: a named mascot on Game Review | M17 | ☑ (built 2026-12-18, with the v1.5 fixes; local commits) |
+| **v1.6** | Kids mode (the last v1 release) | M15 | ☐ (design canvas waiting) |
+| **v2.0** | Production: deploy, observability, backups, auto-update; Chess.com sign-in and the champions' games (Lichess sign-in and the explorer are built) | M16, rest of M11–M12 | ☐ |
 | **v3.0** | Mobile | M18 | ☐ |
 
-Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4 ☑ · M5 ☑ · M6 ☑ · M7 ◐ · M8 ☑ · M9 ☑ · M10 ☐ · M11 ◐ · M12 ◐ (◐ = partly built, out of order; see each milestone's notes)
+Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4 ☑ · M5 ☑ · M6 ☑ · M7 ◐ · M8 ☑ · M9 ☑ · M10 ☑ · M11 ◐ · M12 ◐ · M13 ☑ · M14 ☑ · M17 ☑ (◐ = partly built, out of order; see each milestone's notes)
 
-**Where we are (2026-12-15, v1.2.1 released, v1.2.2 on its branch for scaled Windows screens):**
+**Where we are (2026-12-15, v1.2.2 released and in testing with friends; nothing is pushed or released until that testing ends):**
 - **Built:** P1, P2, M0, M1, M4, M5, M6 (plus Storm, Rush, ladder, themes, the daily calendar), M8, M9.
+- **Built since, local commits while friends test v1.2.2 (2026-12-18):** v1.3 champion bots (M10), v1.4 Learn (M13, M14), v1.5 the coach's mascot (M17) with its fixes: 3D mascots, Delete account, puzzles that climb.
 - **Mostly built:**
   - M2: piece sets, sounds, arrows and highlights done; saved themes and following the system for Day/Night are not.
   - M3: the local Stockfish 19 runs the Analysis page (infinite search, Full or Light load), the server engine is the fallback; variations are not built.
@@ -36,9 +37,10 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
   1. M3 variations (main line plus one level of side lines).
   2. The rest of M7.
 - **v1.2 Polish (2026-12-11):** v1.2.0 tagged with the screens, start screen, sidebar, Library pages and accuracy; the colours wait on the Windows test (below).
-- **v1.2.1 (2026-12-14):** fixes for short and scaled screens, the sign-in mail, the nav, the macOS engine, countries in the Library, and the offline review (below, under v1.2). Released with a Mac build (tested in CI only).
-- **v1.2.2 (2026-12-15):** scaled Windows screens print as they do at 100% (below, under v1.2).
-- **After v1.0:** M10 bots, M11 Chess.com, M13–M18.
+- ☑ **v1.2.1 (2026-12-14, released):** fixes for short and scaled screens, the sign-in mail, the nav, the macOS engine, countries in the Library, and the offline review (below, under v1.2). Released with a Mac build (tested in CI only).
+- ☑ **v1.2.2 (2026-12-15, released, the current release):** scaled Windows screens print as they do at 100%, more fixes for Windows' 125% and 150% (below, under v1.2).
+- **v1.5.0 (prepared 2026-12-18):** one release for 1.3, 1.4 and 1.5, version 1.5.0 in the app, notes in `docs/releases/v1.5.0.md`; waiting on Amine's go to push and tag.
+- **Version plan (replanned 2026-12-15, then 2026-12-18):** v1.3 world champion bots (M10), v1.4 Learn (M13 the Path, M14 YouTube mode and Books, replanned 2026-12-16), v1.5 the coach's mascot (M17, moved ahead of kids mode on 2026-12-18; the full AI coach later), v1.6 kids mode (M15), the last v1 release. Milestone ids stay as they were. Then v2.0: production (M16), Chess.com sign-in (M11) and the champions' games (M12); then v3.0 mobile (M18).
 
 ---
 
@@ -134,6 +136,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 4. **Brilliant's "left to be taken" test:** a full exchange evaluation on the square instead of attackers and defenders.
 5. **Time use:** read the `%clk` comments of imported games and show time per move and time trouble beside the classes.
 6. ☑ **Offline review** on the local engine, on the live accuracy's code: done 2026-12-14 (v1.2.1), the Review page's fallback (`docs/ENGINE.md`).
+7. **Brilliant needs calibrating (noted 2026-12-18, not scheduled):** tested against Chess.com on real games, Brilliant is rarely found here where Chess.com finds it, so Game Review needs adjusting later: fit the Brilliant test (the sacrifice and "left to be taken" rules, item 4, and its win% bands) on games Chess.com marked, as the accuracy was fitted. No work on it in v1.5.
 
 ## M6: `puzzles` service and Puzzles page
 - Go service from the template; `scripts/build-puzzles` imports a balanced Lichess subset (I download `lichess_db_puzzle.csv.zst` into `data/raw/`); endpoints next, attempt, daily; Glicko-lite rating; event `puzzle.attempted`.
@@ -198,7 +201,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 
 # v1.2: Polish
 
-*Planned 2026-12-11 (Amine, after installing v1.0.1 on Windows): a fix release before the Bots release, tagged v1.2.0.*
+*Planned 2026-12-11 (Amine, after installing v1.0.1 on Windows): a fix release before the bots release, tagged v1.2.0.*
 - **Every screen size:** tablets (768 px wide) to 5120 px super-ultrawide, at Windows' 125% and 150% scale and on Macs. The window fits the monitor on start; reading pages keep a maximum width, board pages let the board grow; checked in Chromium (WebView2) and WebKit (WebKitGTK, macOS).
 - **Colours across platforms:** the Windows installer and the Linux AppImage both print differently from `pnpm tauri:dev`. The AppImage bundles its own WebKitGTK (2.50, from the Ubuntu 22.04 build runner) and forces GTK's Adwaita theme (`GTK_THEME=Adwaita:dark|light`), while dev uses the system's WebKitGTK (2.54) and theme. Compare the tokens side by side in all three, and check what Day/Night "follow the system" picks in each.
 - **Start screen:** a slower newsreel, smaller champion portraits on the poster wall.
@@ -215,7 +218,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Accuracy (method fit-v3):** the move-accuracy curve follows the mover's rating; held-out error 4.57 → 4.20. The win% curve by rating (4.53), Book moves at 100 (4.58) and a softer second blunder (4.57) did not help and were dropped (`docs/review/game-review-method.md` §8.5). Left: more players in 1600–1999.
 - **Left for v1.2.x:** the colours across Windows, the AppImage and dev, from Amine's Windows screenshots; the first-run edition (Day or follow the system).
 
-*v1.2.1 (2026-12-14), fixes:*
+*v1.2.1 (2026-12-14), fixes, released:*
 - **Short and scaled screens:** a page opens at its top (the shared scrolling column kept the last page's place, which hid the Puzzles title). Every size is in rem, so the root font size scales the whole page down on short windows: to 85 % at 100 % scale, to 75 % at 150 % and above. Settings has a Page size choice (Auto, 85 %, 100 %, 115 %). The window starts hidden and shows once it is sized; the minimum height is 360 px. Checked at 1366×768, 1536×864, 1920×1080 and 2560×1440, each at 100, 125, 150 and 175 %.
 - **Sign-in mail:** sent under the server's own name (`hostname` in the test compose), it lands in the inbox with SPF, DKIM and DMARC passing, and the HTML part arrives.
 - **Nav:** a rule between the champion row and the account.
@@ -223,48 +226,152 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - **Offline review:** when the review server cannot be reached (offline, a timeout, the gateway answering 502 to 504), the Review page reviews the game on the app's Stockfish (its own `review` engine slot) with the same math and settings; shown, not saved. Checked against the server on two games: accuracies within 1.3 points, about nine moves in ten in the same class (`docs/ENGINE.md`). The README gains architecture diagrams.
 - **Library, countries:** a player's record shows their results against each opponent country as a league table, most wins first, and My games names the country the player wins most against. The Players page has a country column and filter. `games` looks the countries up in the background from each site's profile and from FIDE federations (`player_countries`, migration 0014).
 
-*v1.2.2 (2026-12-15), fixes:*
+*v1.2.2 (2026-12-15), fixes, released (the current release, in testing with friends):*
 - **Scaled screens, again:** at 125% and up a 1080p screen is only 1536 by 824 CSS pixels (1280 by 672 at 150%), and the layouts switch on the window's width in pixels, so Home and Puzzles stacked their columns however small v1.2.1 made the text. The app now zooms the page out where the screen's work area at its scale is smaller than a 1080p one at 100% (`zoom_for` in `src-tauri/src/lib.rs`), as a browser's Ctrl+minus does: the page gets the room and the size it has at 100%. Larger screens keep their scale (1440p at 125%, 4K at 200%), and short windows at 100% keep v1.2.1's smaller print. Checked on Linux at 200% (WebKitGTK); Windows waits on its test.
 
 ---
 
-# v1.3: Bots
+# v1.3: World champion bots
 
-## M10: `bots` service and Bots page
-- FastAPI service: roster (about 600 to 2800 Elo, names, bios, styles), opening books, strength policy over `analysis`, human-like delay. Bots page and game screen with clocks, takeback option, resign, hints toggle; saved with `source = bot`; one click to Review.
-**Accept:** strength ordering test over N games; every returned move is legal; UI at 60 fps while the bot thinks; clear offline state.
+## M10: World champion bots
+*Replanned 2026-12-15, an open test feature:* ten champions, Tal, Fischer, Karpov, Kasparov, Kramnik, Anand, Carlsen, Ding, Gukesh and Sindarov, each as a kid and at his peak. Ratings, sources and the strength rules are in `docs/bots/champions.md`. **No `bots` service:** the app's own Stockfish plays the bots, so they work offline (ADR-05 amended, ADR-22).
+1. **Design first:** the bot picker (the v1.3 canvas in `design/README.md`, built on `bots-roster.png`), checked before any code.
+2. **Engine:** a fourth engine slot, `bot`, in the Rust core. A request can carry a strength (`elo` 1320–3190, or `skill` 0–20 with a node limit), which sets `UCI_LimitStrength`, `UCI_Elo` and `Skill Level`, validated like every other field. Tests cover the options sent and refused values.
+3. **Roster:** `features/bots/roster.ts`, the twenty bots: name, version, age or year, rating, source line, a short line about the champion at that age, and the opening repertoire (SAN lines checked by chess.js in a test).
+4. **Avatars:** twenty drawn SVG portraits in ink (no photos), the kid as the same face younger, each with the champion's name beside it.
+5. **Picker page:** a Bots item in the nav (Train), the champions list, a Kid or Peak choice, Play as, time control, Start.
+6. **Game:** Play's game page with the bot at one side: it opens from its repertoire, then searches on the `bot` slot after a human-like wait. Takeback, resign and draw as on Play (the bot accepts a draw only when the engine sees it level or worse). The game is saved in SQLite with the bot's name (migration: the opponent's bot id on `local_games`), and Review opens it in one click.
+7. **Weak kids:** fit the node limits of Carlsen 904 and Gukesh 1291 by bot-against-bot matches against `UCI_Elo 1320`, written in `docs/bots/champions.md`.
+**Accept:** strength order over N bot-against-bot games (kid Carlsen < kid Gukesh < UCI_Elo 1320 < kid Fischer…); every bot move is legal; the board stays at 60 fps while the bot thinks; no engine process is left after the app quits; screenshots of the picker and a game in Day and Night.
 
----
-
-# v1.4: Connected
-
-## M11: Lichess and Chess.com sign-in
-- `auth-profile` OAuth module: Lichess PKCE (system browser, loopback redirect on a random port, unregistered public client), Chess.com OAuth once the application is approved. Linking attaches to the existing account; one account can link several identities; unlink works. Spike Lichess first (prompt 14).
-**Accept:** sign in, link, unlink, expired-token handling; tokens never in logs or the web layer; the app still works as guest.
-*Pulled forward (2026-11-25, Amine's decision):* the server half of Lichess sign-in (start, complete, link, unlink) was built with `auth-profile` in P2. Left for M11: the desktop loopback flow, Chess.com, and revoking the Lichess token on unlink.
-
-## M12: Opening explorer
-- `games` explorer stats (Lichess database + user games, key = EPD, Redis cache). Explorer panel with three sections: engine best move, top 3 lines (local engine), most played moves (printed opening table with White/draw/Black bars); click a move to play it.
-**Accept:** panel works at the start and a mid-game position; p95 under 300 ms on a load test; offline shows cached data with a clear label; never blocks the board or engine.
-
-
-*Pulled forward (2026-11-28), with M8 and M9:* the explorer on lichess's opening explorer through `games` (ADR-19): masters for anyone, lichess's database with the player's own Lichess token from `auth-profile`'s internal route (the desktop Lichess sign-in, built earlier, offered from the panel). Explorer tab per `explorer-panel.png`, Redis cache by position, offline copy labelled. Added the same day: **My games**, the player's own games as a third database (the first 30 moves of each indexed by position when saved, older games backfilled), and **Popular this week** in the Library (the top games players opened most from the Explorer). Explorer rows on one line with each move's share and an All row; the move pointed at is drawn on the board (2026-11-30). Left: the champions' famous games, waiting on a source Amine chooses (Hugging Face has no CC0 named master games: `Lichess/tournament-chess-games` is CC BY-SA and recent only).
----
-
-# v1.5: Lessons
-
-## M13: `learn` service and Learn
-- Go service from the template: lessons by level (Beginner, Improver, Club), steps, progress, `lesson.completed`. Learn UI reuses the puzzle player and score sheet.
-**Accept:** at least 3 levels with 10+ lessons each; progress syncs across two installs; no new UI primitives invented.
-
-## M14: YouTube lesson mode
-- **Spike first** (Error 153 from `tauri://`): make an embed play on Windows, macOS and Linux; record the approach as an ADR.
-- "Printed lecture" page: video as the main illustration, board beside it, notes column; lesson files (`{ t, fen, note }`) stored in `learn`; paste a YouTube URL to start.
-**Accept:** works on all three OSes; timestamp jumps move the board; exploring variations does not stop the video.
+*Built 2026-12-15 (steps 1 to 6, local commits only while friends test v1.2.2):*
+- **Engine:** the `bot` slot with `elo`, `skill`, `nodes` and `movetime`, checked against the real binary (a skill-0 bot plays a legal move, then full strength comes back).
+- **Roster:** the twenty bots, each line of every book checked legal by chess.js.
+- **Portraits:** the champions' photos engraved in ink (`scripts/engrave.py`), each with the flag he played under then (the Soviet flag for Tal and the young Karpov, Kasparov and Kramnik). In Night they print on a shaded paper plate, never inverted.
+- **Champions page:** in the nav under Train (Ctrl+3). It lists the champions and shows the chosen bot with Kid or Peak, Play as, time control and Start.
+- **Game:** Play's page with the champion in one seat. He thinks on the `bot` slot, answers draw offers from the engine, takes back to your move, resigns for you if you resign, and is never rated. The game is saved with his id (migration 0009), and the end card leads with Review.
+*Measured 2026-12-16 (step 7 and the strength run, `scripts/bot-strength.mjs`, `docs/bots/champions.md`):*
+- **Weak kids:** kid Carlsen now plays 12% of his moves at random on top of Skill Level 0. He measures 915 against his 904 over 400 games (he was about 1294). Kid Gukesh measures 1272 against his 1291 as he was, so he is unchanged.
+- **Every other bot:** each played 60 games against Stockfish 100 below and 100 above his rating. All 18 measured within their ±92 interval. The mean gap is −14; peak Carlsen measured 2907 ± 92.
+- **Order:** holds from kid Carlsen through the kids to the peaks. The peaks, often under 30 apart, cannot be ranked by matches.
+- **Clean quit (2026-12-16, checked in the app on Linux):** with the bot's Stockfish running, closing the window, a SIGTERM and a SIGKILL sent while the bot was searching all left no Stockfish within a second. A normal exit quits each engine slot (`quit`, then a kill after 500 ms). If the app dies without running that, Stockfish reads the end of its input as `quit` (`uci.cpp`), on every system. So Windows (Task Manager) and macOS (Force Quit) are covered the same way, by reasoning; not tried there.
+- **Smoothness:** tested by hand in the app.
+- **Left:** the screenshots of the picker and a game in Day and Night, on release day.
 
 ---
 
-# v1.6: Kids mode
+# v1.4: Learn
+
+*Replanned 2026-12-16 (Amine):* Learn has three parts, built in this order: the **Path**, **YouTube mode** and **Books**. Books moved here from v2. A Learn item joins the nav (Train). **Design first:** the Learn canvas (Path, lesson, YouTube split screen and player, the embed fallback, Book split screen with the page turn) is approved before any feature code.
+
+## M13: The Path
+- A complete beginner tutorial, in order: the board; how each piece moves; check and mate; castling, en passant and promotion; stalemate and draws; basic mates; tactics (forks, pins, skewers, discovered attacks); opening principles; simple endgames.
+- Each lesson is a few short steps (a line of text and the board showing it), then **practice puzzles on the board**: positions written for the lesson, and for the tactics chapters puzzles of that theme from the bundled set. Solving reuses the puzzle player (hint, retry, show the solution).
+- **Progress and resume:** each finished step and solved puzzle is kept; the Path opens on "Continue" at the exact step left. Nothing is locked: the order is advised, any lesson can be opened.
+- Lessons ship with the app (they work offline, like the puzzle starter pack); every lesson's positions and solutions are checked by chess.js in a test.
+- **Progress is local only** (decided 2026-12-16): SQLite on this computer (`learn_progress`), no `learn` service and no sync in v1.4; sync comes in v2 with the production backend (ADR-01: a service with no job yet does not exist yet; ADR-22 amended).
+- **Every practice puzzle is checked with the bundled Stockfish** (`apps/desktop/scripts/learn-check.mjs`): the line's moves are the best, and every other last move that wins as well is accepted (`accepted.json`), so a beginner is never marked wrong for a good move.
+**Accept:** every chapter above with its lessons and practice; every lesson position and solution legal and checked by chess.js; quitting mid-lesson and starting the app again resumes at the same step; screenshots in Day and Night next to the Learn canvas.
+
+*Built 2026-12-17 (local commits on `feat/v1.4-learn`):*
+- **The Path:** nine chapters, 35 lessons, 87 practice puzzles, written for the app; the tactics chapter also uses puzzles of the bundled Lichess set. Learn sits in the nav under Train, marked New.
+- **Lessons:** steps (a figure with arrows and marked squares, a few lines, a key idea; the arrow keys turn them), then practice on the board with hint, retry, show the solution and skip, then a done card with the marks and the next lesson.
+- **Progress:** each step and puzzle mark saved in `learn_progress` (migration 0010) as it changes; the Path's Continue opens the newest lesson left at its step.
+- **Checks:** every position and line legal by chess.js (`course.test.ts`); every puzzle checked by Stockfish at depth 20, with the accepted moves in `accepted.json`, which the test holds to the lessons. The chess reviewer's findings are fixed.
+- **Screenshots:** Day and Night of the Path, a lesson, Videos and Books in `design/screenshots/v1.4-learn/` (gitignored, 2026-12-17).
+
+## M14: YouTube mode and Books
+**YouTube mode**
+- **Spike first** (Error 153: YouTube refuses an embed that does not say which site it is on, and the app's page is `tauri://localhost` on Linux and macOS, `http://tauri.localhost` on Windows): make an embed play in all three webviews, record the approach as an ADR. *Decided 2026-12-16:* the app serves a small player page from a local address on the player's own machine, so the official embed sees a normal origin; the official embed stays (live streams included), and no stream is ever downloaded or extracted.
+- Split screen: a chess video or live stream on one side, an interactive board on the other. A custom player in the app's colours and type built around the official embed (YouTube's IFrame Player API): our controls sit under the video, never over it; YouTube's branding and ads are left alone.
+- **Fallback** for a video that refuses to embed (error 153, or 101/150 when the owner turns embedding off): a clear notice, Open on YouTube in the system browser, and the board and saved moments still work beside it.
+- Saved on this computer: each video's time and board position, and moments (a time, a position, a note) that jump the board.
+**Books**
+- The player opens their own PDF with the system's file picker; the app never ships or hosts a book. The file is read by the Rust core (no file access in the web layer) and rendered with pdf.js.
+- Split screen: the book on one side, an interactive board on the other. Pages turn with a page-curl so it reads like a real book; the curl's shading gradient is approved as an exception to the no-gradients rule (2026-12-16).
+- Saved on this computer: each book's page and the board position on each page.
+**Accept:** a public video and a live stream play in the app on Windows, macOS and Linux (or the ADR says which cannot and the fallback shows); a refused video shows the fallback; video time, page and board come back after a restart; the page turn keeps the screen's frame rate on a 300-page PDF; screenshots in Day and Night.
+
+*YouTube mode built 2026-12-17 (local commits on `feat/v1.4-learn`, ADR-23):*
+- **Player page:** served by the Rust core on `127.0.0.1`; the webview's CSP gains `frame-src http://127.0.0.1:*`. Controls under the video: play, ±10 s, the place with the moments marked, speed, mute and volume, Live and Go to live, Save moment (M).
+- **Board and moments:** a board of one's own (Paste FEN, Flip, back and forward, Open this position in Analysis); moments keep a time, a note and the board, and the board follows them as the video reaches them. The video can pause when a piece moves. Your videos lists the videos opened, to reopen or remove.
+- **Fallback:** errors 2, 5, 100, 101, 150 and 153, a page that never answers (20 s) and a player page that cannot start each show their reason, Open on YouTube (the Rust core opens only a YouTube watch address) and a place kept by hand.
+- **Kept on this computer:** the place, the board and the moments (`learn_videos`, migration 0011). A live stream reopens at live. A video opened at its place reports 0 until it plays; that 0 is ignored (it used to overwrite the place).
+- **Checked on Linux:** a video and a live stream play through the player page in WebKitGTK 2.54 from a `tauri://localhost` page, and in Chromium. Two embeds a channel refuses gave error 150 there, which shows the fallback.
+- **YouTube's control bar hidden (ADR-23 amended):** the app's controls are the only ones, with a full screen that takes the video and the controls together; captions show when a video has them.
+- **Kept while away:** the video page stays mounted, hidden and paused, while another page shows, so coming back finds the same frame at the same second (a video removed from the list is let go).
+- **Not done:** a captions switch (the IFrame API has no supported one), the Set up board (Paste FEN and Analysis cover it).
+- **To check on Windows and macOS:** WebView2 (`http://tauri.localhost`) and WKWebView framing `http://127.0.0.1` (mixed content, the local network permission on macOS); the AppImage's bundled WebKitGTK and its GStreamer plugins playing YouTube's codecs; the system firewall prompting for the loopback listener on Windows.
+
+*Books built 2026-12-17 (local commits on `feat/v1.4-learn`):*
+- **Opening a book:** Open a PDF… (the system's file picker, `tauri-plugin-dialog`, called from Rust only) or a PDF dropped on the window. The Rust core checks the file (exists, starts `%PDF-`, at most 500 MB), keeps its path in `learn_books` (migration 0012) and gives the web layer an id; a drop reaches the page as an event with no path. A placeholder title ("untitled", "Microsoft Word - …") gives way to the file's name.
+- **Reader:** pdf.js (`pdfjs-dist`, its fonts, maps and wasm decoders bundled under `/pdfjs/`, the CSP gains `'wasm-unsafe-eval'`) draws the pages at the screen's density, sixteen kept drawn. A printed spread with page 1 alone, or one page; zoom 50–200 %; go to page; Page Up/Down and the arrows turn. The turn folds the leaf at the spine in the page's plane (620 ms, the approved curl shading; a 3D turn drew black triangles in WebKitGTK and swung a single page out of the book), both pages drawn before it starts; reduced motion turns at once. A book opens on its saved board set down, not played out. While it opens, its frame shows the title, a running line and the step (reading the file, its pages, drawing the page left at); the first pages are drawn before they show, then fade in together.
+- **Layout (design canvas, Book · open):** the book on the left in a ruled frame, plain pages (no turned-up corner); the controls as wide as the spread; the board in a column of its own on the right (400 px, the divider moves it from 320 to 640), the book first when stacked. The board's header picks the page it goes with and links to Analysis beside Paste FEN and Flip; Save to page and Clear share one row; the positions list follows. A position is saved to a page with a note; opening or turning to that page brings it back. Below 480 px for the book, one page.
+- **Kept on this computer:** the page left at and the boards saved with pages. The book stays open when the page is left, as it was (its board, one or two pages, zoom, and the board's width): the nav and Learn's tabs come back to the lesson, video or book left open (every section but Puzzles keeps its last page; a section's own item keeps it too).
+- **Checked on Linux (Chromium through Vite, the Rust core stubbed):** a 300-page PDF turned ten times without a frame over 16 ms (median 7 ms); 800×1100 to 3440×1440 with no sideways scrolling; Day and Night. The file picker and the drop ran through tests and the Rust code only, not by hand in the app.
+- **To check on Windows and macOS:** the file picker and drag-and-drop (macOS's sandboxed paths and file access after a restart); pdf.js's worker and wasm under `tauri://localhost` and `http://tauri.localhost`; the turn's frame rate in WebView2 and WKWebView.
+
+*Finished 2026-12-17, with two additions outside Learn (local commits; released with v1.3 and v1.4 once friends end the v1.2.2 test):*
+- **Full screen:** Settings → Open in full screen (off by default) fills the screen now and at every start (set by the Rust core before the window shows, after the check that it fits the screen). F11 on every page switches the window from its own state and leaves that choice alone. Checked on Linux (Hyprland); Windows (taskbar) and macOS (its own Space) to check.
+- **Code review of v1.4 (fixed):** a section's own page lost its mark after one of its other pages was open; Profile, tenth in the nav, had no shortcut (Ctrl+0 now); a book left while it opened lost its page count; pages of another shape than page 1 were stretched (now letterboxed); a link with a time did nothing for the video already open; a stream live for over a week could not be saved; a PDF whose header follows a few stray bytes, or whose name is not UTF-8 (now refused with a reason), could not be opened; pdf.js's legacy build, for older macOS webviews.
+- **Settings kept across restarts:** the Rust core stored only the settings it listed, and eleven had been added since without it (the nav rail, Page size, piece speed, the highlight, mark and arrow colours, arrow style, engine load, live accuracy, ∞ depth, the Library's own names, the reviewed games), so each came back to its default at every start, released versions included. All are listed now, and a test fails when a saved key is missing there.
+- **Accepted on Linux;** Windows and macOS problems go to a point release.
+
+---
+
+# v1.5: AI coach, the mascot
+
+*Moved ahead of kids mode on 2026-12-18 (it was v1.6). The plan is the Google Doc "AI Coach: Simple Mascot Plan (v1.5)" (2026-12-14). The full AI coach is for later versions (below). Design first: the mascot's Claude Design canvas is approved before any code.* **Design canvas:** claude.ai artifact "Royale Gambit v1.5: the coach's mascot" (https://claude.ai/artifact/Xz9PeXtBhcvx2K2n9Q1zZv, 2026-12-18): the six piece mascots, the registration step, Game Review in Day, Night and offline, naming on Review, Settings, and where each part runs; waiting on Amine's review.
+
+## M17: the mascot on Game Review
+A friendly mascot, a mentor and never an opponent, comments in short speech bubbles on the key moments of a reviewed game: it praises good moves, warns about mistakes and points to the better idea. **Every piece is a mascot** (King, Queen, Rook, Bishop, Knight, Pawn), each a cute cartoon animal wearing its piece so it still reads on a chess page (King a lion in a crown, Queen a cat in a tiara, Rook a bear in a battlement hat, Bishop an elephant in a mitre, Knight a pony, Pawn a mouse with a pawn's knob), drawn in the paper's ink with one fill colour; four moods, each a face and a pose (calm, pleased, worried, talking). The player picks one and names it.
+
+**Facts first:** Stockfish gives every fact; the mascot only puts them in words. No language model, no API key, no cost.
+
+**Server: a Python module inside `review` (FastAPI).** Not a separate `coach` service.
+- It reads the grades `review` already makes for every move: the class (Brilliant to Blunder, Miss, Book, Forced), the eval and win% before and after, the best move, the phase and the key moments. Stockfish stays in the Go `analysis` service, which `review` calls.
+- For each key moment it picks a template sentence for that class, with blanks for the move, the better move and the mascot's name. Each class has at least three variations, picked so the same sentence does not come twice in a row.
+- All sentences live in one strings file in `review`, the starting point for other languages later.
+- The sentences reach the app with the review, through the gateway, as reviews do today: a change to `contracts/openapi/review.yaml` first.
+
+**App: the mascot only.**
+- The mascot on the Review page, with an idle and a talk animation and a speech bubble on each key moment (blunders, mistakes, misses, great and brilliant moves). The bubble replaces or sits beside the page's one-line verdict, never repeating it.
+- **Picking and naming:** a new step in Federation registration (step 2 of 3, after the card), which every first run passes through, signed in or not. A player who skips it, or whose card is older than v1.5, is asked in the mascot's bubble on Game Review the first time it would speak (Not now: the Rook's bear, called Coach). The Coach page changes them later.
+- **Where they are kept:** on this computer, with the app's other settings; the name is sent with each review request, so the sentences can use it. They do not go to the account in v1.5; they follow it once settings sync (the rest of M7) lands.
+- **The Coach page** (Settings › Coach, its own page so the main Settings page stays as it is): piece, name, colour (the board themes' square colours, the paper by default), an accessory (glasses, monocle, bow tie, scarf, headphones) and when it speaks (every key moment, only blunders and great moves, only the player's own moves), with a live preview. When it speaks is a filter in the app: `review` sends a sentence for every key moment either way.
+- **On and off:** a switch on the main Settings page, beside the link to the Coach page, and a quick hide on the mascot itself, both kept across restarts (local settings, the Rust core's list of kept keys).
+- **Offline review** (the local-engine fallback): the mascot stays hidden, with no error.
+
+| Part | Runs |
+| --- | --- |
+| Grades, best move, key moments | server: `analysis` (Stockfish) and `review`, as today |
+| Picking the sentences, the strings file | server: a module in `review` (Python) |
+| Mascot, animation, speech bubbles | app |
+| The six mascots, the registration step, picking and naming | app |
+| The Coach page: piece, name, colour, accessory, when it speaks | app |
+| Everything chosen for the coach | app (kept on this computer; only the name sent with the review) |
+| On/off switch, quick hide | app (local settings) |
+| Hidden on offline review | app |
+
+**Not in v1.5:** no coach on Puzzles (too costly), no coach as an opponent.
+**Open:** whether short reactions on the Analysis page fit v1.5 (Analysis runs on the local engine, so each move would call the server; likely the next version); what the mascot does in kids mode (v1.6 makes no network calls; it would need the sentences in the app).
+**Accept:** the mascot appears on Game Review and comments on every key moment; it can be switched off and stays off after a restart; on an offline review it stays hidden with no error; every move class has at least three sentences; the comments do not slow the review.
+**After v1.5 is built:** a `make reset-user-data` target that deletes this computer's app data (the SQLite file with settings, the card, local games and progress, the webview's storage, and the refresh token in the OS keychain), so a fresh sign-in can be tried. It deletes nothing on a server; the test server's account rows are removed only on request.
+
+*Built 2026-12-18 (local commits on `feat/v1.5-coach`):* the coach module in `review` (`GET /v1/reviews/{id}/coach`, sentences in `coach.json`, at least three per class), the six mascots, the bubble on Game Review, the registration step (2 of 3), Settings › Coach, the switch and quick hide kept across restarts, hidden on an offline review, and `make reset-user-data`.
+
+*v1.5 fixes (2026-12-18, the same branch; v1.5 stays the release for a long while):*
+- **Mascots (app):** redrawn as soft, rounded 3D animals in their own colours, like the avatars of assistant apps, and smaller (64 px on Game Review). The colour choice dresses the hat and the jumper (Natural by default). Night prints the same colours a touch dimmer; the paper plate is gone (ADR-10 amended, `DESIGN.md`).
+- **Delete account (server and app):** `DELETE /v1/account` in `auth-profile` deletes the user, identities with the Lichess token, sign-in codes, refresh tokens and profile, then publishes `user.deleted`; `review` (reviews), `games` (games, imports, databases, explorer index and views; a running import stops saving) and `puzzles` (rating, attempts, runs) delete theirs when it arrives. A token issued before the delete can no longer write. In the app, Settings › Accounts & sync has Delete account (signed in only) with a confirm step: the server first, then this computer's tables and the webview's storage, then the first run again. A new sign-in, Lichess included, makes a new empty account. `make reset-user-data` is unchanged (this computer only).
+- **Puzzles (server, with the app showing it):** rated puzzles aim at the player's rating plus a climb kept for each player: a new player starts 300 below (about 1200), each first-try solve takes it 50 points up, to +1000 above the rating (a 2000 player reaches about 3000), and a miss, a hint or the solution takes it 100 points back, never under the start. A ladder level's puzzles rise 20 points with each solve in its band. Storm and Rush start 400 below the rating, never under 1000, and rise 35 points a puzzle. The Puzzles page shows the climb. Offline practice climbs the same way in the starter pack from about 1000: a first-try solve brings a puzzle at least 50 points harder, a miss, a hint or the solution one about 100 points easier. The service's puzzles come from Lichess's puzzle database, already checked there, so none is excluded. The starter pack was checked with the bundled Stockfish (`apps/desktop/scripts/puzzle-check.mjs`: the solution must be the best move and the only good one); one puzzle with two equal answers left it (179 now).
+
+**Later versions (the full AI coach):** Explain more (a language model explains a position, grounded in Stockfish's lines, every claim citing a game and a move, a cost cap per user); voice; a live trainer in Play; memory of past games and recurring mistakes; a weekly training plan linking Puzzles, Learn and the champion bots; coaching styles (Friendly, Analytical, Strict, Motivational); Ask the coach on Analysis; a Coach page and a Coach's column on Home (`home-coach-column.png`); the sentences in more languages. Whether that coach lives in `review`, a `coach` service or partly in the app is decided then.
+
+---
+
+# v1.6: Kids mode (the last v1 release)
+
+*Moved from v1.5 on 2026-12-18; nothing in its design changes.* **Design canvas:** claude.ai artifact "Royale Gambit v1.5: Kids mode directions" (https://claude.ai/artifact/GkZ6e8d54WjP3HVws8do6i, Claude Design, 2026-12-17; its title keeps the old version number, left as is): three directions (A Sunday funnies, B Colour comic, C Animated edition) over start, home, play, puzzles, lessons, the card game, boards and piece sets, and the switch between the two worlds. Kept exactly as it is for v1.6, waiting on Amine's pick; no kids code before that.
 
 ## M15: Kids mode
 - A theme and animation layer over the same components (profile flag): larger controls, softer palette tokens, short playful animations, simple language, always-on hints. Kids puzzles with guided hints in `puzzles`. Stamps on the player card, no timers.
@@ -277,8 +384,6 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 
 *Planned for v2 (Amine, 2026-12-09), in no milestone yet:* **engines of the player's choice.** Settings → Engines lists the bundled Stockfish 19 (always there, the default and the fallback) and any UCI engine the player adds with the system's file picker. The Rust core runs it, needs `uciok` within about 5 s, and keeps its name and options in a local table (never synced; the web layer names an engine by id, never by path). Only the options an engine announces are set (no MultiPV: one line; no UCI_Chess960: 960 games go to Stockfish). The same work shows what the computer has (cores, the load's threads and hash), defaults Load to Light on two cores or fewer, and shows the engine's speed. **Grading always uses the bundled Stockfish** (Amine, 2026-12-09): live accuracy and offline review are fitted on its scores, so a chosen engine gives analysis lines only.
 
-*Planned for v2 (Amine, 2026-12-11), in no milestone yet:* **Book-learn**, an open-book interactive mode: a chess book read beside a live board, its positions and moves played on the board. What a book is (PDF, PGN, the app's own lesson files) and how it relates to Learn (M13, M14) are settled before building.
-
 *To fix for v2 (found testing the v1.0.1 AppImage on Linux, 2026-12-11; the colour item moved to v1.2):*
 1. *(Fixed in v1.2.1: the HTML part arrives, in the inbox.)* **The sign-in code arrives as a plain email,** not the newspaper page (`services/auth-profile/src/main/resources/mail/sign-in-code.html`). The mail is multipart (text and HTML); find out whether the HTML part reaches Gmail (raw message, "Show original") or the test server runs an older image. The mail host name fix (PR #39) needs `auth-profile` recreated on the test server.
 
@@ -286,13 +391,19 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 - Pick the deployment target (EC2 or a simpler platform) in an ADR. Images to a registry; staging and production; secrets management; TLS; managed Postgres with backups and a tested restore; observability (traces, metrics, dashboards, alerts); auto-update channel for the desktop app; opt-in crash reporting; rollback documented.
 **Accept:** a push to main deploys to staging; production deploy needs approval; a rollback and a database restore each tested once; alerts fire on a forced failure.
 
----
+*Replanned 2026-12-15:* the rest of M11 (Chess.com sign-in) and of M12 (the champions' games) moves to v2.0. The champions' games are not urgent: the Library already searches players and imports their games.
 
-# v2.1: AI coach
+## M11: Lichess and Chess.com sign-in
+- `auth-profile` OAuth module: Lichess PKCE (system browser, loopback redirect on a random port, unregistered public client), Chess.com OAuth once the application is approved. Linking attaches to the existing account; one account can link several identities; unlink works. Spike Lichess first (prompt 14).
+**Accept:** sign in, link, unlink, expired-token handling; tokens never in logs or the web layer; the app still works as guest.
+*Pulled forward (2026-11-25, Amine's decision):* the server half of Lichess sign-in (start, complete, link, unlink) was built with `auth-profile` in P2. Left for M11: the desktop loopback flow, Chess.com, and revoking the Lichess token on unlink.
 
-## M17: `coach` service and Coach's column
-- FastAPI service: weakness stats from `review.completed` and `puzzle.attempted`, weekly plan, explanations by an LLM that must cite a game and move for every claim; cost cap per user. UI: "Coach's column" on Home and a Coach page.
-**Accept:** advice for a fixture player cites real games and moves; no advice without data; weekly cost per user measured and capped.
+## M12: Opening explorer
+- `games` explorer stats (Lichess database + user games, key = EPD, Redis cache). Explorer panel with three sections: engine best move, top 3 lines (local engine), most played moves (printed opening table with White/draw/Black bars); click a move to play it.
+**Accept:** panel works at the start and a mid-game position; p95 under 300 ms on a load test; offline shows cached data with a clear label; never blocks the board or engine.
+
+
+*Pulled forward (2026-11-28), with M8 and M9:* the explorer on lichess's opening explorer through `games` (ADR-19): masters for anyone, lichess's database with the player's own Lichess token from `auth-profile`'s internal route (the desktop Lichess sign-in, built earlier, offered from the panel). Explorer tab per `explorer-panel.png`, Redis cache by position, offline copy labelled. Added the same day: **My games**, the player's own games as a third database (the first 30 moves of each indexed by position when saved, older games backfilled), and **Popular this week** in the Library (the top games players opened most from the Explorer). Explorer rows on one line with each move's share and an All row; the move pointed at is drawn on the board (2026-11-30). Left: the champions' famous games, waiting on a source Amine chooses (Hugging Face has no CC0 named master games: `Lichess/tournament-chess-games` is CC BY-SA and recent only).
 
 ---
 

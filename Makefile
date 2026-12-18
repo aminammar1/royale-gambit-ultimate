@@ -7,7 +7,7 @@ SERVICES := $(patsubst %/Makefile,%,$(wildcard services/*/Makefile))
 svc = $(wildcard services/$(S))
 
 .PHONY: help env infra up watch down logs check check-svc fmt-svc check-desktop smoke ps clean \
-	prod-env prod-up prod-down prod-logs prod-ps prod-backup prod-status
+	prod-env prod-up prod-down prod-logs prod-ps prod-backup prod-status reset-user-data
 
 help:
 	@grep -E '^## ' Makefile | sed 's/## //'
@@ -137,6 +137,19 @@ clean:
 	-docker volume prune -f
 	-docker volume rm rg-cache
 	@df -h /
+
+## reset-user-data  delete this computer's app data (settings, card, local games, progress, coach) and the saved sign-in, to start fresh (Linux)
+# Only ~/.local/share/dev.royalegambit.ultimate and the keychain's refresh token. Never the
+# .bak folders beside it, never a server's data: the account on the server comes back at sign-in.
+APP_DATA := $(HOME)/.local/share/dev.royalegambit.ultimate
+reset-user-data:
+	@# [r]: the pattern never matches this shell's own command line.
+	@if pgrep -f '[r]oyale-gambit-desktop' >/dev/null; then echo "Quit the app first."; exit 1; fi
+	@echo "This deletes $(APP_DATA) and the saved sign-in (keychain: dev.royalegambit.desktop / refresh-token)."
+	@read -r -p "Type yes to go on: " answer && [ "$$answer" = yes ] || { echo "Nothing deleted."; exit 1; }
+	rm -rf -- "$(APP_DATA)"
+	-secret-tool clear service dev.royalegambit.desktop username refresh-token
+	@echo "Done. The next start is a first run."
 
 ## smoke          start infra and services in Docker, check health and the contracts, then stop
 SMOKE = GAMES_LICHESS_URL=http://127.0.0.1:9 GAMES_BROADCAST_DB_URL= GAMES_CHESSCOM_URL=http://127.0.0.1:9 GAMES_EXPLORER_URL=http://127.0.0.1:9 $(COMPOSE) --profile full

@@ -1,4 +1,4 @@
-import { ArrowCounterClockwise, ChartLine, Flag, Handshake } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, BookOpen, ChartLine, Flag, Handshake } from "@phosphor-icons/react";
 import { AnimatePresence } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
@@ -14,6 +14,9 @@ import { Masthead } from "../../ui/Masthead";
 import { ScoreSheet } from "../analysis/ScoreSheet";
 import { ThemedBoard, landingMs, type MoveGesture, type PromotionPiece } from "../board/ThemedBoard";
 import { piecesFor } from "../board/pieces";
+import { answersDraw, botMove } from "../bots/botMove";
+import { ChampionFlag, Portrait } from "../bots/Portrait";
+import { botName, botOf, botRating, type Bot } from "../bots/roster";
 import { ConfirmButton } from "../library/ConfirmButton";
 import { categoryOf, controlLabel, formatClock, other, timeLeft, type Clock, type Side } from "./clock";
 import { gamePgn, localGame, usePlay, type Ending, type PlayState, type Seat } from "./localGame";
@@ -45,7 +48,8 @@ function endingLine(e: Ending, toMove: Side): string {
         ? `${SIDE[toMove]}'s time ran out, but ${SIDE[other(toMove)]} cannot mate. Drawn.`
         : `${SIDE[toMove]}'s time ran out. ${SIDE[winner]} wins.`;
     case "resignation":
-      return `${SIDE[toMove]} resigned. ${SIDE[winner]} wins.`;
+      // The loser resigned: the side to move between people, the person against a bot.
+      return `${SIDE[other(winner)]} resigned. ${SIDE[winner]} wins.`;
     case "agreement":
       return "Drawn by agreement.";
   }
@@ -137,13 +141,18 @@ function PlayerStrip({
     <div className="flex items-center justify-between gap-3 py-2.5">
       <div className="flex min-w-0 items-center gap-3">
         <span className={`rounded-[var(--radius)] p-px ${turn ? "outline-2 outline-offset-1 outline-ink" : ""}`}>
-          <Avatar name={seat.name} avatar={seat.avatar} size={44} />
+          {seat.bot ? (
+            <Portrait id={botOf(seat.bot).id} face className="size-11 border border-rule" />
+          ) : (
+            <Avatar name={seat.name} avatar={seat.avatar} size={44} />
+          )}
         </span>
         <div className="min-w-0">
           <p className="flex min-w-0 items-baseline gap-2">
             <span className="truncate font-masthead text-[length:var(--text-xl)] leading-tight font-bold text-ink">
               {seat.name}
             </span>
+            {seat.bot ? <ChampionFlag code={botOf(seat.bot).at.flag} className="self-center text-[0.8rem]" /> : null}
             {seat.rating !== undefined ? (
               <span className="numeric text-[length:var(--text-sm)] text-ink-2">({seat.rating})</span>
             ) : null}
@@ -155,7 +164,7 @@ function PlayerStrip({
             ) : (
               <span className="label text-ink-2">
                 {SIDE[side]}
-                {turn ? <span className="text-ink"> · to move</span> : null}
+                {turn ? <span className="text-ink"> · {seat.bot ? "thinking …" : "to move"}</span> : null}
               </span>
             )}
           </div>
@@ -171,27 +180,30 @@ function NewGameButton({
   inProgress,
   variant,
   className = "",
+  label = "New game",
 }: {
   inProgress: boolean;
   variant: "primary" | "secondary" | "ghost";
   className?: string;
+  /** "Another champion" against a bot: back to the champions. */
+  label?: string;
 }) {
   if (!inProgress)
     return (
       <Button variant={variant} className={className} onClick={localGame.newGame}>
-        New game
+        {label}
       </Button>
     );
   return (
     <ConfirmButton
       onConfirm={localGame.newGame}
-      label="New game"
+      label={label}
       armedLabel="Leave this game? Click again"
       className={`label px-4 py-2.5 text-[length:var(--text-sm)] ${
         variant === "primary" ? "border border-ink bg-ink text-paper" : "text-ink underline-offset-4 hover:underline"
       } ${className}`}
     >
-      New game
+      {label}
     </ConfirmButton>
   );
 }
@@ -199,7 +211,15 @@ function NewGameButton({
 /** Play: the setup page until a game starts, then the game. */
 export function PlayPage() {
   const stage = usePlay((s) => s.stage);
-  return stage === "setup" ? <SetupPage /> : <GameView />;
+  // A game against a champion lives on the Champions page.
+  const bot = usePlay((s) => !!s.bot);
+  return stage === "setup" || bot ? <SetupPage /> : <GameView />;
+}
+
+/** What the score sheet says of a bot's book: how long he plays his own openings. */
+function bookNote(bot: Bot): string {
+  const n = bot.at.bookMoves;
+  return `${bot.first}’s first ${n === 1 ? "move comes" : `${n} moves come`} from his own openings; then the engine plays at ${botRating(bot.at)}.`;
 }
 
 const saveLine = (save: PlayState["save"]) =>
@@ -216,9 +236,10 @@ const MATCH_CARD_MS = 1600;
 
 /**
  * A game between two people at one board (board `local-game.png`, made plainer): the board large
- * with each player at their side, the score sheet and the buttons beside it.
+ * with each player at their side, the score sheet and the buttons beside it. Against a champion
+ * bot (M10, `bots-champions-v1.3`), the bot plays its side from its book, then on the engine.
  */
-function GameView() {
+export function GameView() {
   const edition = useEdition();
   const navigate = useNavigate();
   const s = usePlay();
@@ -234,6 +255,16 @@ function GameView() {
   const toMove = sideToMove(liveFen);
   const atLive = cursor === live;
 
+  // Against a champion bot: who he is, his side, and whether he is to move.
+  const bot = s.bot ? botOf(s.bot.id) : undefined;
+  const botSide = s.bot?.side;
+  const mine = botSide && other(botSide);
+  const botsTurn = !!botSide && !s.ending && toMove === botSide;
+  // Why he could not play, at the move where it happened, so it clears when the game moves on.
+  const [botError, setBotError] = useState<{ at: string; message: string }>();
+  // The move number at which he last declined a draw, so the page says so until the next move.
+  const [declinedAt, setDeclinedAt] = useState<string>();
+
   const [selected, setSelected] = useState<string>();
   const [promotion, setPromotion] = useState<{ from: string; to: string }>();
   const [flipped, setFlipped] = useState(false);
@@ -242,7 +273,8 @@ function GameView() {
   const [introSeen, setIntroSeen] = useState<number>();
   const [resultClosed, setResultClosed] = useState<number>();
 
-  const canPlay = !s.ending && atLive;
+  // Against a bot the offer waits for his answer: a move made meanwhile would be drawn by his look at the old position.
+  const canPlay = !s.ending && atLive && !botsTurn && !(bot && s.drawOffer);
   const inProgress = live > 0 && !s.ending;
 
   // Auto-flip turns the board to the side to move once the move has landed.
@@ -251,7 +283,9 @@ function GameView() {
     const t = window.setTimeout(() => setFacing(toMove), GLIDE_MS[speed] + FLIP_PAUSE_MS);
     return () => window.clearTimeout(t);
   }, [toMove, s.autoFlip, speed]);
-  const bottom: Side = ((s.autoFlip ? facing : "w") === "w") !== flipped ? "w" : "b";
+  // Against a bot the person sits at the bottom.
+  const seated: Side = mine ?? (s.autoFlip ? facing : "w");
+  const bottom: Side = (seated === "w") !== flipped ? "w" : "b";
 
   // The flag falls on time, from the clock's own timestamps.
   useEffect(() => {
@@ -274,6 +308,46 @@ function GameView() {
     const t = window.setTimeout(() => setIntroSeen(s.gameNo), MATCH_CARD_MS);
     return () => window.clearTimeout(t);
   }, [showIntro, s.gameNo]);
+
+  // The bot plays when it is his turn, once the card that opens the game has gone.
+  useEffect(() => {
+    if (!s.bot || !botsTurn || showIntro) return;
+    const { id, side } = s.bot;
+    const ctrl = new AbortController();
+    const { game, clock } = usePlay.getState();
+    const left = clock ? timeLeft(clock, side, performance.now()) : undefined;
+    const at = `${s.gameNo}:${live}`;
+    botMove(botOf(id), game, side, left, ctrl.signal).then(
+      (uci) => {
+        if (ctrl.signal.aborted || !localGame.move(uci.slice(0, 2), uci.slice(2, 4), uci[4])) return;
+        const ply = usePlay.getState().game.plies.at(-1);
+        if (ply && sounds) void playBoardSound(soundFor(ply.san), landingMs());
+      },
+      (error: unknown) => {
+        if (!ctrl.signal.aborted) setBotError({ at, message: error instanceof Error ? error.message : String(error) });
+      },
+    );
+    return () => ctrl.abort();
+    // One search a turn: the game number and the move count say which turn it is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.gameNo, live, botsTurn, showIntro]);
+
+  // A draw offered to the bot: the engine, at full strength, answers for him.
+  useEffect(() => {
+    if (!botSide || s.drawOffer === undefined || s.drawOffer === botSide || s.ending) return;
+    const ctrl = new AbortController();
+    const at = `${s.gameNo}:${live}`;
+    answersDraw(usePlay.getState().game, botSide, ctrl.signal).then(
+      (accept) => {
+        if (ctrl.signal.aborted) return;
+        if (!accept) setDeclinedAt(at);
+        localGame.answerDraw(accept);
+      },
+      () => !ctrl.signal.aborted && localGame.answerDraw(false),
+    );
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.drawOffer, s.gameNo]);
 
   // A new game or the end puts the board back at the live position, with nothing picked.
   const stage = `${s.gameNo}:${s.ending?.reason ?? ""}`;
@@ -334,7 +408,7 @@ function GameView() {
 
   const takeBack = () => {
     const ply = s.game.plies.at(-1);
-    if (localGame.takeBack() && ply && sounds) void playBoardSound("move", landingMs());
+    if (localGame.takeBackMine() && ply && sounds) void playBoardSound("move", landingMs());
     setViewing(undefined);
   };
 
@@ -355,9 +429,23 @@ function GameView() {
   const edge = useMemo(() => materialEdge(fen), [fen]);
   const last = cursor > 0 ? s.game.plies[cursor - 1] : undefined;
   const check = inCheck(fen) ? kingSquare(fen, sideToMove(fen)) : undefined;
+  const check_ = inCheck(liveFen) ? " Check." : "";
   const headline = s.ending
     ? endingLine(s.ending, toMove)
-    : `${SIDE[toMove]} to move.${inCheck(liveFen) ? " Check." : ""}`;
+    : bot
+      ? botsTurn
+        ? `${bot.first} is thinking.`
+        : `Your move.${check_}`
+      : `${SIDE[toMove]} to move.${check_}`;
+  const botLine = !bot
+    ? undefined
+    : botError?.at === `${s.gameNo}:${live}`
+      ? `${bot.first} cannot play: ${botError.message}.`
+      : s.drawOffer && s.drawOffer !== botSide
+        ? `You offer a draw. ${bot.first} is thinking it over.`
+        : declinedAt === `${s.gameNo}:${live}`
+          ? `${bot.first} declines the draw.`
+          : undefined;
   const category = categoryOf(s.playing);
   const line = [
     category === "Untimed" ? "Untimed" : `${category} · ${controlLabel(s.playing)}`,
@@ -381,13 +469,13 @@ function GameView() {
   return (
     <div className="@container">
       <Masthead
-        kicker="Section B · Play · Local game"
-        title={bothGuests ? "Local game" : `${s.seats.w.name} vs. ${s.seats.b.name}`}
+        kicker={bot ? "Play · Champions" : "Section B · Play · Local game"}
+        title={bot ? `vs. ${botName(bot)}` : bothGuests ? "Local game" : `${s.seats.w.name} vs. ${s.seats.b.name}`}
         dateline={[
           `${edition} edition`,
           editionDate(new Date()),
           `Game no. ${s.gameNo} · ${line}`,
-          s.ending ? s.ending.result.replace("1/2", "½") : `${SIDE[toMove]} to move`,
+          s.ending ? s.ending.result.replace("1/2", "½") : botsTurn && bot ? `${bot.first} to move` : `${SIDE[toMove]} to move`,
         ]}
         actions={
           <>
@@ -397,7 +485,7 @@ function GameView() {
             <Button variant="ghost" onClick={() => void copy()} disabled={live === 0}>
               {copied === undefined ? "Copy PGN" : copied ? "Copied" : "Copy failed"}
             </Button>
-            <NewGameButton inProgress={inProgress} variant="ghost" />
+            <NewGameButton inProgress={inProgress} variant="ghost" label={bot ? "Another champion" : undefined} />
           </>
         }
       />
@@ -440,6 +528,9 @@ function GameView() {
                     save={saveLine(s.save)}
                     onRematch={localGame.rematch}
                     onNewGame={localGame.newGame}
+                    newGameLabel={bot ? "Another champion" : undefined}
+                    onReview={bot ? reviewGame : undefined}
+                    portrait={bot ? <Portrait id={bot.id} face className="size-22 border border-ink" /> : undefined}
                     onAnalyze={analyze}
                     onClose={() => setResultClosed(s.gameNo)}
                   />
@@ -466,15 +557,33 @@ function GameView() {
                 </button>
               </>
             ) : (
-              (saveLine(s.save) ?? line)
+              (botLine ?? saveLine(s.save) ?? line)
             )}
           </p>
+          {bot ? (
+            <div className="mt-4 flex gap-3 border-t border-b border-t-ink border-b-rule py-3">
+              <Portrait id={bot.id} face className="h-26 w-21 shrink-0 border border-rule" />
+              <div className="min-w-0">
+                <p className="label text-ink-2">Your opponent · {bot.version === "kid" ? "as a kid" : "at his peak"}</p>
+                <p className="numeric mt-1 text-[length:var(--text-xs)] text-ink-2">
+                  {bot.at.when} · {bot.at.source} {botRating(bot.at)}
+                </p>
+                <p className="mt-1.5 font-body text-[length:var(--text-sm)] leading-snug text-ink italic">{bot.at.bio}</p>
+              </div>
+            </div>
+          ) : null}
           <div className="mt-4">
             <Kicker aside={live > 0 ? `${Math.ceil(live / 2)} moves` : undefined}>Score sheet</Kicker>
           </div>
           <ScoreSheet game={s.game} cursor={cursor} onGo={go} empty={`No moves yet. ${SIDE[toMove]} to move.`} />
+          {bot ? (
+            <p className="mt-3 flex gap-2 font-body text-[length:var(--text-sm)] leading-snug text-ink-2 italic">
+              <BookOpen aria-hidden size={16} weight="fill" className="mt-0.5 shrink-0" />
+              {bookNote(bot)}
+            </p>
+          ) : null}
           <div className="mt-auto grid gap-2 pt-6">
-            {s.drawOffer && !s.ending ? (
+            {s.drawOffer && !s.ending && !bot ? (
               <div role="group" aria-label="Draw offer" className="border border-ink p-3">
                 <p className="font-body text-[length:var(--text-md)] text-ink">
                   {SIDE[s.drawOffer]} offers a draw. {SIDE[other(s.drawOffer)]}, do you accept?
@@ -497,7 +606,12 @@ function GameView() {
                   <Button className="h-12" onClick={localGame.rematch}>
                     Rematch
                   </Button>
-                  <NewGameButton inProgress={false} variant="secondary" className="h-12" />
+                  <NewGameButton
+                    inProgress={false}
+                    variant="secondary"
+                    className="h-12"
+                    label={bot ? "Another champion" : undefined}
+                  />
                 </div>
               </>
             ) : (
@@ -513,7 +627,7 @@ function GameView() {
                 <div className="grid grid-cols-2 gap-2">
                   <Button
                     onClick={localGame.offerDraw}
-                    disabled={!inProgress || !!s.drawOffer}
+                    disabled={!inProgress || !!s.drawOffer || botsTurn}
                     className="flex items-center justify-center gap-2"
                     aria-label="Offer draw"
                   >
@@ -522,8 +636,8 @@ function GameView() {
                   {inProgress ? (
                     <ConfirmButton
                       onConfirm={() => localGame.resign()}
-                      label={`Resign for ${SIDE[toMove]}`}
-                      armedLabel={`${SIDE[toMove]} resigns? Click again`}
+                      label={bot ? "Resign" : `Resign for ${SIDE[toMove]}`}
+                      armedLabel={bot ? "Resign? Click again" : `${SIDE[toMove]} resigns? Click again`}
                       className="label flex h-11 items-center justify-center gap-2 border border-ink-2 px-4 text-[length:var(--text-sm)] text-ink hover:border-ink"
                     >
                       <Flag aria-hidden size={16} weight="fill" /> Resign
@@ -532,7 +646,8 @@ function GameView() {
                     <Button disabled>Resign</Button>
                   )}
                 </div>
-                <NewGameButton inProgress={inProgress} variant="primary" className="h-12" />
+                {/* Against a bot the masthead's Another champion does this, and the panel keeps its height. */}
+                {bot ? null : <NewGameButton inProgress={inProgress} variant="primary" className="h-12" />}
               </>
             )}
           </div>

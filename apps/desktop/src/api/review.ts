@@ -14,6 +14,8 @@ export type ReviewSummary = components["schemas"]["ReviewSummary"];
 export type ReviewProgress = components["schemas"]["Progress"];
 export type ReviewStats = components["schemas"]["Stats"];
 export type ReviewPhase = components["schemas"]["Phase"];
+export type ReviewCoach = components["schemas"]["Coach"];
+export type ReviewCoachLine = ReviewCoach["lines"][number];
 
 export type ReviewEvent =
   | { event: "ply"; ply: ReviewPly }
@@ -49,6 +51,11 @@ export function createReviewApi(request: Request) {
     /** The player's reviewed games summed up; `names`: their names in their games. */
     stats: (names: readonly string[], recent = 50) =>
       json<ReviewStats>(`/v1/reviews/stats?names=${encodeURIComponent(names.slice(0, 20).join(","))}&recent=${recent}`),
+    /** The coach's lines for the review's key moments; `side`: the player's, when they sat at one. */
+    coach: (id: string, name: string, piece: ReviewCoach["piece"], side?: "w" | "b") =>
+      json<ReviewCoach>(
+        `/v1/reviews/${encodeURIComponent(id)}/coach?${new URLSearchParams({ name, piece, ...(side ? { side } : {}) })}`,
+      ),
     /** The review's events, from what is known already to `done`. Abort `signal` to stop following. */
     async *follow(id: string, signal?: AbortSignal): AsyncGenerator<ReviewEvent> {
       const response = await request(`/v1/reviews/${encodeURIComponent(id)}`, { accept: "text/event-stream", signal });

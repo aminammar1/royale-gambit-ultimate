@@ -1,6 +1,7 @@
 # System architecture
 
 Everything the product is made of. The desktop app talks only to the gateway. Services own their data, call each other over REST for questions and use RabbitMQ events for things that happened.
+The champion bots and Learn are not services: they run in the app (ADR-22). YouTube plays through a local player page the Rust core serves (ADR-23).
 Legend: black = client, cream = service, grey cylinder = data store, red outline = message broker, dashed = outside world.
 
 ```mermaid
@@ -13,7 +14,7 @@ flowchart TB
   subgraph CLIENT["Desktop app · Tauri 2"]
     direction LR
     UI["React UI<br/>Newsprint design"]
-    RUST["Rust core<br/>SQLite · Stockfish sidecar"]
+    RUST["Rust core<br/>SQLite · Stockfish sidecar<br/>champion bots · Learn · player page"]
     UI --- RUST
   end
   GW["gateway · Go + Gin<br/>JWT check · rate limit · routing"]
@@ -21,14 +22,11 @@ flowchart TB
     direction LR
     AUTH["auth-profile<br/>Spring Boot"]
     PUZ["puzzles<br/>Go + Gin"]
-    LRN["learn<br/>Go + Gin"]
     GAM["games<br/>Go"]
     ANA["analysis<br/>Go + Gin<br/>Stockfish pool"]
-    BOT["bots<br/>FastAPI"]
     REV["review<br/>FastAPI"]
     COA["coach<br/>FastAPI · later"]
     REV -->|"evals"| ANA
-    BOT -->|"moves"| ANA
     REV -->|"game"| GAM
     COA -->|"history"| REV
   end
@@ -47,7 +45,7 @@ flowchart TB
     YT["YouTube"]
   end
   CLIENT ==>|"HTTPS REST + SSE"| GW
-  CLIENT -.->|"video embed"| YT
+  CLIENT -.->|"official embed via the local player page"| YT
   GW ==>|"/v1/*"| SVC
   SVC --> PG
   SVC --> RD
@@ -59,7 +57,7 @@ flowchart TB
   GAM -.-> CC
   COA -.-> LLM
   class UI,RUST cli
-  class GW,AUTH,PUZ,LRN,GAM,ANA,BOT,REV,COA svc
+  class GW,AUTH,PUZ,GAM,ANA,REV,COA svc
   class PG,RD db
   class MQ mq
   class LI,CC,YT,SMTP,LLM ext

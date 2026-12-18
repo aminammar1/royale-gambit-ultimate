@@ -191,3 +191,31 @@ def handler(engine: AsyncEngine, client: httpx2.AsyncClient, chunk: int) -> brok
             raise exc
 
     return handle
+
+
+USERS_QUEUE = "review.users"
+
+
+def user_deleted(engine: AsyncEngine, wait_s: float = 1.0) -> broker.Handler:
+    """user.deleted (contracts/events/user.deleted.schema.json): the user's reviews go. An erase
+    must not be dropped, so a database that is down is waited for, however long, rather than the
+    message going to the dead letters after the broker's few retries."""
+
+    async def handle(data: dict[str, Any], tries: int) -> None:
+        user_id = uuid.UUID(str(data["user_id"]))
+        wait = wait_s
+        while True:
+            try:
+                deleted = await store.delete_user(engine, user_id)
+                break
+            except Exception:
+                log.warning(
+                    "deleting a user failed, trying again",
+                    exc_info=True,
+                    extra={"fields": {"user_id": str(user_id)}},
+                )
+                await asyncio.sleep(wait)
+                wait = min(2 * wait, 60.0)
+        log.info("user deleted", extra={"fields": {"user_id": str(user_id), "reviews": deleted}})
+
+    return handle

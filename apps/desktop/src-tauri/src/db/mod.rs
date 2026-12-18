@@ -2,11 +2,14 @@
 //! actions write here first (ARCHITECTURE § Local data); the web layer reaches it only
 //! through the commands in `commands`, via `src/db/` on the TypeScript side.
 
+pub mod books;
 pub mod commands;
 pub mod games;
+pub mod learn;
 pub mod players;
 pub mod profile;
 pub mod settings;
+pub mod videos;
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
@@ -25,6 +28,10 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("migrations/0006_local_games.sql")),
     M::up(include_str!("migrations/0007_local_players.sql")),
     M::up(include_str!("migrations/0008_player_avatar.sql")),
+    M::up(include_str!("migrations/0009_local_game_bot.sql")),
+    M::up(include_str!("migrations/0010_learn_progress.sql")),
+    M::up(include_str!("migrations/0011_learn_videos.sql")),
+    M::up(include_str!("migrations/0012_learn_books.sql")),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]
@@ -82,6 +89,34 @@ impl Database {
         })
     }
 
+    /// Empties every table: the card, settings, local games and players, Learn's progress,
+    /// videos and books, so the next start is a first run. The schema stays; VACUUM rewrites
+    /// the file so the deleted rows do not linger in its free pages.
+    pub fn wipe(&self) -> Result<()> {
+        let mut conn = self.conn()?;
+        let tables: Vec<String> = conn
+            .prepare(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+            )?
+            .query_map([], |row| row.get(0))?
+            .collect::<std::result::Result<_, _>>()?;
+        conn.pragma_update(None, "foreign_keys", "OFF")?;
+        let emptied = (|| {
+            let tx = conn.transaction()?;
+            for table in &tables {
+                tx.execute(
+                    &format!("DELETE FROM \"{}\"", table.replace('"', "\"\"")),
+                    [],
+                )?;
+            }
+            tx.commit()
+        })();
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        emptied?;
+        conn.execute_batch("VACUUM")?;
+        Ok(())
+    }
+
     pub(crate) fn conn(&self) -> Result<MutexGuard<'_, Connection>> {
         self.conn.lock().map_err(|_| DbError::Storage {
             message: "the local database lock was poisoned".into(),
@@ -92,6 +127,36 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wipe_leaves_every_table_empty_and_the_schema_whole() {
+        let db = Database::in_memory();
+        super::settings::set(&db, "coach_name", "Sir Hop").expect("setting");
+        super::profile::register(&db, "kingside_tal", "FR").expect("card");
+        db.wipe().expect("wiped");
+        let conn = db.conn().expect("conn");
+        let tables: Vec<String> = conn
+            .prepare(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+            )
+            .expect("tables")
+            .query_map([], |row| row.get(0))
+            .expect("rows")
+            .collect::<std::result::Result<_, _>>()
+            .expect("names");
+        assert!(tables.len() >= 8, "{tables:?}");
+        for table in tables {
+            let n: i64 = conn
+                .query_row(&format!("SELECT count(*) FROM \"{table}\""), [], |r| {
+                    r.get(0)
+                })
+                .expect("count");
+            assert_eq!(n, 0, "{table} kept {n} rows");
+        }
+        drop(conn);
+        // Still usable: a first run again.
+        super::profile::register(&db, "fresh_start", "MA").expect("a new card");
+    }
 
     #[test]
     fn migrations_are_valid() {

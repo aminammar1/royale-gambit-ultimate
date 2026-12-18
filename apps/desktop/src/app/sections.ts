@@ -1,7 +1,9 @@
 import {
+  BookOpen,
   ChartSpline,
   ChessKnight,
   ChessPawn,
+  Crown,
   IdCard,
   Library,
   Newspaper,
@@ -10,7 +12,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-/** Nav sections, each with its icon (docs/DESIGN.md). Later ones: Bots, Learn. */
+/** Nav sections, each with its icon (docs/DESIGN.md). */
 export type Section = {
   icon: LucideIcon;
   /** Pages with a chess board on them show the board placeholder until they are built. */
@@ -19,6 +21,8 @@ export type Section = {
   label: string;
   kicker: string;
   title: string;
+  /** Marked "New" in the nav, for the release that brings it. */
+  fresh?: boolean;
   /** Milestone that builds the page; undefined once built. */
   opensIn?: { milestone: string; what: string };
 };
@@ -33,6 +37,7 @@ export const SECTIONS: readonly Section[] = [
     kicker: "Play",
     title: "Local game",
   },
+  { icon: Crown, board: true, path: "/champions", label: "Champions", kicker: "Play · Champions", title: "The champions" },
   {
     icon: ScanSearch,
     board: true,
@@ -57,6 +62,7 @@ export const SECTIONS: readonly Section[] = [
     kicker: "Puzzles",
     title: "Puzzles",
   },
+  { icon: BookOpen, board: true, path: "/learn", label: "Learn", kicker: "Learn", title: "Learn", fresh: true },
   { icon: Library, path: "/library", label: "Library", kicker: "Library", title: "The archive" },
   { icon: SlidersHorizontal, path: "/settings", label: "Settings", kicker: "Settings", title: "Settings" },
   {

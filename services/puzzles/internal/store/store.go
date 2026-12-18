@@ -81,7 +81,7 @@ func (s *Store) Load(ctx context.Context, seed []byte, puzzles []puzzle.Puzzle) 
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE seed (LIKE puzzles EXCLUDING IDENTITY, ord integer) ON COMMIT DROP`); err != nil {
+		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE seed (LIKE puzzles INCLUDING DEFAULTS EXCLUDING IDENTITY, ord integer) ON COMMIT DROP`); err != nil {
 			return err
 		}
 		rows := make([][]any, len(puzzles))
@@ -126,20 +126,26 @@ func (s *Store) Get(ctx context.Context, id string) (puzzle.Puzzle, error) {
 	return scanPuzzle(s.pool.QueryRow(ctx, `SELECT `+puzzleCols+` FROM puzzles WHERE id = $1`, id))
 }
 
-// Next is a random puzzle the player has not tried, as close to their rating as there is one:
-// within 100 points, then 200, 400, 800, then any.
+// Next is a random puzzle the player has not tried. Rated, it aims at their rating plus their
+// climb (puzzle.Climb: up with each first-try solve, back a little after a miss), then looks
+// wider around that.
+// A level looks in a slice of its band that rises with the player's first-try solves there.
 func (s *Store) Next(ctx context.Context, user uuid.UUID, f Filter) (puzzle.Puzzle, error) {
-	windows := [][2]int{}
+	var windows [][2]int
 	if f.Max > 0 {
-		windows = append(windows, [2]int{f.Min, f.Max - 1}) // a level: its band only
+		var solved int
+		if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM attempts a JOIN puzzles p ON p.id = a.puzzle_id
+			WHERE a.user_id = $1 AND a.correct AND NOT a.hint AND NOT a.solution_shown
+			AND p.rating >= $2 AND p.rating < $3`, user, f.Min, f.Max).Scan(&solved); err != nil {
+			return puzzle.Puzzle{}, err
+		}
+		windows = puzzle.LevelWindows(f.Min, f.Max, solved)
 	} else {
-		r, err := s.Rating(ctx, user)
+		r, climb, err := s.climb(ctx, user)
 		if err != nil {
 			return puzzle.Puzzle{}, err
 		}
-		for _, w := range []int{100, 200, 400, 800, math.MaxInt32 / 2} {
-			windows = append(windows, [2]int{max(int(r.Rating)-w, f.Min), int(r.Rating) + w})
-		}
+		windows = puzzle.Windows(round(r.Rating), climb, f.Min)
 	}
 	for _, w := range windows {
 		p, err := scanPuzzle(s.pool.QueryRow(ctx, `SELECT `+puzzleCols+` FROM puzzles p
@@ -153,6 +159,17 @@ func (s *Store) Next(ctx context.Context, user uuid.UUID, f Filter) (puzzle.Puzz
 	return puzzle.Puzzle{}, ErrNotFound
 }
 
+// climb is the player's rating and climb.
+func (s *Store) climb(ctx context.Context, user uuid.UUID) (puzzle.Rating, int, error) {
+	r, climb := puzzle.Start, puzzle.ClimbFrom
+	err := s.pool.QueryRow(ctx, `SELECT rating, deviation, climb FROM ratings WHERE user_id = $1`, user).
+		Scan(&r.Rating, &r.Deviation, &climb)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return puzzle.Start, puzzle.ClimbFrom, nil
+	}
+	return r, climb, err
+}
+
 // Filter narrows Next: a theme, and a rating band [Min, Max) for a level (Max 0: near the
 // player's rating, from Min up).
 type Filter struct {
@@ -160,13 +177,23 @@ type Filter struct {
 	Min, Max int
 }
 
-// Run is a ladder of up to n puzzles for Storm or Rush, from about 600 up by 30 a step, easiest
-// first; tried before or not. Steps the set has no puzzle for are filled from the rest.
-func (s *Store) Run(ctx context.Context, n int) ([]puzzle.Puzzle, error) {
+// Run is a ladder of up to n puzzles for Storm or Rush, easiest first, tried before or not: from
+// puzzle.RunStart below the player's rating up by puzzle.RunStep a step, squeezed so the ladder
+// ends inside the set. Steps the set has no puzzle for are filled from the puzzles above its start.
+func (s *Store) Run(ctx context.Context, user uuid.UUID, n int) ([]puzzle.Puzzle, error) {
+	r, err := s.Rating(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	var top int
+	if err := s.pool.QueryRow(ctx, `SELECT coalesce(max(rating), 0) FROM puzzles`).Scan(&top); err != nil {
+		return nil, err
+	}
+	start, step := puzzle.RunLadder(round(r.Rating), top, n)
 	rows, err := s.pool.Query(ctx, `SELECT r.* FROM generate_series(0, $1 - 1) AS i
 		CROSS JOIN LATERAL (SELECT `+puzzleCols+` FROM puzzles
-			WHERE rating BETWEEN 500 + i * 30 AND 700 + i * 30 ORDER BY random() LIMIT 1) r
-		ORDER BY i`, n)
+			WHERE rating BETWEEN $2 + i * $3 - 100 AND $2 + i * $3 + 100 ORDER BY random() LIMIT 1) r
+		ORDER BY i`, n, start, step)
 	if err != nil {
 		return nil, err
 	}
@@ -187,8 +214,9 @@ func (s *Store) Run(ctx context.Context, n int) ([]puzzle.Puzzle, error) {
 		for id := range seen {
 			ids = append(ids, id)
 		}
+		// From above the ladder's foot, so a short ladder is not padded with easy puzzles.
 		rows, err := s.pool.Query(ctx, `SELECT `+puzzleCols+` FROM puzzles WHERE id <> ALL($1)
-			ORDER BY random() LIMIT $2`, ids, n-len(out))
+			AND rating >= $3 - 100 ORDER BY random() LIMIT $2`, ids, n-len(out), start)
 		if err != nil {
 			return nil, err
 		}
@@ -201,6 +229,34 @@ func (s *Store) Run(ctx context.Context, n int) ([]puzzle.Puzzle, error) {
 	// The steps' windows overlap, so their picks are sorted for a ladder that only rises.
 	slices.SortStableFunc(out, func(a, b puzzle.Puzzle) int { return a.Rating - b.Rating })
 	return out, nil
+}
+
+// Deleted reports whether the user's account was deleted (user.deleted).
+func (s *Store) Deleted(ctx context.Context, user uuid.UUID) (bool, error) {
+	var gone bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deleted_users WHERE user_id = $1)`, user).Scan(&gone)
+	return gone, err
+}
+
+// DeleteUser deletes everything kept for a user whose account was deleted (user.deleted): their
+// rating, first attempts and runs. Deleting again deletes nothing.
+func (s *Store) DeleteUser(ctx context.Context, user uuid.UUID) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		for _, q := range []string{
+			// The tombstone: from here on the user's old tokens are turned away (Deleted).
+			`INSERT INTO deleted_users (user_id) VALUES ($1) ON CONFLICT DO NOTHING`,
+			// Events already sent keep the user's attempts; those still to send go out first.
+			`DELETE FROM outbox WHERE published_at IS NOT NULL AND envelope->'data'->>'user_id' = $1::text`,
+			`DELETE FROM attempts WHERE user_id = $1`,
+			`DELETE FROM runs WHERE user_id = $1`,
+			`DELETE FROM ratings WHERE user_id = $1`,
+		} {
+			if _, err := tx.Exec(ctx, q, user); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // RunScore is a finished run, as the app files it.
@@ -444,9 +500,9 @@ func (s *Store) Attempt(ctx context.Context, user uuid.UUID, p puzzle.Puzzle, tr
 		}
 		var r puzzle.Rating
 		var peak *int
-		var streak, longest int
-		if err := tx.QueryRow(ctx, `SELECT rating, deviation, peak, streak, longest_streak FROM ratings
-			WHERE user_id = $1 FOR UPDATE`, user).Scan(&r.Rating, &r.Deviation, &peak, &streak, &longest); err != nil {
+		var streak, longest, climb int
+		if err := tx.QueryRow(ctx, `SELECT rating, deviation, peak, streak, longest_streak, climb FROM ratings
+			WHERE user_id = $1 FOR UPDATE`, user).Scan(&r.Rating, &r.Deviation, &peak, &streak, &longest, &climb); err != nil {
 			return err
 		}
 
@@ -487,13 +543,14 @@ func (s *Store) Attempt(ctx context.Context, user uuid.UUID, p puzzle.Puzzle, tr
 			user, p.ID, try.Moves, try.Hint, try.SolutionShown, correct, out.Rated, out.RatingBefore, after, out.Streak); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE ratings SET rating = $2, deviation = $3, streak = $4,
+		climb = puzzle.Climb(climb, correct && out.Rated)
+		if _, err := tx.Exec(ctx, `UPDATE ratings SET rating = $2, deviation = $3, streak = $4, climb = $8,
 			solved = solved + $5::int, failed = failed + 1 - $5::int,
 			peak = CASE WHEN $6 AND (peak IS NULL OR $7 > peak) THEN $7 ELSE peak END,
 			peak_at = CASE WHEN $6 AND (peak IS NULL OR $7 > peak) THEN now() ELSE peak_at END,
 			longest_streak = greatest(longest_streak, $4),
 			longest_streak_at = CASE WHEN $4 > longest_streak THEN now() ELSE longest_streak_at END
-			WHERE user_id = $1`, user, out.Rating.Rating, out.Rating.Deviation, out.Streak, boolInt(correct), out.Rated, after); err != nil {
+			WHERE user_id = $1`, user, out.Rating.Rating, out.Rating.Deviation, out.Streak, boolInt(correct), out.Rated, after, climb); err != nil {
 			return err
 		}
 		return addEvent(ctx, tx, "puzzle.attempted", map[string]any{
@@ -535,6 +592,7 @@ type Record struct {
 	Rating        puzzle.Rating
 	Peak          *Dated
 	Streak        int
+	Climb         int
 	LongestStreak *Dated
 	Solved        int
 	Failed        int
@@ -543,12 +601,12 @@ type Record struct {
 
 // Record is the player's record; a player with no attempt yet has puzzle.Start and nothing else.
 func (s *Store) Record(ctx context.Context, user uuid.UUID) (Record, error) {
-	rec := Record{Rating: puzzle.Start, Recent: []Summary{}}
+	rec := Record{Rating: puzzle.Start, Climb: puzzle.ClimbFrom, Recent: []Summary{}}
 	var peak, longest *int
 	var peakAt, longestAt *time.Time
 	err := s.pool.QueryRow(ctx, `SELECT rating, deviation, peak, peak_at, streak, nullif(longest_streak, 0),
-		longest_streak_at, solved, failed FROM ratings WHERE user_id = $1`, user).Scan(&rec.Rating.Rating, &rec.Rating.Deviation,
-		&peak, &peakAt, &rec.Streak, &longest, &longestAt, &rec.Solved, &rec.Failed)
+		longest_streak_at, solved, failed, climb FROM ratings WHERE user_id = $1`, user).Scan(&rec.Rating.Rating, &rec.Rating.Deviation,
+		&peak, &peakAt, &rec.Streak, &longest, &longestAt, &rec.Solved, &rec.Failed, &rec.Climb)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return rec, nil
 	}

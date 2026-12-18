@@ -133,6 +133,24 @@ def test_review_fills_in_live_then_reopens(stack: tuple[TestClient, Analysis, Se
     assert done["summary"]["key_moments"] == c["expect"]["key_moments"]
     assert plies[5]["best"] == {"uci": "g7g6", "san": "g6", "score": {"cp": -10}}
 
+    # The coach speaks on each key moment, the same way each time; only the owner may ask.
+    url = f"/v1/reviews/{review['id']}/coach?name=Monty&piece=rook&side=w"
+    told = client.get(url, headers=auth(owner))
+    assert told.status_code == 200, told.text
+    coach = told.json()
+    assert [x["ply"] for x in coach["lines"]] == c["expect"]["key_moments"]
+    assert coach["intro"].startswith("Monty") and all(x["text"] for x in coach["lines"])
+    assert client.get(url, headers=auth(owner)).json() == coach
+    assert client.get(url, headers=auth(uuid.uuid4())).status_code == 404
+    for bad in (
+        "name=&piece=rook",
+        "name=Monty&piece=dragon",
+        "name=%7Bmove%7D&piece=rook",
+        "name=Monty&piece=rook&side=x",
+    ):
+        r = client.get(f"/v1/reviews/{review['id']}/coach?{bad}", headers=auth(owner))
+        assert r.status_code == 400 and r.json()["type"].endswith("/invalid-request"), bad
+
     again = client.post("/v1/reviews", json={"pgn": pgn(c)}, headers=auth(owner))
     assert again.status_code == 200 and again.json()["id"] == review["id"]
     listed = client.get(f"/v1/reviews?keys={review['key']},{'0' * 64}", headers=auth(owner))
@@ -303,6 +321,46 @@ def test_completed_event_published_once(stack: tuple[TestClient, Analysis, Setti
     review = client.get(f"/v1/reviews/{data['review_id']}", headers=auth(owner)).json()
     assert review["game_id"] == game_id  # the review keeps its first game
     assert len(events[0]["trace_id"]) == 32
+
+
+def test_a_deleted_account_loses_its_reviews(stack: tuple[TestClient, Analysis, Settings]) -> None:
+    client, _, settings = stack
+    gone, kept = uuid.uuid4(), uuid.uuid4()
+    mine = client.post("/v1/reviews", json={"pgn": pgn(case("greek-gift"))}, headers=auth(gone))
+    theirs = client.post("/v1/reviews", json={"pgn": pgn(case("greek-gift"))}, headers=auth(kept))
+    assert mine.status_code in (200, 202) and theirs.status_code in (200, 202)
+
+    async def announce() -> None:
+        conn = await aio_pika.connect(settings.rabbitmq_url)
+        channel = await conn.channel()
+        exchange = await channel.get_exchange("rg.events")
+        data = {"user_id": str(gone), "deleted_at": "2026-12-18T10:00:00+00:00"}
+        envelope = {
+            "id": str(uuid.uuid4()),
+            "type": "user.deleted",
+            "occurred_at": "2026-12-18T10:00:00+00:00",
+            "trace_id": "0" * 32,
+            "data": data,
+        }
+        # Twice: at-least-once delivery, and the second finds nothing to delete.
+        for _ in range(2):
+            await exchange.publish(
+                aio_pika.Message(json.dumps(envelope).encode()), routing_key="user.deleted"
+            )
+        await conn.close()
+
+    asyncio.run(announce())
+    # The tombstone and the delete share one transaction: once the old token is turned away
+    # (401), the reviews are gone too.
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        if client.get(f"/v1/reviews/{mine.json()['id']}", headers=auth(gone)).status_code == 401:
+            break
+        time.sleep(0.1)
+    assert client.get(f"/v1/reviews/{mine.json()['id']}", headers=auth(gone)).status_code == 401
+    again = client.post("/v1/reviews", json={"pgn": pgn(case("greek-gift"))}, headers=auth(gone))
+    assert again.status_code == 401  # a token from before the delete asks for nothing more
+    assert client.get(f"/v1/reviews/{theirs.json()['id']}", headers=auth(kept)).status_code == 200
 
 
 @pytest.mark.parametrize(

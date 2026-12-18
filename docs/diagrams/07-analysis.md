@@ -2,7 +2,7 @@
 
 A pool of Stockfish processes behind an API. Answers "evaluate this position" for other services and for clients without a local engine. Caches results per position so the same position is never analyzed twice at the same depth.
 Owns: nothing permanent. Redis cache key: EPD + depth + multipv + engine version.
-Called by: review, bots, (coach, mobile later). Milestone: M4.
+Called by: review, (coach, mobile later). The champion bots use the app's own Stockfish, not this service (ADR-22). Milestone: M4.
 
 ```mermaid
 flowchart LR
@@ -13,7 +13,6 @@ flowchart LR
   classDef cli fill:#1B1A17,stroke:#1B1A17,color:#F3EFE6
   GW["gateway"]
   REV["review"]
-  BOT["bots"]
   subgraph ANA["analysis"]
     API["REST + SSE<br/>POST positions · stream"]
     Q["job queue<br/>priority: live over batch"]
@@ -23,9 +22,8 @@ flowchart LR
   RD[("Redis<br/>result cache")]
   GW --> API
   REV -->|"batch of positions"| API
-  BOT -->|"one position, strength options"| API
   API <--> RD
-  class GW,REV,BOT,API,Q,P svc
+  class GW,REV,API,Q,P svc
   class RD db
 ```
 

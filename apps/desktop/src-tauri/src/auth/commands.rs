@@ -52,6 +52,11 @@ pub async fn auth_sign_out(session: State<'_, AppSession>) -> Result<SessionView
     session.sign_out().await
 }
 
+#[tauri::command]
+pub async fn auth_delete_account(session: State<'_, AppSession>) -> Result<SessionView> {
+    session.delete_account().await
+}
+
 /// Where the web layer sends its own calls (profile, identities) with the access token.
 #[tauri::command]
 pub fn auth_gateway_url(session: State<'_, AppSession>) -> String {

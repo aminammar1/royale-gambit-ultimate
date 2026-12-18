@@ -1,6 +1,7 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
-import { NavLink, useNavigate } from "react-router";
+import { NavLink, useLocation, useNavigate } from "react-router";
+import { places } from "../app/lastPlace";
 import logo from "../assets/logo.png";
 import { useEdition } from "../app/edition";
 import { SECTIONS, type Section } from "../app/sections";
@@ -10,7 +11,7 @@ import { PlayerSlot } from "./PlayerSlot";
 
 /** The nav's groups (design/newsprint/part-left-navigation.png), by section path. */
 const GROUPS: readonly [string, readonly string[]][] = [
-  ["Train", ["/", "/play", "/analyze", "/review", "/puzzles"]],
+  ["Train", ["/", "/play", "/champions", "/analyze", "/review", "/puzzles", "/learn"]],
   ["Archive", ["/library"]],
   ["You", ["/settings", "/profile"]],
 ];
@@ -28,16 +29,19 @@ function useNarrow() {
   return useSyncExternalStore(onNarrowChange, () => window.matchMedia(NARROW).matches);
 }
 
-/** Ctrl+1…8 opens a section and Ctrl+B narrows or widens the nav, as in desktop apps. */
+/** The sections that come back to their last page; Puzzles' runs and attempts start afresh. */
+const kept = places(SECTIONS.map((s) => s.path).filter((p) => p !== "/puzzles"));
+
+/** Ctrl+1…9 and 0 (the tenth) open a section and Ctrl+B narrows or widens the nav, as in desktop apps. */
 function useShortcuts() {
   const navigate = useNavigate();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-      const section = /^[1-9]$/.test(event.key) ? SECTIONS[Number(event.key) - 1] : undefined;
+      const section = /^[0-9]$/.test(event.key) ? SECTIONS[(Number(event.key) + 9) % 10] : undefined;
       if (section) {
         event.preventDefault();
-        void navigate(section.path);
+        void navigate(kept.of(section.path));
       } else if (event.key.toLowerCase() === "b") {
         event.preventDefault();
         settingsDb.setNavCollapsed(!useSettings.getState().navCollapsed);
@@ -62,6 +66,8 @@ export function SideNav() {
   const edition = useEdition();
   const [tip, setTip] = useState<Tip>();
   useShortcuts();
+  const { pathname } = useLocation();
+  useEffect(() => kept.keep(pathname), [pathname]);
 
   const showTip = (s: Section) => (event: { currentTarget: HTMLElement }) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -122,10 +128,13 @@ export function SideNav() {
               return (
                 <li key={path}>
                   <NavLink
-                    to={path}
+                    // An item goes back to the page last open in its section, its own included.
+                    to={
+                      path !== "/" && (pathname === path || pathname.startsWith(`${path}/`)) ? pathname : kept.of(path)
+                    }
                     end={path === "/"}
                     aria-label={rail ? label : undefined}
-                    aria-keyshortcuts={`Control+${SECTIONS.indexOf(section) + 1}`}
+                    aria-keyshortcuts={`Control+${(SECTIONS.indexOf(section) + 1) % 10}`}
                     // The tooltip lives on the rail only: setting it re-renders the nav, which lagged the hover.
                     {...(rail && {
                       onMouseEnter: showTip(section),
@@ -150,6 +159,11 @@ export function SideNav() {
                         )}
                         <Icon aria-hidden size={20} strokeWidth={1.5} className="relative shrink-0" />
                         {!rail && <span className="relative font-label text-[0.9375rem] font-medium">{label}</span>}
+                        {!rail && section.fresh && (
+                          <span className="label relative ml-auto rounded-[var(--radius)] border border-rule px-1.5 py-px text-[0.5625rem] text-ink-2">
+                            New
+                          </span>
+                        )}
                       </>
                     )}
                   </NavLink>

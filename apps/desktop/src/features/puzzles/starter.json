@@ -1305,14 +1305,6 @@
     "themes": ["endgame"]
   },
   {
-    "id": "fXnLf",
-    "number": 5741,
-    "fen": "8/1p6/1p6/1Pk2ppp/P1p5/2K1PPPP/8/8 w - - 1 36",
-    "moves": ["e3e4", "g5g4", "f3g4", "h5h4", "g4f5", "h4g3", "f5f6", "c5d6", "f6f7", "d6e7"],
-    "rating": 2388,
-    "themes": ["crushing", "endgame", "pawnEndgame", "veryLong"]
-  },
-  {
     "id": "iER5Y",
     "number": 5780,
     "fen": "4r1k1/1pp5/p5pp/5r2/3P4/2NQPP1q/PP3KR1/R7 w - - 0 27",

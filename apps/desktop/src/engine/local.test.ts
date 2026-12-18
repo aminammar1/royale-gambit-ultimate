@@ -38,6 +38,16 @@ describe("analyseLocal", () => {
     expect(seen).toEqual([line(11, 2), line(12)]);
   });
 
+  it("hands the best move to a bot, on the bot's own engine", async () => {
+    const best: (string | null)[] = [];
+    const bot: LocalRequest = { ...REQUEST, depth: undefined, elo: 1726, movetime: 1000, multipv: 1 };
+    const done = analyseLocal(bot, { onInfo: () => undefined, onBest: (m) => best.push(m), signal: new AbortController().signal }, "bot");
+    expect(invoke).toHaveBeenCalledWith("engine_analyse", { slot: "bot", request: bot, onEvent: channels[0] });
+    channels[0].onmessage({ event: "done", data: { bestmove: "e7e5" } });
+    await done;
+    expect(best).toEqual(["e7e5"]);
+  });
+
   it("rejects when the engine cannot answer", async () => {
     const done = analyseLocal(REQUEST, { onInfo: () => undefined, signal: new AbortController().signal });
     channels[0].onmessage({ event: "error", data: { message: "the local engine is not installed" } });

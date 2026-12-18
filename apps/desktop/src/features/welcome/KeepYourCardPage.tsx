@@ -9,7 +9,7 @@ import { PlayerCard } from "../../ui/PlayerCard";
 import { CredentialList } from "../account/AccountsPanel";
 import { countryByCode } from "./countries";
 
-/** First run, step 2: optionally link a way back in, so the card can be restored elsewhere. */
+/** First run, step 3: optionally link a way back in, so the card can be restored elsewhere. */
 export function KeepYourCardPage() {
   const edition = useEdition();
   const navigate = useNavigate();
@@ -20,7 +20,7 @@ export function KeepYourCardPage() {
   return (
     <div className="px-14 max-[1279px]:px-8">
       <Masthead
-        kicker="Federation registration · Step 2 of 2"
+        kicker="Federation registration · Step 3 of 3"
         title="Keep your card"
         dateline={[
           `${edition} edition`,

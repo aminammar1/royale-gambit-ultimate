@@ -58,7 +58,7 @@ describe("the Puzzles page, as a guest", () => {
         <PuzzlesPage />
       </MemoryRouter>,
     );
-    // The pack's first puzzle (smp02): Black's knight goes to g4, then White mates on the back rank.
+    // The pack's easiest puzzle (smp02, practice climbs): Black's knight goes to g4, then White mates on the back rank.
     await yourMove();
     expect(screen.getByText("Back rank", { selector: "#puzzle" })).toBeTruthy();
     expect(screen.getByText("White to move and mate in one.")).toBeTruthy();
@@ -111,5 +111,37 @@ describe("the Puzzles page, as a guest", () => {
     expect(screen.queryByRole("button", { name: "Next puzzle" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "To the calendar" }));
     await waitFor(() => expect(screen.getByText("The calendar page")).toBeTruthy());
+  });
+});
+
+describe("practice", () => {
+  it("climbs on clean solves and steps back on a miss", async () => {
+    vi.resetModules();
+    const { currentPractice, advancePractice, recordPractice } = await import("./source");
+    const play = (solved: boolean) => {
+      const p = currentPractice();
+      recordPractice(solved);
+      advancePractice();
+      return p?.id;
+    };
+    // The sample, easiest first: smp02 1000, smp01 1050, smp03 1100, smp04 1250, smp05 1400.
+    expect([play(true), play(true), play(true)]).toEqual(["smp02", "smp01", "smp03"]);
+    // Missed at 1100: the next is the easiest left, not a harder one.
+    expect(play(false)).toBe("smp04");
+    expect(currentPractice()?.id).toBe("smp05");
+  });
+
+  it("after a miss, the next round starts below the puzzle missed", async () => {
+    vi.resetModules();
+    const { currentPractice, advancePractice, recordPractice } = await import("./source");
+    for (let i = 0; i < 4; i++) {
+      currentPractice();
+      recordPractice(true);
+      advancePractice();
+    }
+    expect(currentPractice()?.id).toBe("smp05");
+    recordPractice(false); // missed at 1400: aim 1300
+    advancePractice();
+    expect(currentPractice()?.id).toBe("smp04"); // 1250, not 1400 again
   });
 });

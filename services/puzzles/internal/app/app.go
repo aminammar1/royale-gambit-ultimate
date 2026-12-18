@@ -144,6 +144,16 @@ func (s *server) authenticate(c *gin.Context) {
 		s.unauthorized(c)
 		return
 	}
+	// A token issued before its account was deleted lives on for minutes: it writes nothing more.
+	if gone, err := s.Store.Deleted(c.Request.Context(), id); err != nil || gone {
+		if err != nil {
+			s.internal(c, err)
+			c.Abort()
+			return
+		}
+		s.unauthorized(c)
+		return
+	}
 	c.Set(userKey, id)
 	c.Next()
 }
@@ -361,7 +371,7 @@ func (s *server) record(c *gin.Context) {
 			"rated": a.Rated, "rating_change": a.RatingChange, "at": a.At.UTC()}
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"rating": ratingJSON(rec.Rating), "peak": dated(rec.Peak), "streak": rec.Streak,
+		"rating": ratingJSON(rec.Rating), "peak": dated(rec.Peak), "streak": rec.Streak, "climb": rec.Climb,
 		"longest_streak": dated(rec.LongestStreak), "solved": rec.Solved, "failed": rec.Failed, "recent": recent,
 	})
 }
@@ -413,7 +423,7 @@ func (s *server) run(c *gin.Context) {
 		}
 		n = k
 	}
-	ps, err := s.Store.Run(c.Request.Context(), n)
+	ps, err := s.Store.Run(c.Request.Context(), player(c), n)
 	if err != nil {
 		s.internal(c, err)
 		return

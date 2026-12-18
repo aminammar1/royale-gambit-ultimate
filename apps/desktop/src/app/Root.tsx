@@ -9,6 +9,7 @@ import { useProfileLoad } from "../features/welcome/useProfileLoad";
 import { settingsDb } from "../db/settings";
 import { useApplyBoardTheme, useApplyEdition } from "./edition";
 import { gate, startPage } from "./gate";
+import { useFullscreenKey } from "./fullscreen";
 import { useApplyPageSize } from "./pageSize";
 import { useCardSync } from "./cardSync";
 import { StartScreen } from "./StartScreen";
@@ -24,6 +25,7 @@ export function Root() {
   useApplyEdition();
   useApplyBoardTheme();
   useApplyPageSize();
+  useFullscreenKey();
   useSessionStart();
   useProfileLoad();
   useCardSync();

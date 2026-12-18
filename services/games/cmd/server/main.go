@@ -17,6 +17,7 @@ import (
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/app"
 	"github.com/google/uuid"
 
+	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/accounts"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/auth"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/authprofile"
 	"github.com/aminammar1/royale-gambit-ultimate/services/games/internal/broker"
@@ -80,6 +81,10 @@ func run() error {
 	if err := mq.Declare(importer.Queue, importer.Event); err != nil {
 		return fmt.Errorf("rabbitmq: %w", err)
 	}
+	// Bound at start too: a user.deleted published before this consumer runs is kept for it.
+	if err := mq.Declare(accounts.Queue, accounts.Event); err != nil {
+		return fmt.Errorf("rabbitmq: %w", err)
+	}
 	verifier, err := auth.NewVerifier(ctx, cfg.JWKSURL, cfg.Issuer)
 	if err != nil {
 		return err
@@ -105,7 +110,7 @@ func run() error {
 	// The relay, the import workers and the HTTP server run together; if one stops, all stop.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	errc := make(chan error, cfg.ImportWorkers+1)
+	errc := make(chan error, cfg.ImportWorkers+2)
 	// Everything that uses the database and the broker, waited for before they close.
 	var running sync.WaitGroup
 	running.Add(2 + cfg.ImportWorkers)
@@ -157,6 +162,13 @@ func run() error {
 		defer running.Done()
 		filer := &reviews.Handler{Store: db, Log: log}
 		errc <- fmt.Errorf("review consumer: %w", mq.Consume(ctx, reviews.Queue, reviews.Event, 10, filer.Handle))
+	}()
+
+	running.Add(1)
+	go func() {
+		defer running.Done()
+		gone := &accounts.Handler{Store: db, Log: log, Forget: tokens.Forget}
+		errc <- fmt.Errorf("user.deleted consumer: %w", mq.Consume(ctx, accounts.Queue, accounts.Event, 10, gone.Handle))
 	}()
 
 	// The archives' players' countries, looked up in the background once their games are filed.

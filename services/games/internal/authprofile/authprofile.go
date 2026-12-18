@@ -55,6 +55,13 @@ func New(base, secret string) *Client {
 		Backoff: 100 * time.Millisecond, tokens: map[uuid.UUID]kept{}}
 }
 
+// Forget drops the player's kept token (their account was deleted).
+func (c *Client) Forget(user uuid.UUID) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.tokens, user)
+}
+
 // LichessToken is the player's Lichess token.
 func (c *Client) LichessToken(ctx context.Context, user uuid.UUID) (string, error) {
 	c.mu.Lock()

@@ -20,6 +20,7 @@ import {
 import { chess960Start, editorStart, oddsStart, type Odds } from "../../chess/starts";
 import { localGamesDb } from "../../db/games";
 import { playersDb, type LocalPlayer, type PlayerInput } from "../../db/players";
+import type { BotId } from "../bots/roster";
 import { other, press, resume, startClock, stop, timeLeft, type Clock, type Side, type TimeControl } from "./clock";
 import { eloChange } from "./elo";
 
@@ -27,8 +28,9 @@ export type Result = "1-0" | "0-1" | "1/2-1/2";
 export type Reason = "checkmate" | "stalemate" | DrawReason | "timeout" | "resignation" | "agreement";
 export type Ending = { result: Result; reason: Reason };
 
-/** Who sits at a side: a player from the list (id, and the rating they sat down with), or a guest. */
-export type Seat = { id?: number; name: string; rating?: number; games?: number; avatar?: string | null };
+/** Who sits at a side: a player from the list (id, and the rating they sat down with), a guest,
+ *  or a champion bot (M10). */
+export type Seat = { id?: number; name: string; rating?: number; games?: number; avatar?: string | null; bot?: BotId };
 export const GUEST: Seat = { name: "Guest" };
 
 /** How the game starts: the standard position, a Chess960 one by number, odds, or a set-up board. */
@@ -69,6 +71,8 @@ export type PlayState = {
   gameNo: number;
   autoFlip: boolean;
   save?: "saving" | "saved" | { error: string };
+  /** A game against a champion bot: which bot, and the side it plays. Never rated. */
+  bot?: { id: BotId; side: Side };
 };
 
 export const DEFAULT_TIME_CONTROL: TimeControl = { minutes: 10, increment: 0 };
@@ -156,7 +160,7 @@ const pgnDate = (d: Date) =>
 /** The game as PGN with its headers, and its result once it has ended. */
 export function gamePgn(s: PlayState): string {
   const headers: Record<string, string> = {
-    Event: s.rated ? "Rated local game" : "Local game",
+    Event: s.bot ? "Game against a champion bot" : s.rated ? "Rated local game" : "Local game",
     Site: "Royale Gambit Ultimate",
     Date: pgnDate(new Date()),
     White: s.seats.w.name,
@@ -203,6 +207,7 @@ function finish(ending: Ending, patch: Partial<PlayState>) {
       whiteId: w.id,
       blackId: b.id,
       ratingChange: rated && { white: rated.w, black: rated.b },
+      bot: s.bot?.id,
     })
     .then(
       () => {
@@ -256,11 +261,12 @@ export const localGame = {
     finish(ending, { clock: stop(c, at) });
   },
 
-  /** The side to move resigns. */
+  /** The side to move resigns; against a bot, the person does, whoever is to move. */
   resign(at = now()) {
     const s = get();
     if (s.ending || s.game.plies.length === 0 || flagDown(s, at)) return;
-    finish({ result: win(other(toMove(s))), reason: "resignation" }, { clock: stopped(s, at) });
+    const loser = s.bot ? other(s.bot.side) : toMove(s);
+    finish({ result: win(other(loser)), reason: "resignation" }, { clock: stopped(s, at) });
   },
 
   /** The side to move offers a draw; the other side answers. */
@@ -290,6 +296,38 @@ export const localGame = {
     return true;
   },
 
+  /**
+   * Against a bot, takes back the person's last move and the bot's answer, so it is the person's
+   * turn again; between people, the last move. False when there is no move of theirs to take back.
+   */
+  takeBackMine(at = now()): boolean {
+    const s = get();
+    if (!s.bot) return localGame.takeBack(at);
+    const mine = other(s.bot.side);
+    const start = sideToMove(s.game.startFen);
+    // The person's moves so far: every other ply, from the first that was theirs.
+    const theirs = Math.floor((s.game.plies.length + (start === mine ? 1 : 0)) / 2);
+    if (theirs === 0) return false;
+    do {
+      if (!localGame.takeBack(at)) return false;
+    } while (toMove(get()) !== mine);
+    return true;
+  },
+
+  /** A game against a champion bot from the standard start: `you` play `side`, never rated. */
+  startBot(bot: { id: BotId; name: string; rating: number }, side: Side, you: Seat, timeControl: TimeControl | null) {
+    const { gameNo, players, setup } = get();
+    const botSeat: Seat = { name: bot.name, rating: bot.rating, bot: bot.id };
+    const next = fresh(timeControl, gameNo + 1, false, START_FEN, {
+      setup: { ...setup, timeControl },
+      players,
+      seats: side === "w" ? { w: you, b: botSeat } : { w: botSeat, b: you },
+      rated: false,
+      bot: { id: bot.id, side: other(side) },
+    });
+    set(next, true);
+  },
+
   /** Starts a game from the setup page's choices. */
   start() {
     const { setup, players, gameNo, autoFlip } = get();
@@ -306,7 +344,12 @@ export const localGame = {
 
   /** The same game again with the sides swapped (the odds go with the player who gave them). */
   rematch() {
-    const { setup } = get();
+    const { setup, bot, seats, playing } = get();
+    if (bot) {
+      const b = seats[bot.side];
+      localGame.startBot({ id: bot.id, name: b.name, rating: b.rating ?? 0 }, bot.side, seats[other(bot.side)], playing);
+      return;
+    }
     const start = setup.start.kind === "odds" ? { ...setup.start, giver: other(setup.start.giver) } : setup.start;
     set({ setup: { ...setup, white: setup.black, black: setup.white, start } });
     localGame.start();
