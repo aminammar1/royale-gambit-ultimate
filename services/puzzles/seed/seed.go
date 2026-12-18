@@ -6,7 +6,6 @@ package seed
 import (
 	"bytes"
 	_ "embed"
-	"strings"
 
 	"github.com/klauspost/compress/zstd"
 
@@ -15,15 +14,6 @@ import (
 
 //go:embed puzzles.csv.zst
 var Raw []byte
-
-// rejected.txt lists, one id a line, the seed's puzzles the bundled Stockfish rejects
-// (apps/desktop/scripts/puzzle-check.mjs --write): they stay in the set but are not given out.
-//
-//go:embed rejected.txt
-var rejected string
-
-// Rejected is the ids in rejected.txt.
-func Rejected() []string { return strings.Fields(rejected) }
 
 // Puzzles reads the seed, in its order.
 func Puzzles() ([]puzzle.Puzzle, error) { return Read(Raw) }

@@ -371,7 +371,7 @@ func (s *server) record(c *gin.Context) {
 			"rated": a.Rated, "rating_change": a.RatingChange, "at": a.At.UTC()}
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"rating": ratingJSON(rec.Rating), "peak": dated(rec.Peak), "streak": rec.Streak,
+		"rating": ratingJSON(rec.Rating), "peak": dated(rec.Peak), "streak": rec.Streak, "climb": rec.Climb,
 		"longest_streak": dated(rec.LongestStreak), "solved": rec.Solved, "failed": rec.Failed, "recent": recent,
 	})
 }

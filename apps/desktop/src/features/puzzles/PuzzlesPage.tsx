@@ -33,9 +33,9 @@ type Phase = "loading" | "empty" | "opening" | "yours" | "reply" | "wrong" | "so
 type Entry = { number: number; label: string; correct: boolean; change: number };
 
 // The service's climb (services/puzzles/internal/puzzle/climb.go), shown to the player.
-const CLIMB_STEP = 25;
-const CLIMB_MAX = 300;
-const climbOf = (streak: number) => `+${Math.min(CLIMB_STEP * streak, CLIMB_MAX)}`;
+const CLIMB_STEP = 50;
+const CLIMB_MAX = 1000;
+const CLIMB_BACK = 100;
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "±0");
 
@@ -241,6 +241,7 @@ export function PuzzlesPage() {
     : practice.sheet;
   const rating = rated ? (outcome?.rating.rating ?? record?.rating.rating) : undefined;
   const streak = rated ? (outcome?.streak ?? record?.streak ?? 0) : practice.streak;
+  const climb = record?.climb;
 
   return (
     <>
@@ -306,14 +307,13 @@ export function PuzzlesPage() {
           </dl>
           {!rated && !daily ? (
             <p className="mt-3 font-body text-[length:var(--text-base)] text-ink-2">
-              Practice climbs too: a puzzle solved first try brings a harder one, a miss an easier one.
+              Practice climbs too: a puzzle solved first try brings one at least 50 points harder, a miss one about 100
+              easier.
             </p>
           ) : null}
           {rated && !daily && !level ? (
             <p className="mt-3 font-body text-[length:var(--text-base)] text-ink-2">
-              {streak > 0
-                ? `The climb, step ${streak + 1}: puzzles now aim ${climbOf(streak)} above your rating. A miss starts it again.`
-                : `The climb: each puzzle solved first try aims the next ${CLIMB_STEP} points higher, up to +${CLIMB_MAX}.`}
+              {`The climb: your puzzles aim ${climb === undefined ? "near your rating" : `${signed(climb)} from your rating`}. Each solved first try takes it ${CLIMB_STEP} points up, to +${CLIMB_MAX}; a miss, ${CLIMB_BACK} back.`}
             </p>
           ) : null}
           <p className="label mt-6 text-ink-2">Today’s sheet</p>

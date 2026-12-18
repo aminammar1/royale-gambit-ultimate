@@ -446,49 +446,6 @@ func TestSeedNumbersMatchTheStarterPackAndLoadOnce(t *testing.T) {
 	}
 }
 
-// A puzzle the engine check rejected stays in the set but is no longer given out; taken off the
-// list, it is again.
-func TestRejectedPuzzlesAreNotGivenOut(t *testing.T) {
-	ctx := context.Background()
-	u := uuid.Must(uuid.NewV7())
-	if n, err := db.Reject(ctx, []string{"smp04"}); err != nil || n != 1 {
-		t.Fatalf("reject: %d %v", n, err)
-	}
-	defer func() { _, _ = db.Reject(ctx, nil) }()
-	if code := call(t, u, "GET", "/v1/puzzles/next?min=1200&max=1400", "", nil); code != 404 {
-		t.Fatalf("the level's only puzzle is rejected: %d", code)
-	}
-	var run []struct {
-		ID string `json:"id"`
-	}
-	call(t, u, "GET", "/v1/puzzles/run?count=10", "", &run)
-	for _, p := range run {
-		if p.ID == "smp04" {
-			t.Fatalf("a run gave the rejected puzzle: %+v", run)
-		}
-	}
-	if _, err := db.Get(ctx, "smp04"); err != nil {
-		t.Fatalf("it stays in the set: %v", err)
-	}
-	// A rejected daily puzzle gives way to the next one of the pool, for that day only.
-	day, _ := db.Daily(ctx, "2026-12-18")
-	if _, err := db.Reject(ctx, []string{day.ID}); err != nil {
-		t.Fatal(err)
-	}
-	if moved, err := db.Daily(ctx, "2026-12-18"); err != nil || moved.ID == day.ID {
-		t.Fatalf("the rejected daily %s stayed: %s %v", day.ID, moved.ID, err)
-	}
-	if n, err := db.Reject(ctx, nil); err != nil || n != 0 {
-		t.Fatalf("unreject: %d %v", n, err)
-	}
-	var p struct {
-		ID string `json:"id"`
-	}
-	if code := call(t, u, "GET", "/v1/puzzles/next?min=1200&max=1400", "", &p); code != 200 || p.ID != "smp04" {
-		t.Fatalf("back on offer: %d %+v", code, p)
-	}
-}
-
 func TestNotReadyWithoutTheBroker(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	down := httptest.NewServer(app.New(app.Options{Service: "puzzles", Store: db, Broker: downBroker{}, Verifier: verify, Log: log}))
@@ -504,6 +461,33 @@ func TestNotReadyWithoutTheBroker(t *testing.T) {
 }
 
 // A deleted account (user.deleted): its rating, attempts and runs go; another player's stay.
+// The climb is kept: a solve takes it a step up, a miss only a step back.
+func TestTheClimbIsKept(t *testing.T) {
+	u := uuid.Must(uuid.NewV7())
+	climb := func() int {
+		var rec struct {
+			Climb int `json:"climb"`
+		}
+		if code := call(t, u, "GET", "/v1/puzzles/me", "", &rec); code != 200 {
+			t.Fatalf("me: %d", code)
+		}
+		return rec.Climb
+	}
+	if c := climb(); c != -300 {
+		t.Fatalf("a new player: %d", c)
+	}
+	attempt(t, u, "smp02", `{"moves":["e1e8"]}`)
+	attempt(t, u, "smp01", `{"moves":["d1d8"]}`)
+	attempt(t, u, "smp05", `{"moves":["d2d8","d1d8"]}`)
+	if c := climb(); c != -150 {
+		t.Fatalf("three solves: %d", c)
+	}
+	attempt(t, u, "smp04", `{"moves":["d5e7","e7g6"]}`) // a miss
+	if c := climb(); c != -250 {
+		t.Fatalf("after a miss, a step back, not to the start: %d", c)
+	}
+}
+
 func TestADeletedUserStartsOver(t *testing.T) {
 	ctx := context.Background()
 	gone, kept := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
@@ -546,12 +530,12 @@ func TestModes(t *testing.T) {
 		t.Fatalf("empty level: %d", code)
 	}
 
-	// A run: the whole sample, easiest first, tried before or not.
+	// A run: rising from 400 under the rating, tried before or not; the sample's easiest is left out.
 	var ladder []struct {
 		ID     string `json:"id"`
 		Rating int    `json:"rating"`
 	}
-	if code := call(t, u, "GET", "/v1/puzzles/run?count=10", "", &ladder); code != 200 || len(ladder) != 5 {
+	if code := call(t, u, "GET", "/v1/puzzles/run?count=10", "", &ladder); code != 200 || len(ladder) < 3 || ladder[0].Rating < 1000 {
 		t.Fatalf("run: %d %+v", code, ladder)
 	}
 	for i := 1; i < len(ladder); i++ {

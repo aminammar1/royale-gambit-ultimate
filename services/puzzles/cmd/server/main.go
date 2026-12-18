@@ -71,11 +71,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("loading the seed: %w", err)
 	}
-	rejected, err := db.Reject(ctx, seed.Rejected())
-	if err != nil {
-		return fmt.Errorf("marking rejected puzzles: %w", err)
-	}
-	log.Info("puzzles", "in_seed", len(puzzles), "added", added, "rejected", rejected)
+	log.Info("puzzles", "in_seed", len(puzzles), "added", added)
 
 	mq, err := broker.Dial(cfg.RabbitURL)
 	if err != nil {

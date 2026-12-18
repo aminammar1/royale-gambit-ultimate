@@ -16,14 +16,15 @@ export const localDay = (date = new Date()): string =>
 
 // Practice, for this run of the app. The puzzle on the board moves on only when the player is done
 // with it (solved, shown or skipped), so opening the page again shows the same one. Like rated
-// puzzles, it climbs: a puzzle solved first try aims the next one PRACTICE_STEP above it, a miss
+// puzzles, it climbs from PRACTICE_START: a puzzle solved first try aims the next one PRACTICE_STEP above it, a miss
 // (or a hint, or the solution) brings one PRACTICE_BACK below it; a skip stays at that level.
+const PRACTICE_START = 1000; // not the pack's easiest: a new player starts near 1000
 let practiceNow: string | undefined;
-let practiceAim = 0;
+let practiceAim = PRACTICE_START;
 let practiceUp = true;
 const practiceDone = new Set<string>();
 
-export const PRACTICE_STEP = 25;
+export const PRACTICE_STEP = 50;
 export const PRACTICE_BACK = 100;
 
 /** What the page asks for: the daily puzzle of a date, or the next of a theme or a level. */

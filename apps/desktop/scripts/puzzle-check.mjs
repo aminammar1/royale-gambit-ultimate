@@ -1,27 +1,23 @@
-// Checks the Puzzles page's set with the bundled Stockfish: every puzzle of the service's seed
-// (services/puzzles/seed/puzzles.csv.zst) and of the app's starter pack (src/features/puzzles/starter.json).
+// Checks the app's offline starter pack (src/features/puzzles/starter.json) with the bundled
+// Stockfish. The service's set comes from Lichess's puzzle database, already checked there, and
+// is not checked here.
 //
 //   node scripts/puzzle-check.mjs                 check, print a summary and the puzzles that fail
-//   node scripts/puzzle-check.mjs --write         also write services/puzzles/seed/rejected.txt
-//   node scripts/puzzle-check.mjs --depth 18 --jobs 10 --limit 2000
+//   node scripts/puzzle-check.mjs --depth 18 --jobs 10
 //
 // A puzzle's first move is the opponent's; then the player's and the replies alternate. At each of
 // the player's moves the line's move must be the engine's best, or within MARGIN points of win
 // chance of it (the review's win%, mate 100); at the last move any mate is accepted, as the
 // service accepts any mate. And it must be the only good move: no other move within UNIQUE points
 // of it, or mating as fast, unless that move mates at once (the service accepts a mate anywhere).
-// A puzzle that fails either test is rejected: --write lists the seed's in rejected.txt, which
-// the service reads and no longer serves.
+// A puzzle that fails either test should leave the pack.
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
-import { zstdDecompressSync } from "node:zlib";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Chess } from "chess.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const STOCKFISH = `${root}src-tauri/binaries/stockfish-x86_64-unknown-linux-gnu`;
-const SEED = `${root}../../services/puzzles/seed/puzzles.csv.zst`;
-const REJECTED = `${root}../../services/puzzles/seed/rejected.txt`;
 const STARTER = `${root}src/features/puzzles/starter.json`;
 const MARGIN = 10;
 // How close a second move may come to the line's before the puzzle has two answers.
@@ -34,10 +30,9 @@ const opt = (name, fallback) => {
 };
 const DEPTH = Number(opt("depth", 16));
 const JOBS = Number(opt("jobs", 10));
-const LIMIT = Number(opt("limit", 0));
-const WRITE = args.includes("--write");
 
-const win = (s) => (s.mate !== undefined ? (s.mate > 0 ? 100 : 0) : 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * s.cp)) - 1));
+const win = (s) =>
+  s.mate !== undefined ? (s.mate > 0 ? 100 : 0) : 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * s.cp)) - 1);
 
 class Engine {
   constructor() {
@@ -133,19 +128,7 @@ async function check(engine, p) {
   return undefined;
 }
 
-function seed() {
-  const text = zstdDecompressSync(readFileSync(SEED)).toString("utf8");
-  const [head, ...rows] = text.trim().split("\n");
-  const col = Object.fromEntries(head.split(",").map((h, i) => [h, i]));
-  return rows.map((r) => {
-    const f = r.split(",");
-    return { id: f[col.PuzzleId], fen: f[col.FEN], moves: f[col.Moves].split(" "), rating: Number(f[col.Rating]), from: "seed" };
-  });
-}
-
-const starter = JSON.parse(readFileSync(STARTER, "utf8")).map((p) => ({ ...p, from: "starter" }));
-let all = [...starter, ...seed()];
-if (LIMIT) all = all.slice(0, LIMIT);
+const all = JSON.parse(readFileSync(STARTER, "utf8")).map((p) => ({ ...p, from: "starter" }));
 
 const failed = [];
 let next = 0;
@@ -177,8 +160,4 @@ for (const p of all) {
 for (const f of failed) bands[Math.floor(f.rating / 200) * 200].failed++;
 console.log(JSON.stringify({ depth: DEPTH, checked: all.length, failed: failed.length, bands }, null, 1));
 for (const f of failed) console.log(`${f.from} ${f.id} ${f.rating}: ${f.why}`);
-if (WRITE) {
-  const ids = [...new Set(failed.filter((f) => f.from === "seed").map((f) => f.id))].sort();
-  writeFileSync(REJECTED, `${ids.join("\n")}\n`);
-}
-process.exitCode = failed.some((f) => f.from === "starter") ? 1 : 0;
+process.exitCode = failed.length > 0 ? 1 : 0;

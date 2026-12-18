@@ -4,28 +4,37 @@ import "math"
 
 // The climb: puzzles get harder step by step while the player keeps solving them.
 const (
-	// ClimbStep is how far above their rating a rated puzzle is aimed for each first-try solve in
-	// a row; ClimbMax caps it. A miss (or a hint, or the solution) ends the streak and the climb.
-	ClimbStep = 25
-	ClimbMax  = 300
+	// The climb is how far from their rating a player's rated puzzles aim. It is kept per player:
+	// it starts at ClimbFrom (a new player's 1500 aims at 1200), rises ClimbStep with each
+	// first-try solve up to ClimbMax, and a miss, a hint or the solution takes it ClimbBack down,
+	// never under ClimbFrom.
+	ClimbFrom = -300
+	ClimbStep = 50
+	ClimbMax  = 1000
+	ClimbBack = 100
 	// LevelStep is how far a ladder level's puzzles rise for each first-try solve in its band;
 	// levelWidth is the slice of the band a puzzle is picked from.
 	LevelStep  = 20
 	levelWidth = 60
 	// A run (Storm, Rush) starts RunBelow under the player's rating, never under RunFloor, and
 	// rises RunStep a puzzle.
-	RunBelow = 600
-	RunFloor = 600
+	RunBelow = 400
+	RunFloor = 1000
 	RunStep  = 35
 )
 
-// Climb is how far above the rating the next rated puzzle aims after streak first-try solves.
-func Climb(streak int) int { return min(ClimbStep*max(streak, 0), ClimbMax) }
+// Climb is the climb after an attempt: up a step for a first-try solve, back otherwise.
+func Climb(climb int, firstTry bool) int {
+	if firstTry {
+		return min(climb+ClimbStep, ClimbMax)
+	}
+	return max(climb-ClimbBack, ClimbFrom)
+}
 
 // Windows are the rating windows a rated puzzle is looked for in, in order: just above the
 // climb's target first, then wider around it, then anything.
-func Windows(rating, streak, floor int) [][2]int {
-	t := rating + Climb(streak)
+func Windows(rating, climb, floor int) [][2]int {
+	t := rating + climb
 	out := [][2]int{{max(t-50, floor), t + 100}}
 	for _, w := range []int{200, 400, 800, math.MaxInt32 / 2} {
 		out = append(out, [2]int{max(t-w, floor), t + w})

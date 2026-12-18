@@ -44,10 +44,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A puzzle the player has not tried yet, harder with each first-try solve in a row
-         * @description Without `max`, aimed above the player's rating by 25 points for each first-try solve in a
-         *     row (the attempt's `streak`), up to 300; a miss, a hint or the solution starts the climb
-         *     again. If no untried puzzle is there, it looks wider around that target. With `min` and
+         * A puzzle the player has not tried yet, harder with each first-try solve
+         * @description Without `max`, aimed at the player's rating plus their climb (the record's `climb`): it
+         *     starts at -300, rises 50 points with each first-try solve up to +1000, and a miss, a hint
+         *     or the solution takes it 100 points back, never under -300. If no untried puzzle is there,
+         *     it looks wider around that target. With `min` and
          *     `max` (a ladder level), the puzzle comes from a slice of the band that rises 20 points
          *     with each of the player's first-try solves in it, then from the whole band.
          */
@@ -103,7 +104,7 @@ export interface paths {
         };
         /**
          * A ladder of puzzles for a run, tried before or not
-         * @description Starts 600 below the player's rating (never under 600) and rises 35 points a puzzle,
+         * @description Starts 400 below the player's rating (never under 1000) and rises 35 points a puzzle,
          *     easiest first.
          */
         get: operations["puzzleRun"];
@@ -319,6 +320,8 @@ export interface components {
             /** @description The highest rating after a rated attempt */
             peak: components["schemas"]["Dated"] | null;
             streak: number;
+            /** @description How far from the rating the next rated puzzle aims (see nextPuzzle) */
+            climb: number;
             longest_streak: components["schemas"]["Dated"] | null;
             solved: number;
             failed: number;

@@ -24,7 +24,7 @@ func buildFrom(t *testing.T, csv string) ([]byte, []byte) {
 	if err := build.WriteSeed(&seed, picked); err != nil {
 		t.Fatal(err)
 	}
-	if err := build.WriteStarter(&starter, build.StarterPack(picked, 20, nil)); err != nil {
+	if err := build.WriteStarter(&starter, build.StarterPack(picked, 20)); err != nil {
 		t.Fatal(err)
 	}
 	return seed.Bytes(), starter.Bytes()
