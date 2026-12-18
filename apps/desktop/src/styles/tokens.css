@@ -266,3 +266,13 @@
 [data-edition="night"] {
   --board-shade: rgb(0 0 0 / 14%);
 }
+
+/* Ink drawings that must not print as a negative (the coach's mascot): Day's paper and ink inside,
+   whatever the edition; at night they sit on a shaded plate, as the champions' portraits do. */
+.print-day {
+  --paper: #f3efe6;
+  --paper-2: #e9e3d6;
+  --ink: #1b1a17;
+  --ink-2: #57534a;
+  --rule: #bdb5a6;
+}

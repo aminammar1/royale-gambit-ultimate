@@ -22,7 +22,7 @@ import {
 } from "../coach/coach";
 import { Mascot } from "../coach/Mascot";
 
-/** The swatch of each colour (Mascot.tsx fills with the same). */
+/** The swatch of each colour (Mascot.tsx fills with the same, always in Day's paper). */
 const SWATCH: Record<CoachTint, string> = {
   paper: "var(--paper-2)",
   wood: "#e2c9a1",
@@ -36,7 +36,11 @@ const SWATCH: Record<CoachTint, string> = {
 const MOMENTS: { mood: CoachMood; label: string; line: (name: string) => string }[] = [
   { mood: "idle", label: "Calm", line: (n) => `I’m ${n}. Open a reviewed game and I’ll talk you through it.` },
   { mood: "happy", label: "Great move", line: () => "Great move! That is the one the engine wanted too." },
-  { mood: "worried", label: "Blunder", line: () => "Ouch. That one drops the game. The engine’s move kept you in it." },
+  {
+    mood: "worried",
+    label: "Blunder",
+    line: () => "Ouch, a blunder: that one gives away a lot. The engine’s move was much better.",
+  },
   { mood: "talk", label: "Talking", line: () => "Look at the knight on d4: it can simply be taken." },
 ];
 
@@ -177,8 +181,10 @@ export function CoachSettingsPage() {
                   title={TINT_NAMES[t]}
                   onClick={() => settingsDb.setCoachTint(t)}
                   className={`size-9 rounded-[var(--radius)] ${t === tint ? "border-2 border-ink outline-2 outline-offset-[-5px] outline-paper" : "border border-ink-2"}`}
-                  style={{ background: SWATCH[t] }}
-                />
+                >
+                  {/* Day's paper at night too, as the mascot prints it. */}
+                  <span aria-hidden className="print-day block size-full" style={{ background: SWATCH[t] }} />
+                </button>
               ))}
             </div>
             <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2">

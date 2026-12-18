@@ -170,8 +170,7 @@ export function Mascot({
   const happy = mood === "happy";
   const worried = mood === "worried";
   const talking = mood === "talk";
-  // Night prints a tint over Night's paper, so Night's light ink still reads on it.
-  const fill = tint === "paper" || !night ? TINTS[tint] : `color-mix(in srgb, ${TINTS[tint]} 45%, var(--paper-2))`;
+  const fill = TINTS[tint];
   const lookX = talking ? 1.6 : worried ? -1 : 1;
   const lookY = worried ? -1.5 : 1;
   const brow = (x: number, i: number) => {
@@ -202,7 +201,8 @@ export function Mascot({
       role={said ? "img" : undefined}
       aria-label={said || undefined}
       aria-hidden={said ? undefined : true}
-      className="block shrink-0 overflow-visible"
+      // Night prints it in Day's ink on a shaded paper plate: drawn in Night's tokens it read as a negative.
+      className={`block shrink-0 ${night ? "print-day bg-[var(--board-light)] brightness-[0.86] p-[4%]" : "overflow-visible"}`}
     >
       <g stroke="var(--ink)" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round">
         {moving ? (
