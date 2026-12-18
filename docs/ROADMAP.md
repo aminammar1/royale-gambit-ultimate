@@ -318,10 +318,10 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 
 # v1.5: AI coach, the mascot
 
-*Moved ahead of kids mode on 2026-12-18 (it was v1.6). The plan is the Google Doc "AI Coach: Simple Mascot Plan (v1.5)" (2026-12-14). The full AI coach is for later versions (below). Design first: the mascot's Claude Design canvas is approved before any code.* **Design canvas:** claude.ai artifact "Royale Gambit v1.5: the coach's mascot" (https://claude.ai/artifact/Xz9PeXtBhcvx2K2n9Q1zZv, 2026-12-18): four looks, Game Review in Day, Night and offline, naming, Settings, and where each part runs; waiting on Amine's pick.
+*Moved ahead of kids mode on 2026-12-18 (it was v1.6). The plan is the Google Doc "AI Coach: Simple Mascot Plan (v1.5)" (2026-12-14). The full AI coach is for later versions (below). Design first: the mascot's Claude Design canvas is approved before any code.* **Design canvas:** claude.ai artifact "Royale Gambit v1.5: the coach's mascot" (https://claude.ai/artifact/Xz9PeXtBhcvx2K2n9Q1zZv, 2026-12-18): the six piece mascots, the registration step, Game Review in Day, Night and offline, naming on Review, Settings, and where each part runs; waiting on Amine's review.
 
 ## M17: the mascot on Game Review
-A friendly mascot, a mentor and never an opponent, comments in short speech bubbles on the key moments of a reviewed game: it praises good moves, warns about mistakes and points to the better idea.
+A friendly mascot, a mentor and never an opponent, comments in short speech bubbles on the key moments of a reviewed game: it praises good moves, warns about mistakes and points to the better idea. **Every piece is a mascot** (King, Queen, Rook, Bishop, Knight, Pawn), each the piece's own shape with a face, drawn in the paper's ink; the player picks one and names it.
 
 **Facts first:** Stockfish gives every fact; the mascot only puts them in words. No language model, no API key, no cost.
 
@@ -333,7 +333,8 @@ A friendly mascot, a mentor and never an opponent, comments in short speech bubb
 
 **App: the mascot only.**
 - The mascot on the Review page, with an idle and a talk animation and a speech bubble on each key moment (blunders, mistakes, misses, great and brilliant moves). The bubble replaces or sits beside the page's one-line verdict, never repeating it.
-- **The player names the mascot.** The name is kept on this computer and sent with each review request, so the sentences can use it.
+- **Picking and naming:** a new step in Federation registration (step 2 of 3, after the card), which every first run passes through, signed in or not. A player who skips it, or whose card is older than v1.5, is asked in the mascot's bubble on Game Review the first time it would speak (Not now: a Rook called Coach). Settings changes the piece and the name later.
+- **Where they are kept:** on this computer, with the app's other settings; the name is sent with each review request, so the sentences can use it. They do not go to the account in v1.5; they follow it once settings sync (the rest of M7) lands.
 - **On and off:** a switch in Settings and a quick hide on the mascot itself, both kept across restarts (local settings, the Rust core's list of kept keys).
 - **Offline review** (the local-engine fallback): the mascot stays hidden, with no error.
 
@@ -342,12 +343,13 @@ A friendly mascot, a mentor and never an opponent, comments in short speech bubb
 | Grades, best move, key moments | server: `analysis` (Stockfish) and `review`, as today |
 | Picking the sentences, the strings file | server: a module in `review` (Python) |
 | Mascot, animation, speech bubbles | app |
-| The mascot's name | app (kept locally, sent with the review) |
+| The six mascots, the registration step, picking and naming | app |
+| The chosen piece and its name | app (kept on this computer; the name sent with the review) |
 | On/off switch, quick hide | app (local settings) |
 | Hidden on offline review | app |
 
 **Not in v1.5:** no coach on Puzzles (too costly), no coach as an opponent.
-**Open:** the mascot's look (decided on the design canvas); whether short reactions on the Analysis page fit v1.5 (Analysis runs on the local engine, so each move would call the server; likely the next version); what the mascot does in kids mode (v1.6 makes no network calls; it would need the sentences in the app).
+**Open:** the drawings of the six (on the design canvas); whether short reactions on the Analysis page fit v1.5 (Analysis runs on the local engine, so each move would call the server; likely the next version); what the mascot does in kids mode (v1.6 makes no network calls; it would need the sentences in the app).
 **Accept:** the mascot appears on Game Review and comments on every key moment; it can be switched off and stays off after a restart; on an offline review it stays hidden with no error; every move class has at least three sentences; the comments do not slow the review.
 
 **Later versions (the full AI coach):** Explain more (a language model explains a position, grounded in Stockfish's lines, every claim citing a game and a move, a cost cap per user); voice; a live trainer in Play; memory of past games and recurring mistakes; a weekly training plan linking Puzzles, Learn and the champion bots; coaching styles (Friendly, Analytical, Strict, Motivational); Ask the coach on Analysis; a Coach page and a Coach's column on Home (`home-coach-column.png`); the sentences in more languages. Whether that coach lives in `review`, a `coach` service or partly in the app is decided then.
