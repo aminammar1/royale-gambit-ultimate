@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn(() => Promise.resolve()) }));
+const { invoke } = vi.hoisted(() => ({
+  invoke: vi.fn<(command: string, args?: Record<string, unknown>) => Promise<void>>(() => Promise.resolve()),
+}));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 import { DEFAULTS, fromRows, settingsDb, useSettings } from "./settings";
@@ -9,7 +11,7 @@ import { DEFAULTS, fromRows, settingsDb, useSettings } from "./settings";
 const rows = () => {
   const out: Record<string, string> = {};
   for (const [command, args] of invoke.mock.calls)
-    if (command === "settings_set") out[(args as { key: string }).key] = (args as { value: string }).value;
+    if (command === "settings_set" && args) out[String(args.key)] = String(args.value);
   return out;
 };
 
@@ -40,7 +42,8 @@ describe("every setting after a restart", () => {
     settingsDb.setCoachAccessory("scarf");
     settingsDb.setCoachSpeaks("big");
 
-    const { loaded: _, ...now } = useSettings.getState();
+    const now: Partial<ReturnType<typeof useSettings.getState>> = { ...useSettings.getState() };
+    delete now.loaded;
     // Every setting was changed here, so a new one this test forgets fails the next line.
     for (const key of Object.keys(DEFAULTS) as (keyof typeof DEFAULTS)[])
       expect(now[key], `${key} is set by this test`).not.toEqual(DEFAULTS[key]);
