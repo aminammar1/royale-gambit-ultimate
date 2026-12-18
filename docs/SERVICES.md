@@ -10,9 +10,9 @@ One section per service. The diagram for each is in `docs/diagrams/NN-<name>.md`
 | `games` | Go + Gin (Postgres, Redis) | M8, M12 | The games database and the explorer. |
 | `analysis` | Go + Gin (Redis, Stockfish) | M4 | Stockfish as a service. |
 | `review` | FastAPI (Python 3.14, Postgres) | M5 | Post-game review. |
-| `coach` | FastAPI (Python 3.14, Postgres) | M17 (v1.5) | Personalized advice; whether it is a service at all is open (ROADMAP v1.5). |
+| `coach` | FastAPI (Python 3.14, Postgres) | later than v1.5 | The full AI coach (not built). The v1.5 mascot is a module in `review`. |
 
-Not services: the champion bots (M10) and Learn (M13, M14) run in the app (ADR-22, below). What needs a server at all: sign-in and the profile (`auth-profile`), saved reviews (`review`), rated puzzles and the full puzzle set (`puzzles`), the Library, imports and the explorer (`games`), and the server engine for a client without a local one (`analysis`); later the sync of local games through the outbox (planned: M7, M9), the sync of Learn's progress across computers (v2, with the production backend) and the AI coach (`coach`, v1.5, server or app still open).
+Not services: the champion bots (M10) and Learn (M13, M14) run in the app (ADR-22, below). What needs a server at all: sign-in and the profile (`auth-profile`), saved reviews (`review`), rated puzzles and the full puzzle set (`puzzles`), the Library, imports and the explorer (`games`), and the server engine for a client without a local one (`analysis`); later the sync of local games through the outbox (planned: M7, M9), the sync of Learn's progress across computers (v2, with the production backend) and the the full AI coach (later versions; the v1.5 mascot's sentences come from `review`).
 
 ## Shared conventions (all services)
 - Path prefix `/v1/`. JSON in snake_case. Pagination with `limit` + `cursor`. Errors are `application/problem+json`.
@@ -110,13 +110,14 @@ Share a library between services (copy the template instead) · call another ser
 ## review
 **Post-game review.** FastAPI (Python 3.14, Postgres). Milestone: M5.
 - **Does:** Create review job from PGN (with the Library game's id when it comes from there), analyze every position through `analysis`, win probability, classification, accuracy, game rating, phases, key moments, progress over SSE, cancel; a player's reviews summed up (`GET /v1/reviews/stats`).
+- **Coach module (M17, v1.5):** picks a template sentence for each key moment from the move's class (at least three per class, one strings file, the mascot's name filled in from the request), sent with the review. No language model.
 - **Owns:** reviews, outbox
 - **Events:** in: `review.requested` · out: `review.completed` (with `game_id` when the review names a Library game)
 - **Calls / depends on:** analysis (the client sends the PGN, so review never calls games)
 - **Tests that matter:** Win%/accuracy/classification against hand-computed golden files in `contracts/fixtures/review/`, cancel leaves no running work, job retry and idempotency.
 
 ## coach
-**Personalized advice.** FastAPI (Python 3.14, Postgres). Milestone: M17 (v1.5). *Open (2026-12-18):* the full coach or a template mascot, and whether it runs here, inside `review`, or in the app; see ROADMAP v1.5. Not built until that is decided.
+**Personalized advice (later).** FastAPI (Python 3.14, Postgres). The full AI coach, after v1.5 (ROADMAP v1.5, Later versions); whether it is this service, part of `review` or partly in the app is decided then. Not built.
 - **Does:** Weakness stats from events, weekly plan, explanations written by an LLM. Every claim cites a game and move; no advice without data; cost cap per user.
 - **Owns:** weakness_stats, advice, plans, usage
 - **Events:** in: `review.completed`, `puzzle.attempted`

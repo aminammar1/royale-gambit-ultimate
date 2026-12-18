@@ -16,7 +16,7 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.0, v1.2.1 and v1.2.2 released; the colours wait on the Windows test) |
 | **v1.3** | World champion bots | M10 | ☐ |
 | **v1.4** | Learn: the beginner Path, YouTube mode and Books | M13–M14 | ◐ (built on Linux; Windows and macOS to check) |
-| **v1.5** | AI coach (plan still open: full coach or mascot) | M17 | ☐ |
+| **v1.5** | AI coach, first step: a named mascot on Game Review | M17 | ☐ (design next) |
 | **v1.6** | Kids mode (the last v1 release) | M15 | ☐ (design canvas waiting) |
 | **v2.0** | Production: deploy, observability, backups, auto-update; Chess.com sign-in and the champions' games (Lichess sign-in and the explorer are built) | M16, rest of M11–M12 | ☐ |
 | **v3.0** | Mobile | M18 | ☐ |
@@ -38,7 +38,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - **v1.2 Polish (2026-12-11):** v1.2.0 tagged with the screens, start screen, sidebar, Library pages and accuracy; the colours wait on the Windows test (below).
 - ☑ **v1.2.1 (2026-12-14, released):** fixes for short and scaled screens, the sign-in mail, the nav, the macOS engine, countries in the Library, and the offline review (below, under v1.2). Released with a Mac build (tested in CI only).
 - ☑ **v1.2.2 (2026-12-15, released, the current release):** scaled Windows screens print as they do at 100%, more fixes for Windows' 125% and 150% (below, under v1.2).
-- **Version plan (replanned 2026-12-15, then 2026-12-18):** v1.3 world champion bots (M10), v1.4 Learn (M13 the Path, M14 YouTube mode and Books, replanned 2026-12-16), v1.5 AI coach (M17, moved ahead of kids mode on 2026-12-18), v1.6 kids mode (M15), the last v1 release. Milestone ids stay as they were. Then v2.0: production (M16), Chess.com sign-in (M11) and the champions' games (M12); then v3.0 mobile (M18).
+- **Version plan (replanned 2026-12-15, then 2026-12-18):** v1.3 world champion bots (M10), v1.4 Learn (M13 the Path, M14 YouTube mode and Books, replanned 2026-12-16), v1.5 the coach's mascot (M17, moved ahead of kids mode on 2026-12-18; the full AI coach later), v1.6 kids mode (M15), the last v1 release. Milestone ids stay as they were. Then v2.0: production (M16), Chess.com sign-in (M11) and the champions' games (M12); then v3.0 mobile (M18).
 
 ---
 
@@ -316,52 +316,41 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 
 ---
 
-# v1.5: AI coach
+# v1.5: AI coach, the mascot
 
-*Moved ahead of kids mode on 2026-12-18 (it was v1.6). Two plans are written below; **which one is built is open**, and so is where the coach runs. Nothing is designed or built until Amine picks; then the Claude Design canvas comes first and he judges it before any code.*
+*Moved ahead of kids mode on 2026-12-18 (it was v1.6). The plan is the Google Doc "AI Coach: Simple Mascot Plan (v1.5)" (2026-12-14). The full AI coach is for later versions (below). Design first: the mascot's Claude Design canvas is approved before any code.*
 
-## M17: the coach
+## M17: the mascot on Game Review
+A friendly mascot, a mentor and never an opponent, comments in short speech bubbles on the key moments of a reviewed game: it praises good moves, warns about mistakes and points to the better idea.
 
-**Facts first, in both plans:** Stockfish gives every fact (the eval, the best move, the class, the line); words only explain facts already computed. A coach line never claims what the engine did not show.
+**Facts first:** Stockfish gives every fact; the mascot only puts them in words. No language model, no API key, no cost.
 
-### Plan A: the full coach ("AI Coach Feature")
-- **Coached game review:** on each key moment of a review, why the move was wrong, the better idea (the engine's move and its line), and the pattern behind it (a hanging piece, a missed fork, a weak back rank…).
-- **Weakness profile:** recurring mistakes gathered from reviews (`review.completed`) and puzzle attempts (`puzzle.attempted`): themes missed, phases lost, classes by phase.
-- **Weekly plan:** a short plan that links to the app's own training: Puzzles (themes, Storm, the ladder), Learn (lessons of the Path), and champion bots to play.
-- **Where it shows:** a Coach page and a Coach's column on Home (`home-coach-column.png` is the first idea).
-- **Styles:** four, Friendly, Analytical, Strict and Motivational, and a name the player gives the coach.
-- **Ask the coach** on the Analysis page: a question about the position on the board, answered from the engine's lines.
-- **Language model:** explains only; every claim cites a game and a move; a cost cap per user per week. Offline, or over the cap, template comments take its place.
-- **Kids mode:** the coach is off.
+**Server: a Python module inside `review` (FastAPI).** Not a separate `coach` service.
+- It reads the grades `review` already makes for every move: the class (Brilliant to Blunder, Miss, Book, Forced), the eval and win% before and after, the best move, the phase and the key moments. Stockfish stays in the Go `analysis` service, which `review` calls.
+- For each key moment it picks a template sentence for that class, with blanks for the move, the better move and the mascot's name. Each class has at least three variations, picked so the same sentence does not come twice in a row.
+- All sentences live in one strings file in `review`, the starting point for other languages later.
+- The sentences reach the app with the review, through the gateway, as reviews do today: a change to `contracts/openapi/review.yaml` first.
 
-### Plan B: the mascot ("Simple Mascot Plan")
-- A named mascot with speech bubbles on the Review page's key moments.
-- Template sentences per move class (Brilliant to Blunder, Miss, Forced, Book), at least three variations each, picked so the same line does not repeat in a row.
-- No language model, no cost.
-- An on/off switch in Settings, kept across restarts.
-- Hidden on an offline review (the local-engine fallback).
+**App: the mascot only.**
+- The mascot on the Review page, with an idle and a talk animation and a speech bubble on each key moment (blunders, mistakes, misses, great and brilliant moves). The bubble replaces or sits beside the page's one-line verdict, never repeating it.
+- **The player names the mascot.** The name is kept on this computer and sent with each review request, so the sentences can use it.
+- **On and off:** a switch in Settings and a quick hide on the mascot itself, both kept across restarts (local settings, the Rust core's list of kept keys).
+- **Offline review** (the local-engine fallback): the mascot stays hidden, with no error.
 
-### Where each part runs (open decision)
-Both plans, as written, put the coach in **Python on the server** (inside `review`, or a new FastAPI `coach` service, ADR-01 and ADR-12), with the app only showing it. Since the champion bots and Learn moved into the app (ADR-22), whether the coach stays on the server is **open**: decide before the design.
+| Part | Runs |
+| --- | --- |
+| Grades, best move, key moments | server: `analysis` (Stockfish) and `review`, as today |
+| Picking the sentences, the strings file | server: a module in `review` (Python) |
+| Mascot, animation, speech bubbles | app |
+| The mascot's name | app (kept locally, sent with the review) |
+| On/off switch, quick hide | app (local settings) |
+| Hidden on offline review | app |
 
-| Part | As planned | Note |
-| --- | --- | --- |
-| A: coached review comments | server (`review` or `coach`) | facts from `analysis`; the app shows them on the Review page |
-| A: weakness profile | server (`coach`) | reads `review.completed` and `puzzle.attempted`; guests and unsynced local games are not seen |
-| A: weekly plan | server (`coach`) | links into Puzzles, Learn and bots, which run in the app; Learn's progress is local only (v1.4), so the server cannot see it unless the app sends it |
-| A: Coach page, Home column | app | data from the server |
-| A: styles and the coach's name | chosen in the app, applied on the server | where the choice is kept (local settings or the profile) is open |
-| A: Ask the coach | server | the language model and its key stay on the server; facts from `analysis` (or the local engine's lines sent with the question) |
-| A: language model and cost cap | server | the API key and the per-user cap cannot live in the app |
-| A: template comments offline or over the cap | server over the cap; **offline needs a copy in the app** | the server cannot answer offline; same pattern as `grading.ts` (ADR-08) |
-| A: off in kids mode | app | kids mode makes no such calls (M15) |
-| B: mascot and bubbles | app | |
-| B: template sentences | server (`review` returns them with each key moment) | could equally run in the app: no model, no key, no cost |
-| B: on/off switch | app | local settings (the Rust core's list of kept keys) |
-| B: hidden on offline review | app | follows from the sentences coming from the server; an in-app B would not need it |
+**Not in v1.5:** no coach on Puzzles (too costly), no coach as an opponent.
+**Open:** the mascot's look (decided on the design canvas); whether short reactions on the Analysis page fit v1.5 (Analysis runs on the local engine, so each move would call the server; likely the next version); what the mascot does in kids mode (v1.6 makes no network calls; it would need the sentences in the app).
+**Accept:** the mascot appears on Game Review and comments on every key moment; it can be switched off and stays off after a restart; on an offline review it stays hidden with no error; every move class has at least three sentences; the comments do not slow the review.
 
-**Open decisions:** (1) Plan A or Plan B; (2) server (`review` or a new `coach`) or app for each part above; (3) where the style, name and switch are kept.
-**Accept:** written once the plan is chosen.
+**Later versions (the full AI coach):** Explain more (a language model explains a position, grounded in Stockfish's lines, every claim citing a game and a move, a cost cap per user); voice; a live trainer in Play; memory of past games and recurring mistakes; a weekly training plan linking Puzzles, Learn and the champion bots; coaching styles (Friendly, Analytical, Strict, Motivational); Ask the coach on Analysis; a Coach page and a Coach's column on Home (`home-coach-column.png`); the sentences in more languages. Whether that coach lives in `review`, a `coach` service or partly in the app is decided then.
 
 ---
 

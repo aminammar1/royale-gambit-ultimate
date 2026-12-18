@@ -86,7 +86,7 @@ Each move is in the opening, the middlegame or the endgame, by the board before 
 `GET /v1/reviews/stats` (the Profile) takes the player's names and sums up their finished reviews: the mean accuracy and game rating, by colour, by speed (from the PGN's `TimeControl`, as Lichess reads it) and by phase, the moves of each class, the openings with their accuracy and score, and the newest games one by one.
 
 ### Key moments
-Every Brilliant, Great, Miss, Mistake and Blunder, in game order, with the best move (SAN), its score and the eval before and after. No written commentary: that is the coach (M17).
+Every Brilliant, Great, Miss, Mistake and Blunder, in game order, with the best move (SAN), its score and the eval before and after. No written commentary here: from v1.5 the coach module in `review` adds a template sentence per key moment for the mascot (M17, ROADMAP v1.5); longer explanations by a language model come later.
 
 ## Champion bots (the `bot` slot, v1.3)
 The bots play on the app's own Stockfish, offline (ADR-05 amended). A request on any slot may carry a strength; the manager validates it like every other field and sends only the options that differ from what the process already has, so a slot goes back to full strength on its next plain search.
