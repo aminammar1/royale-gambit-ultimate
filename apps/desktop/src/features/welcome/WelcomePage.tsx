@@ -141,7 +141,7 @@ export function WelcomePage() {
       } else {
         await profileDb.register(username.trim(), country.code);
       }
-      navigate("/welcome/keep", { replace: true });
+      navigate("/welcome/coach", { replace: true });
     } catch (error) {
       const api = toApiError(error);
       if (api.kind === "problem" && api.status === 409) {
@@ -163,14 +163,14 @@ export function WelcomePage() {
     try {
       await profileDb.continueAsGuest();
     } finally {
-      navigate("/", { replace: true });
+      navigate("/welcome/coach", { replace: true });
     }
   };
 
   return (
     <div className="flex min-h-full flex-col px-14 max-[1279px]:px-8">
       <Masthead
-        kicker="Federation registration · Step 1 of 2"
+        kicker="Federation registration · Step 1 of 3"
         title="Royale Gambit Ultimate"
         dateline={[
           `${edition} edition`,

@@ -8,6 +8,8 @@ import { AccountsPanel } from "../account/AccountsPanel";
 import { sessionLine } from "../account/cards";
 import { useIdentities } from "../account/identities";
 import { Masthead } from "../../ui/Masthead";
+import { ANIMALS, DEFAULT_COACH } from "../coach/coach";
+import { Mascot } from "../coach/Mascot";
 import { version } from "../../../package.json";
 
 function EditionCard({ value, label }: { value: "day" | "night"; label: string }) {
@@ -49,6 +51,9 @@ export function SettingsPage() {
   const boardTheme = useSettings((s) => s.boardTheme);
   const pageSize = useSettings((s) => s.pageSize);
   const fullscreen = useSettings((s) => s.fullscreen);
+  const coachOn = useSettings((s) => s.coachOn);
+  const coachPiece = useSettings((s) => s.coachPiece);
+  const coachName = useSettings((s) => s.coachName);
   return (
     <>
       <Masthead
@@ -91,6 +96,35 @@ export function SettingsPage() {
               <dd>
                 <Link to="/settings/board" className="label border border-ink-2 px-3 py-1 text-ink hover:border-ink">
                   {BOARD_THEME_NAMES[boardTheme]} · change
+                </Link>
+              </dd>
+            </div>
+            <div className="flex items-center justify-between border-b border-rule py-3">
+              <dt id="settings-coach-on" className="label text-ink">
+                Coach on Game Review
+              </dt>
+              <dd>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={coachOn}
+                  aria-labelledby="settings-coach-on"
+                  onClick={() => settingsDb.setCoachOn(!coachOn)}
+                  className="label border border-ink-2 px-3 py-1 text-ink hover:border-ink"
+                >
+                  {coachOn ? "On" : "Off"}
+                </button>
+              </dd>
+            </div>
+            <div className="flex items-center justify-between border-b border-rule py-3">
+              <dt className="label text-ink">Your coach</dt>
+              <dd>
+                <Link
+                  to="/settings/coach"
+                  className="label flex items-center gap-2 border border-ink-2 py-0.5 pr-3 pl-1 text-ink hover:border-ink"
+                >
+                  <Mascot piece={coachPiece} size={24} still label="" />
+                  {coachName ?? DEFAULT_COACH.name} the {ANIMALS[coachPiece]} · customize
                 </Link>
               </dd>
             </div>

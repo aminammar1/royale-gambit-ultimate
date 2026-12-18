@@ -20,6 +20,10 @@ import { EvalGraph } from "./EvalGraph";
 import { ImportPanel } from "./ImportPanel";
 import { Plate } from "./Plate";
 import { CLASS_NAMES, CLASS_ORDER, LIVE, classColour } from "./reviewState";
+import { CoachAsk, CoachSays, CoachShow } from "../coach/CoachBubble";
+import { moodFor, speaks } from "../coach/coach";
+import { useCoachLines } from "../coach/useCoachLines";
+import type { ReviewCoach } from "../../api/review";
 import { reviewActions, useReview, type ReviewView } from "./reviewStore";
 
 const navButton =
@@ -35,6 +39,9 @@ const moveName = (game: Game, ply: number, san: string) => `${moveNumberLabel(fe
 /** A move's eval change as the board prints it: "+0.40 → +2.85"; a mate given ends on "#". */
 const change = (p: ReviewPly) =>
   `${formatScore(p.eval_before)} → ${p.san.endsWith("#") ? "#" : formatScore(p.eval_after)}`;
+
+/** The classes the coach speaks on (the review's key moments). */
+const KEY = new Set(["brilliant", "great", "miss", "mistake", "blunder"]);
 
 /** Moves the engine prefers, so the best move is not shown again under them. */
 const GOOD = new Set(["best", "book", "forced", "brilliant", "great"]);
@@ -59,7 +66,10 @@ const movesIn = (game: Game, plies = game.plies.length) => {
 export function ReviewPage() {
   const edition = useEdition();
   const navigate = useNavigate();
-  const { game: loaded, pgn, review, error, cursor, flipped, view, openError } = useReview();
+  const { game: loaded, pgn, review, error, cursor, flipped, view, openError, local } = useReview();
+  const coach = useCoachLines(review, local === true);
+  const coachOn = useSettings((s) => s.coachOn);
+  const coachNamed = useSettings((s) => s.coachName !== null);
   const [copied, setCopied] = useState(false);
 
   // A game handed over (Play, Analysis, Profile, Home), once per hand-over.
@@ -345,7 +355,29 @@ export function ReviewPage() {
                   />
                 ) : (
                   <>
-                    <Moment game={game} cursor={cursor} moment={moment} depth={review?.depth} />
+                    {/* The coach: on a server review only; offline, the page is as it was. */}
+                    {review?.status === "done" &&
+                    !local &&
+                    coachOn &&
+                    !coachNamed &&
+                    moment &&
+                    KEY.has(moment.class) ? (
+                      <div className="mb-4">
+                        <CoachAsk />
+                      </div>
+                    ) : null}
+                    <Moment
+                      game={game}
+                      cursor={cursor}
+                      moment={moment}
+                      depth={review?.depth}
+                      coach={coachOn ? coach : undefined}
+                    />
+                    {review?.status === "done" && !local && !coachOn ? (
+                      <p className="mt-2">
+                        <CoachShow />
+                      </p>
+                    ) : null}
                     <div className="mt-4">
                       <ScoreSheet game={game} cursor={cursor} onGo={(p) => go(p)} marks={plies.map((p) => p.class)} />
                     </div>
@@ -640,7 +672,21 @@ function KeyMoments({
 }
 
 /** The move on show: its class, the change it made, and the engine's move when it was not that. */
-function Moment({ game, cursor, moment, depth }: { game: Game; cursor: number; moment?: ReviewPly; depth?: number }) {
+function Moment({
+  game,
+  cursor,
+  moment,
+  depth,
+  coach,
+}: {
+  game: Game;
+  cursor: number;
+  moment?: ReviewPly;
+  depth?: number;
+  coach?: ReviewCoach;
+}) {
+  const choice = useSettings((s) => s.coachSpeaks);
+  if (cursor === 0 && coach) return <CoachSays mood="idle" text={coach.intro} />;
   if (cursor === 0)
     return (
       <p className="font-body text-[length:var(--text-md)] text-ink-2">
@@ -654,12 +700,9 @@ function Moment({ game, cursor, moment, depth }: { game: Game; cursor: number; m
       </p>
     );
   const good = GOOD.has(moment.class);
-  return (
-    <div aria-live="polite" className="border-l-4 pl-3" style={{ borderColor: classColour(moment.class) }}>
-      <p className="flex items-center gap-2 font-body text-[length:var(--text-lg)] font-semibold text-ink">
-        <ClassStamp cls={moment.class} size={22} />
-        {moveName(game, cursor, moment.san)} {VERDICT[moment.class]}
-      </p>
+  const line = coach?.lines.find((l) => l.ply === cursor && speaks(choice, l.class, l.mine));
+  const details = (
+    <>
       <p className="numeric mt-1 text-[length:var(--text-sm)] text-ink-2">
         {change(moment)} · move accuracy {moment.accuracy.toFixed(1)}
       </p>
@@ -672,6 +715,26 @@ function Moment({ game, cursor, moment, depth }: { game: Game; cursor: number; m
           </span>
         </p>
       ) : null}
+    </>
+  );
+  // The bubble takes the verdict line's place: the stamp, the coach's sentence, then the numbers.
+  if (line)
+    return (
+      <CoachSays
+        mood={moodFor(line.class, line.mine)}
+        text={line.text}
+        stamp={<ClassStamp cls={moment.class} size={22} />}
+      >
+        {details}
+      </CoachSays>
+    );
+  return (
+    <div aria-live="polite" className="border-l-4 pl-3" style={{ borderColor: classColour(moment.class) }}>
+      <p className="flex items-center gap-2 font-body text-[length:var(--text-lg)] font-semibold text-ink">
+        <ClassStamp cls={moment.class} size={22} />
+        {moveName(game, cursor, moment.san)} {VERDICT[moment.class]}
+      </p>
+      {details}
     </div>
   );
 }

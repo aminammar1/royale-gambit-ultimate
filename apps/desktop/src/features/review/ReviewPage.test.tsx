@@ -1,15 +1,16 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Review, ReviewEvent, ReviewPly, ReviewSide } from "../../api/review";
+import type { Review, ReviewCoach, ReviewEvent, ReviewPly, ReviewSide } from "../../api/review";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-const { create, follow, cancel } = vi.hoisted(() => ({
+const { create, follow, cancel, coach } = vi.hoisted(() => ({
   create: vi.fn<(pgn: string) => Promise<Review>>(),
   follow: vi.fn<(id: string, signal?: AbortSignal) => AsyncGenerator<ReviewEvent>>(),
   cancel: vi.fn<(id: string) => Promise<void>>(),
+  coach: vi.fn<(id: string, name: string, piece: string, side?: string) => Promise<ReviewCoach>>(),
 }));
-vi.mock("../../api", () => ({ review: { create, follow, cancel }, games: { get: vi.fn() } }));
+vi.mock("../../api", () => ({ review: { create, follow, cancel, coach }, games: { get: vi.fn() } }));
 vi.mock("../profile/myGames", () => ({ useMyGames: () => ({ list: [], loading: false }) }));
 const { reviewLocally } = vi.hoisted(() => ({ reviewLocally: vi.fn() }));
 vi.mock("./localReview", () => ({ reviewLocally }));
@@ -89,6 +90,7 @@ afterEach(() => {
   cleanup();
   reviewActions.clear();
   vi.clearAllMocks();
+  useSettings.setState({ coachOn: true, coachName: null, coachPiece: "rook", coachSpeaks: "all" });
 });
 
 describe("the Review page", () => {
@@ -219,5 +221,75 @@ describe("the Review page", () => {
     renderReview();
     expect(await screen.findByText(/Needs connection/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+});
+
+describe("the coach on the Review page", () => {
+  const lines: ReviewCoach = {
+    name: "Monty",
+    piece: "rook",
+    intro: "Monty at your service. Here are the key moments, one by one.",
+    lines: [{ ply: 3, class: "mistake", mine: null, text: "White's 2. Qh5 is a mistake. 2. Nf3 was the move." }],
+  };
+  const finished = () => {
+    create.mockResolvedValue(done);
+    follow.mockReturnValue(events([{ event: "done", review: done }]));
+  };
+
+  it("speaks on a key moment in place of the verdict line, and hides until shown again", async () => {
+    useSettings.setState({ coachName: "Monty", coachPiece: "rook" });
+    coach.mockResolvedValue(lines);
+    finished();
+    renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: /2\. Qh5/ }));
+    expect(await screen.findByText(lines.lines[0].text)).toBeTruthy();
+    expect(screen.getByText("Monty says")).toBeTruthy();
+    expect(screen.queryByText(/2\. Qh5 is a mistake$/)).toBeNull();
+    expect(coach).toHaveBeenCalledWith("r1", "Monty", "rook", undefined);
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    expect(useSettings.getState().coachOn).toBe(false);
+    expect(screen.getByText(/2\. Qh5 is a mistake/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show the coach" }));
+    expect(await screen.findByText(lines.lines[0].text)).toBeTruthy();
+  });
+
+  it("names the player's side when the game is theirs, and keeps quiet where the player chose", async () => {
+    useSettings.setState({ coachName: "Monty", myNames: ["allies"], coachSpeaks: "mine" });
+    coach.mockResolvedValue({ ...lines, lines: [{ ...lines.lines[0], mine: false }] });
+    finished();
+    renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: /2\. Qh5/ }));
+    await vi.waitFor(() => expect(coach).toHaveBeenCalledWith("r1", "Monty", "rook", "b"));
+    expect(screen.getByText(/2\. Qh5 is a mistake/)).toBeTruthy();
+    useSettings.setState({ myNames: [] });
+  });
+
+  it("asks for a piece and a name the first time it would speak; Not now makes it the bear called Coach", async () => {
+    finished();
+    renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: /2\. Qh5/ }));
+    expect(screen.getByText(/Pick who I am, then give me a name/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Pawn" }));
+    fireEvent.change(screen.getByLabelText("Its name"), { target: { value: "Pip" } });
+    fireEvent.click(screen.getByRole("button", { name: "Call it Pip" }));
+    expect(useSettings.getState()).toMatchObject({ coachPiece: "pawn", coachName: "Pip" });
+
+    useSettings.setState({ coachName: null, coachPiece: "rook" });
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
+    expect(useSettings.getState()).toMatchObject({ coachPiece: "rook", coachName: "Coach" });
+  });
+
+  it("stays hidden, with no error, on a review made on this computer", async () => {
+    useSettings.setState({ coachName: "Monty" });
+    create.mockRejectedValue({ kind: "offline" });
+    reviewLocally.mockResolvedValue({ ...done, id: "local" });
+    renderReview();
+    expect(await screen.findByText(/Reviewed on this computer/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /2\. Qh5/ }));
+    expect(screen.getByText(/2\. Qh5 is a mistake/)).toBeTruthy();
+    expect(screen.queryByText("Monty says")).toBeNull();
+    expect(screen.queryByText(/Pick who I am/)).toBeNull();
+    expect(coach).not.toHaveBeenCalled();
   });
 });

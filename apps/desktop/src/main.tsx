@@ -24,7 +24,9 @@ import { SECTIONS } from "./app/sections";
 import { HomePage } from "./features/home/HomePage";
 import { SectionPage } from "./features/sections/SectionPage";
 import { SignInPage } from "./features/signin/SignInPage";
+import { CoachSettingsPage } from "./features/settings/CoachSettingsPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
+import { CoachStepPage } from "./features/welcome/CoachStepPage";
 import { KeepYourCardPage } from "./features/welcome/KeepYourCardPage";
 import { WelcomePage } from "./features/welcome/WelcomePage";
 import "./styles/global.css";
@@ -40,6 +42,7 @@ const router = createHashRouter([
         children: [
           { path: "/sign-in", element: <SignInPage /> },
           { path: "/welcome", element: <WelcomePage /> },
+          { path: "/welcome/coach", element: <CoachStepPage /> },
           { path: "/welcome/keep", element: <KeepYourCardPage /> },
         ],
       },
@@ -70,6 +73,7 @@ const router = createHashRouter([
           { path: "/library/players", element: <LibraryPage tab="players" /> },
           { path: "/settings", element: <SettingsPage /> },
           { path: "/settings/board", element: <BoardSettingsPage /> },
+          { path: "/settings/coach", element: <CoachSettingsPage /> },
           ...pages,
         ],
       },

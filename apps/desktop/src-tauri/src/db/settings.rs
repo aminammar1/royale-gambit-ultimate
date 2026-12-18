@@ -17,6 +17,19 @@ enum Allowed {
     OneOf(&'static [&'static str]),
     /// A JSON document (a list of names, the reviewed games) of at most this many bytes.
     Json(usize),
+    /// A name of 1 to this many characters: letters, digits, spaces, ' ’ . -, starting with a
+    /// letter or digit and ending without a space (the coach's name; the review service's rule).
+    Name(usize),
+}
+
+fn is_name(value: &str, max: usize) -> bool {
+    let count = value.chars().count();
+    (1..=max).contains(&count)
+        && value.chars().next().is_some_and(char::is_alphanumeric)
+        && !value.ends_with(' ')
+        && value
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '\'' | '\u{2019}' | '.' | '-'))
 }
 
 /// Every key the app stores, with the values it accepts.
@@ -78,6 +91,30 @@ const ALLOWED: &[(&str, Allowed)] = &[
     ("nav_collapsed", ON_OFF),
     ("page_size", Allowed::OneOf(&["auto", "85", "100", "115"])),
     ("window_fullscreen", ON_OFF),
+    ("coach_on", ON_OFF),
+    (
+        "coach_piece",
+        Allowed::OneOf(&["king", "queen", "rook", "bishop", "knight", "pawn"]),
+    ),
+    ("coach_name", Allowed::Name(16)),
+    (
+        "coach_tint",
+        Allowed::OneOf(&[
+            "paper", "wood", "olive", "ocean", "gold", "sakura", "arcade",
+        ]),
+    ),
+    (
+        "coach_accessory",
+        Allowed::OneOf(&[
+            "none",
+            "glasses",
+            "monocle",
+            "bowtie",
+            "scarf",
+            "headphones",
+        ]),
+    ),
+    ("coach_speaks", Allowed::OneOf(&["all", "big", "mine"])),
     ("library_my_names", Allowed::Json(4 * 1024)),
     ("reviewed_games", Allowed::Json(256 * 1024)),
 ];
@@ -116,6 +153,12 @@ pub fn set(db: &Database, key: &str, value: &str) -> Result<()> {
             return Err(DbError::Invalid {
                 field: key.into(),
                 message: format!("must be JSON of at most {max} bytes"),
+            });
+        }
+        Allowed::Name(max) if !is_name(value, *max) => {
+            return Err(DbError::Invalid {
+                field: key.into(),
+                message: format!("must be a name of 1 to {max} letters, digits, spaces, ' . or -"),
             });
         }
         _ => {}
@@ -177,6 +220,56 @@ mod tests {
             Err(DbError::Invalid { .. })
         ));
         assert!(all(&db).unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_coach_is_kept_and_a_bad_name_refused() {
+        let db = Database::in_memory();
+        set(&db, "coach_piece", "bishop").unwrap();
+        set(&db, "coach_name", "Sir Hop").unwrap();
+        set(&db, "coach_name", "Zoë O\u{2019}Neil").unwrap();
+        set(&db, "coach_on", "off").unwrap();
+        for bad in ["", " Kit", "Kit ", "{move}", "a<b>", "seventeen letters"] {
+            assert!(
+                matches!(set(&db, "coach_name", bad), Err(DbError::Invalid { .. })),
+                "{bad:?}"
+            );
+        }
+        assert!(matches!(
+            set(&db, "coach_piece", "dragon"),
+            Err(DbError::Invalid { .. })
+        ));
+        let s = all(&db).unwrap();
+        assert_eq!(
+            s.get("coach_name").map(String::as_str),
+            Some("Zoë O\u{2019}Neil")
+        );
+        assert_eq!(s.get("coach_piece").map(String::as_str), Some("bishop"));
+        assert_eq!(s.len(), 3);
+    }
+
+    #[test]
+    fn every_setting_survives_a_restart() {
+        // One accepted value per key, written to a file, then read back by a new connection.
+        let path = std::env::temp_dir().join(format!("rg-settings-{}.sqlite3", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let value = |allowed: &Allowed| match allowed {
+            Allowed::OneOf(values) => values[values.len() - 1].to_string(),
+            Allowed::Json(_) => r#"["x"]"#.to_string(),
+            Allowed::Name(_) => "Sir Hop".to_string(),
+        };
+        {
+            let db = Database::open(&path).unwrap();
+            for (key, allowed) in ALLOWED {
+                set(&db, key, &value(allowed)).unwrap();
+            }
+        }
+        let back = all(&Database::open(&path).unwrap()).unwrap();
+        let _ = std::fs::remove_file(&path);
+        for (key, allowed) in ALLOWED {
+            assert_eq!(back.get(*key), Some(&value(allowed)), "{key}");
+        }
+        assert_eq!(back.len(), ALLOWED.len());
     }
 
     #[test]

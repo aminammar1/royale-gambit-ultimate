@@ -14,6 +14,7 @@ import {
   fromRows,
   withMyName,
 } from "./settings";
+import { COACH_ACCESSORIES, COACH_PIECES, COACH_SPEAKS, COACH_TINTS } from "../features/coach/coach";
 
 // The Rust core stores only the keys and values it knows; one missing there is never kept.
 import rust from "../../src-tauri/src/db/settings.rs?raw";
@@ -36,6 +37,10 @@ describe("the settings the Rust core accepts", () => {
       ...ARROW_STYLES,
       ...HIGHLIGHT_COLOURS,
       ...PAGE_SIZES,
+      ...COACH_PIECES,
+      ...COACH_TINTS,
+      ...COACH_ACCESSORIES,
+      ...COACH_SPEAKS,
     ];
     for (const value of values) expect(rust, value).toContain(`"${value}"`);
   });
@@ -44,6 +49,25 @@ describe("the settings the Rust core accepts", () => {
 describe("saved settings", () => {
   it("fall back to the defaults on a new machine", () => {
     expect(fromRows({})).toEqual(DEFAULTS);
+  });
+
+  it("keep the coach, and ask again for a name this version would refuse", () => {
+    const s = fromRows({
+      coach_on: "off",
+      coach_piece: "bishop",
+      coach_name: "Ellie",
+      coach_tint: "gold",
+      coach_speaks: "mine",
+    });
+    expect(s).toMatchObject({
+      coachOn: false,
+      coachPiece: "bishop",
+      coachName: "Ellie",
+      coachTint: "gold",
+      coachSpeaks: "mine",
+    });
+    expect(fromRows({ coach_name: " bad" }).coachName).toBeNull();
+    expect(fromRows({ coach_piece: "dragon" }).coachPiece).toBe("rook");
   });
 
   it("keep the full screen choice for the next start", () => {

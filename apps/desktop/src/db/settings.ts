@@ -1,6 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import type { EngineLoad } from "../engine/local";
+import {
+  COACH_ACCESSORIES,
+  COACH_PIECES,
+  COACH_SPEAKS,
+  COACH_TINTS,
+  coachNameProblem,
+  type CoachAccessory,
+  type CoachPiece,
+  type CoachSpeaks,
+  type CoachTint,
+} from "../features/coach/coach";
 
 /** Board themes: the presets of design/newsprint/board-customization.png (Newspaper first), then the extra palettes Amine asked for. */
 export const BOARD_THEMES = [
@@ -127,6 +138,14 @@ type SettingsState = {
   pageSize: PageSize;
   /** The app opens in full screen (Settings); F11 changes the window, not this choice. */
   fullscreen: boolean;
+  /** The coach's mascot speaks on Game Review (Settings, and Hide on the mascot). */
+  coachOn: boolean;
+  coachPiece: CoachPiece;
+  /** The name the player gave it; null until they picked one (Game Review then asks). */
+  coachName: string | null;
+  coachTint: CoachTint;
+  coachAccessory: CoachAccessory;
+  coachSpeaks: CoachSpeaks;
 };
 
 export const DEFAULTS: Omit<SettingsState, "loaded"> = {
@@ -148,6 +167,12 @@ export const DEFAULTS: Omit<SettingsState, "loaded"> = {
   navCollapsed: false,
   pageSize: "auto",
   fullscreen: false,
+  coachOn: true,
+  coachPiece: "rook",
+  coachName: null,
+  coachTint: "paper",
+  coachAccessory: "none",
+  coachSpeaks: "all",
 };
 
 export const useSettings = create<SettingsState>(() => ({ loaded: false, ...DEFAULTS }));
@@ -225,6 +250,12 @@ export function fromRows(rows: Record<string, string>): Omit<SettingsState, "loa
     navCollapsed: rows.nav_collapsed === "on",
     pageSize: PAGE_SIZES.find((p) => p === rows.page_size) ?? DEFAULTS.pageSize,
     fullscreen: rows.window_fullscreen === "on",
+    coachOn: rows.coach_on !== "off",
+    coachPiece: COACH_PIECES.find((p) => p === rows.coach_piece) ?? DEFAULTS.coachPiece,
+    coachName: rows.coach_name !== undefined && !coachNameProblem(rows.coach_name) ? rows.coach_name : null,
+    coachTint: COACH_TINTS.find((t) => t === rows.coach_tint) ?? DEFAULTS.coachTint,
+    coachAccessory: COACH_ACCESSORIES.find((a) => a === rows.coach_accessory) ?? DEFAULTS.coachAccessory,
+    coachSpeaks: COACH_SPEAKS.find((w) => w === rows.coach_speaks) ?? DEFAULTS.coachSpeaks,
   };
 }
 
@@ -331,6 +362,33 @@ export const settingsDb = {
     const myNames = withMyName(useSettings.getState().myNames, name, mine);
     useSettings.setState({ myNames });
     void save("library_my_names", JSON.stringify(myNames));
+  },
+  setCoachOn: (on: boolean) => {
+    useSettings.setState({ coachOn: on });
+    void save("coach_on", on ? "on" : "off");
+  },
+  /** The mascot and its name, picked together (registration, Game Review's bubble, Settings › Coach). */
+  setCoach: (piece: CoachPiece, name: string) => {
+    if (coachNameProblem(name)) return;
+    useSettings.setState({ coachPiece: piece, coachName: name });
+    void save("coach_piece", piece);
+    void save("coach_name", name);
+  },
+  setCoachPiece: (piece: CoachPiece) => {
+    useSettings.setState({ coachPiece: piece });
+    void save("coach_piece", piece);
+  },
+  setCoachTint: (tint: CoachTint) => {
+    useSettings.setState({ coachTint: tint });
+    void save("coach_tint", tint);
+  },
+  setCoachAccessory: (accessory: CoachAccessory) => {
+    useSettings.setState({ coachAccessory: accessory });
+    void save("coach_accessory", accessory);
+  },
+  setCoachSpeaks: (speaks: CoachSpeaks) => {
+    useSettings.setState({ coachSpeaks: speaks });
+    void save("coach_speaks", speaks);
   },
   /** Back to the defaults, saved (Board & pieces, "Reset"). */
   resetBoard: () => {
