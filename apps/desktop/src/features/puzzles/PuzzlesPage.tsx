@@ -24,7 +24,7 @@ import { Masthead } from "../../ui/Masthead";
 import { ThemedBoard, landingMs, type MoveGesture, type PromotionPiece } from "../board/ThemedBoard";
 import { LEVEL_GOAL, levelByNumber } from "./ladder";
 import { refreshPuzzleRecord, usePuzzleRecord } from "./record";
-import { advancePractice, loadPuzzle, localDay } from "./source";
+import { advancePractice, loadPuzzle, localDay, recordPractice } from "./source";
 import { motifOf, promptOf, themeLabel } from "./themes";
 
 type Phase = "loading" | "empty" | "opening" | "yours" | "reply" | "wrong" | "solved" | "shown";
@@ -153,6 +153,7 @@ export function PuzzlesPage() {
     setSent(true);
     const label = motifOf(puzzle.themes).label;
     if (!rated) {
+      recordPractice(correct && !flags.hint && !flags.solution_shown);
       setPractice((p) => ({
         streak: correct && !flags.hint ? p.streak + 1 : 0,
         sheet: [...p.sheet, { number: puzzle.number, label, correct, change: 0 }],
@@ -303,6 +304,11 @@ export function PuzzlesPage() {
               </div>
             ))}
           </dl>
+          {!rated && !daily ? (
+            <p className="mt-3 font-body text-[length:var(--text-base)] text-ink-2">
+              Practice climbs too: a puzzle solved first try brings a harder one, a miss an easier one.
+            </p>
+          ) : null}
           {rated && !daily && !level ? (
             <p className="mt-3 font-body text-[length:var(--text-base)] text-ink-2">
               {streak > 0
