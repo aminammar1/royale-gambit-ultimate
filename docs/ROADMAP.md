@@ -16,7 +16,7 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.0, v1.2.1 and v1.2.2 released; the colours wait on the Windows test) |
 | **v1.3** | World champion bots | M10 | ☐ |
 | **v1.4** | Learn: the beginner Path, YouTube mode and Books | M13–M14 | ◐ (built on Linux; Windows and macOS to check) |
-| **v1.5** | AI coach, first step: a named mascot on Game Review | M17 | ☐ (design next) |
+| **v1.5** | AI coach, first step: a named mascot on Game Review | M17 | ◐ (built 2026-12-18, local commits) |
 | **v1.6** | Kids mode (the last v1 release) | M15 | ☐ (design canvas waiting) |
 | **v2.0** | Production: deploy, observability, backups, auto-update; Chess.com sign-in and the champions' games (Lichess sign-in and the explorer are built) | M16, rest of M11–M12 | ☐ |
 | **v3.0** | Mobile | M18 | ☐ |

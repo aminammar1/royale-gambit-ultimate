@@ -110,7 +110,7 @@ Share a library between services (copy the template instead) · call another ser
 ## review
 **Post-game review.** FastAPI (Python 3.14, Postgres). Milestone: M5.
 - **Does:** Create review job from PGN (with the Library game's id when it comes from there), analyze every position through `analysis`, win probability, classification, accuracy, game rating, phases, key moments, progress over SSE, cancel; a player's reviews summed up (`GET /v1/reviews/stats`).
-- **Coach module (M17, v1.5):** picks a template sentence for each key moment from the move's class (at least three per class, one strings file, the mascot's name filled in from the request), sent with the review. No language model.
+- **Coach module (M17, v1.5):** `GET /v1/reviews/{id}/coach?name=&piece=&side=` picks a template sentence for each key moment from the move's class and whose move it was (`coach.py`, sentences in `data/coach.json`, at least three per class and voice), with the move, the better move and the mascot's name filled in. Computed on read from the graded moves, so stored reviews do not change and a new name needs no new review. No language model.
 - **Owns:** reviews, outbox
 - **Events:** in: `review.requested` · out: `review.completed` (with `game_id` when the review names a Library game)
 - **Calls / depends on:** analysis (the client sends the PGN, so review never calls games)
