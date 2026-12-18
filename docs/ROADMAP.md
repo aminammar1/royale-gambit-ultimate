@@ -14,17 +14,18 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | **v1.0** | Train: board, local game, analysis, review, puzzles, profile | M0–M7 | ◐ (M3 variations, rest of M7 left) |
 | **v1.1** | Library: import and search games | M8–M9 | ☑ (built before v1.0) |
 | **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.0, v1.2.1 and v1.2.2 released; the colours wait on the Windows test) |
-| **v1.3** | World champion bots | M10 | ☐ |
-| **v1.4** | Learn: the beginner Path, YouTube mode and Books | M13–M14 | ◐ (built on Linux; Windows and macOS to check) |
-| **v1.5** | AI coach, first step: a named mascot on Game Review | M17 | ◐ (built 2026-12-18, local commits) |
+| **v1.3** | World champion bots | M10 | ☑ (built 2026-12-16, local commits; release screenshots on release day) |
+| **v1.4** | Learn: the beginner Path, YouTube mode and Books | M13–M14 | ☑ (built and accepted on Linux 2026-12-17; Windows and macOS checks go to a point release) |
+| **v1.5** | AI coach, first step: a named mascot on Game Review | M17 | ☑ (built 2026-12-18, with the v1.5 fixes; local commits) |
 | **v1.6** | Kids mode (the last v1 release) | M15 | ☐ (design canvas waiting) |
 | **v2.0** | Production: deploy, observability, backups, auto-update; Chess.com sign-in and the champions' games (Lichess sign-in and the explorer are built) | M16, rest of M11–M12 | ☐ |
 | **v3.0** | Mobile | M18 | ☐ |
 
-Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4 ☑ · M5 ☑ · M6 ☑ · M7 ◐ · M8 ☑ · M9 ☑ · M10 ☐ · M11 ◐ · M12 ◐ (◐ = partly built, out of order; see each milestone's notes)
+Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4 ☑ · M5 ☑ · M6 ☑ · M7 ◐ · M8 ☑ · M9 ☑ · M10 ☑ · M11 ◐ · M12 ◐ · M13 ☑ · M14 ☑ · M17 ☑ (◐ = partly built, out of order; see each milestone's notes)
 
 **Where we are (2026-12-15, v1.2.2 released and in testing with friends; nothing is pushed or released until that testing ends):**
 - **Built:** P1, P2, M0, M1, M4, M5, M6 (plus Storm, Rush, ladder, themes, the daily calendar), M8, M9.
+- **Built since, local commits while friends test v1.2.2 (2026-12-18):** v1.3 champion bots (M10), v1.4 Learn (M13, M14), v1.5 the coach's mascot (M17) with its fixes: 3D mascots, Delete account, puzzles that climb.
 - **Mostly built:**
   - M2: piece sets, sounds, arrows and highlights done; saved themes and following the system for Day/Night are not.
   - M3: the local Stockfish 19 runs the Analysis page (infinite search, Full or Light load), the server engine is the fallback; variations are not built.
@@ -134,6 +135,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 4. **Brilliant's "left to be taken" test:** a full exchange evaluation on the square instead of attackers and defenders.
 5. **Time use:** read the `%clk` comments of imported games and show time per move and time trouble beside the classes.
 6. ☑ **Offline review** on the local engine, on the live accuracy's code: done 2026-12-14 (v1.2.1), the Review page's fallback (`docs/ENGINE.md`).
+7. **Brilliant needs calibrating (noted 2026-12-18, not scheduled):** tested against Chess.com on real games, Brilliant is rarely found here where Chess.com finds it, so Game Review needs adjusting later: fit the Brilliant test (the sacrifice and "left to be taken" rules, item 4, and its win% bands) on games Chess.com marked, as the accuracy was fitted. No work on it in v1.5.
 
 ## M6: `puzzles` service and Puzzles page
 - Go service from the template; `scripts/build-puzzles` imports a balanced Lichess subset (I download `lichess_db_puzzle.csv.zst` into `data/raw/`); endpoints next, attempt, daily; Glicko-lite rating; event `puzzle.attempted`.
@@ -351,9 +353,16 @@ A friendly mascot, a mentor and never an opponent, comments in short speech bubb
 | Hidden on offline review | app |
 
 **Not in v1.5:** no coach on Puzzles (too costly), no coach as an opponent.
-**Open:** the drawings of the six (on the design canvas); whether short reactions on the Analysis page fit v1.5 (Analysis runs on the local engine, so each move would call the server; likely the next version); what the mascot does in kids mode (v1.6 makes no network calls; it would need the sentences in the app).
+**Open:** whether short reactions on the Analysis page fit v1.5 (Analysis runs on the local engine, so each move would call the server; likely the next version); what the mascot does in kids mode (v1.6 makes no network calls; it would need the sentences in the app).
 **Accept:** the mascot appears on Game Review and comments on every key moment; it can be switched off and stays off after a restart; on an offline review it stays hidden with no error; every move class has at least three sentences; the comments do not slow the review.
 **After v1.5 is built:** a `make reset-user-data` target that deletes this computer's app data (the SQLite file with settings, the card, local games and progress, the webview's storage, and the refresh token in the OS keychain), so a fresh sign-in can be tried. It deletes nothing on a server; the test server's account rows are removed only on request.
+
+*Built 2026-12-18 (local commits on `feat/v1.5-coach`):* the coach module in `review` (`GET /v1/reviews/{id}/coach`, sentences in `coach.json`, at least three per class), the six mascots, the bubble on Game Review, the registration step (2 of 3), Settings › Coach, the switch and quick hide kept across restarts, hidden on an offline review, and `make reset-user-data`.
+
+*v1.5 fixes (2026-12-18, the same branch; v1.5 stays the release for a long while):*
+- **Mascots (app):** redrawn as soft, rounded 3D animals in their own colours, like the avatars of assistant apps, and smaller (64 px on Game Review). The colour choice dresses the hat and the jumper (Natural by default). Night prints the same colours a touch dimmer; the paper plate is gone (ADR-10 amended, `DESIGN.md`).
+- **Delete account (server and app):** `DELETE /v1/account` in `auth-profile` deletes the user, identities with the Lichess token, sign-in codes, refresh tokens and profile, then publishes `user.deleted`; `review` (reviews), `games` (games, imports, databases, explorer index and views; a running import stops saving) and `puzzles` (rating, attempts, runs) delete theirs when it arrives. A token issued before the delete can no longer write. In the app, Settings › Accounts & sync has Delete account (signed in only) with a confirm step: the server first, then this computer's tables and the webview's storage, then the first run again. A new sign-in, Lichess included, makes a new empty account. `make reset-user-data` is unchanged (this computer only).
+- **Puzzles (server, with the app showing it):** rated puzzles climb 25 points above the rating for each first-try solve in a row, up to +300, and a miss starts the climb again; a ladder level's puzzles rise 20 points with each solve in its band; Storm and Rush start 600 below the player's rating and rise 35 points a puzzle. Offline practice plays the starter pack easiest first, and the Puzzles page shows the climb under the streak. The difficulty comes from each puzzle's Lichess rating. A Stockfish check (`apps/desktop/scripts/puzzle-check.mjs`: the solution must be the best move and the only good one) went through all 180 starter puzzles, one of which had two equal answers and left the pack (179 now), and through 22,000 of the server set's 46,904 before it was stopped as enough. The puzzles it flagged there were not recorded, so nothing else is excluded yet. `--write` lists rejects in `services/puzzles/seed/rejected.txt`, which the service no longer gives out.
 
 **Later versions (the full AI coach):** Explain more (a language model explains a position, grounded in Stockfish's lines, every claim citing a game and a move, a cost cap per user); voice; a live trainer in Play; memory of past games and recurring mistakes; a weekly training plan linking Puzzles, Learn and the champion bots; coaching styles (Friendly, Analytical, Strict, Motivational); Ask the coach on Analysis; a Coach page and a Coach's column on Home (`home-coach-column.png`); the sentences in more languages. Whether that coach lives in `review`, a `coach` service or partly in the app is decided then.
 
