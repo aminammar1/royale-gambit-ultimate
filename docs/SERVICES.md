@@ -10,9 +10,9 @@ One section per service. The diagram for each is in `docs/diagrams/NN-<name>.md`
 | `games` | Go + Gin (Postgres, Redis) | M8, M12 | The games database and the explorer. |
 | `analysis` | Go + Gin (Redis, Stockfish) | M4 | Stockfish as a service. |
 | `review` | FastAPI (Python 3.14, Postgres) | M5 | Post-game review. |
-| `coach` | FastAPI (Python 3.14, Postgres) | M17 | Personalized advice (later). |
+| `coach` | FastAPI (Python 3.14, Postgres) | M17 (v1.5) | Personalized advice; whether it is a service at all is open (ROADMAP v1.5). |
 
-Not services: the champion bots (M10) and Learn (M13, M14) run in the app (ADR-22, below). What needs a server at all: sign-in and the profile (`auth-profile`), saved reviews (`review`), rated puzzles and the full puzzle set (`puzzles`), the Library, imports and the explorer (`games`), and the server engine for a client without a local one (`analysis`); later the sync of local games through the outbox (planned: M7, M9), the sync of Learn's progress across computers (v2, with the production backend) and the AI coach (`coach`, v1.6).
+Not services: the champion bots (M10) and Learn (M13, M14) run in the app (ADR-22, below). What needs a server at all: sign-in and the profile (`auth-profile`), saved reviews (`review`), rated puzzles and the full puzzle set (`puzzles`), the Library, imports and the explorer (`games`), and the server engine for a client without a local one (`analysis`); later the sync of local games through the outbox (planned: M7, M9), the sync of Learn's progress across computers (v2, with the production backend) and the AI coach (`coach`, v1.5, server or app still open).
 
 ## Shared conventions (all services)
 - Path prefix `/v1/`. JSON in snake_case. Pagination with `limit` + `cursor`. Errors are `application/problem+json`.
@@ -116,7 +116,7 @@ Share a library between services (copy the template instead) · call another ser
 - **Tests that matter:** Win%/accuracy/classification against hand-computed golden files in `contracts/fixtures/review/`, cancel leaves no running work, job retry and idempotency.
 
 ## coach
-**Personalized advice (later).** FastAPI (Python 3.14, Postgres). Milestone: M17.
+**Personalized advice.** FastAPI (Python 3.14, Postgres). Milestone: M17 (v1.5). *Open (2026-12-18):* the full coach or a template mascot, and whether it runs here, inside `review`, or in the app; see ROADMAP v1.5. Not built until that is decided.
 - **Does:** Weakness stats from events, weekly plan, explanations written by an LLM. Every claim cites a game and move; no advice without data; cost cap per user.
 - **Owns:** weakness_stats, advice, plans, usage
 - **Events:** in: `review.completed`, `puzzle.attempted`

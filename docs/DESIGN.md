@@ -103,8 +103,8 @@ Every screen is a "page": masthead strip (page title, edition/date line, small a
 - **Popular this week**, in the right column above the import: the masters and lichess top games players opened most from the Explorer in the last seven days (numbered, players, result, year, "4 players"); one opens in Analysis (`?top=masters:<id>`).
 - **Right column** (18rem): the **player** whose name most found games carry (matching the search), in a double-framed card with games and newest rating, wins/draws/losses as White and as Black, and the five openings played most; **Result** (Any, Wins, Losses, Draws, from the player's side; disabled without a player); **Filed between** two dates; then **Import games**: Lichess or Chess.com, a username, Import, and one live line ("Reading DrNykterstein on Lichess: 120 read, 118 new, 2 already here…", then "Filed 300 new games…" or "Nothing new…: all 300 games are already here", or the site's failure in words); "Or file a PGN →" for a file up to 5 MB.
 
-## Kids Edition (M15)
-**No Kids boards exist yet.** Before M15 starts, Amine adds them to `design/newsprint/`; do not build kids mode from this paragraph alone.
+## Kids Edition (M15, v1.6)
+**No Kids boards exist yet.** A directions canvas exists (ROADMAP v1.6), waiting on Amine's pick; the chosen boards go in `design/newsprint/` before M15 starts. Do not build kids mode from this paragraph alone.
 A theme on the same components: paper `#FFF8EA` / `#F6E9CF`, ink `#2B2620` / `#5E564A`, red `#B8433A`, stamp gold `#F2C14E`, radius 4px, IBM Plex Sans for most text, Classic Wood board. Read the Kids boards before building; do not invent more.
 
 ## Building rules

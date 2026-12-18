@@ -60,7 +60,7 @@ Only `src/engine/`, `src/db/` and `src/api/auth` call Tauri `invoke`/`listen`. T
 
 **What runs where:**
 - **In the app, offline:** the board, local games, analysis on the local Stockfish, live accuracy, a review when the review server is out of reach (shown, not saved), the puzzle starter pack, settings and the local profile, the champion bots (the `bot` engine slot), and Learn: the Path, its progress, each video's place and moments, and the player's own books (ADR-22). Videos need the internet, not the backend: the Rust core serves a local player page around YouTube's official embed (ADR-23).
-- **On the server:** sign-in and the profile (`auth-profile`), saved reviews (`review`), rated puzzles and the full puzzle set (`puzzles`), the Library, imports and the explorer (`games`), and the server engine for a client without a local one (`analysis`); later the sync of local games through the outbox (planned: M7, M9), the sync of Learn's progress across computers (v2, with the production backend) and the AI coach (`coach`, v1.6).
+- **On the server:** sign-in and the profile (`auth-profile`), saved reviews (`review`), rated puzzles and the full puzzle set (`puzzles`), the Library, imports and the explorer (`games`), and the server engine for a client without a local one (`analysis`); later the sync of local games through the outbox (planned: M7, M9), the sync of Learn's progress across computers (v2, with the production backend) and the AI coach (`coach`, v1.5, server or app still open).
 
 ### Engine contract (local Stockfish, IPC)
 Commands: `engine_start()`, `engine_analyze({ fen, moves?, multipv, depth?, movetimeMs?, infinite? }) -> requestId`, `engine_stop()`, `engine_set_option({ name, value })`, `engine_quit()`.

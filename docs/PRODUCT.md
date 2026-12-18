@@ -20,7 +20,7 @@ Services needed: gateway, auth-profile, analysis, review, puzzles.
 7. **Light "Day Edition" and dark "Night Edition" themes.**
 
 ## Later versions
-The full plan is in `ROADMAP.md`: Platform (gateway, auth), v1.0 Train, v1.1 Library, v1.2 Polish, v1.3 World champion bots, v1.4 Learn (the Path, YouTube mode, Books), v1.5 Kids mode, v1.6 AI coach, v2.0 Production (with Chess.com sign-in and the champions' games), v3.0 Mobile. The backend is microservices from the start (see `ARCHITECTURE.md`).
+The full plan is in `ROADMAP.md`: Platform (gateway, auth), v1.0 Train, v1.1 Library, v1.2 Polish, v1.3 World champion bots, v1.4 Learn (the Path, YouTube mode, Books), v1.5 AI coach, v1.6 Kids mode, v2.0 Production (with Chess.com sign-in and the champions' games), v3.0 Mobile. The backend is microservices from the start (see `ARCHITECTURE.md`).
 
 ## Quality bar
 - Fast cold start; 60 fps piece drag and animation; engine output never blocks the UI.
