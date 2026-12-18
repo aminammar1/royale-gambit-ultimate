@@ -9,7 +9,7 @@ export type CoachPiece = (typeof COACH_PIECES)[number];
 export const COACH_MOODS = ["idle", "talk", "happy", "worried"] as const;
 export type CoachMood = (typeof COACH_MOODS)[number];
 
-/** The fill colour: the paper by default, or a board theme's square colour (Settings › Coach). */
+/** What dresses the mascot: Natural (each animal's own; kept as `paper`, its first name) or a board theme's square colour. */
 export const COACH_TINTS = ["paper", "wood", "olive", "ocean", "gold", "sakura", "arcade"] as const;
 export type CoachTint = (typeof COACH_TINTS)[number];
 
@@ -49,7 +49,7 @@ export const SUGGESTED_NAMES: Record<CoachPiece, readonly [string, string, strin
 };
 
 export const TINT_NAMES: Record<CoachTint, string> = {
-  paper: "Paper",
+  paper: "Natural",
   wood: "Wood",
   olive: "Tournament olive",
   ocean: "Blue ocean",

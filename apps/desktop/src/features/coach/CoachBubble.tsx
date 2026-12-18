@@ -37,7 +37,7 @@ export function CoachSays({
   return (
     <div className="flex items-start gap-3">
       <div className="flex shrink-0 flex-col items-center">
-        <Mascot piece={piece} mood={talking ? "talk" : mood} tint={tint} accessory={accessory} size={84} label="" />
+        <Mascot piece={piece} mood={talking ? "talk" : mood} tint={tint} accessory={accessory} size={64} label="" />
         <button
           type="button"
           onClick={() => settingsDb.setCoachOn(false)}
@@ -75,7 +75,7 @@ export function CoachAsk() {
 
   return (
     <div className="flex items-start gap-3">
-      <Mascot piece={piece} mood="talk" size={84} label="" />
+      <Mascot piece={piece} mood="talk" size={64} label="" />
       <div
         aria-live="polite"
         className="relative min-w-0 flex-1 rounded-[var(--radius)] border border-ink bg-paper px-3.5 py-3"

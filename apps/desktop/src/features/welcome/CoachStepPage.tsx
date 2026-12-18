@@ -71,7 +71,7 @@ export function CoachStepPage() {
             <Mascot
               piece={piece}
               mood="happy"
-              size={200}
+              size={140}
               label={`${shown}, the ${PIECE_NAMES[piece]}'s ${ANIMALS[piece]}`}
             />
             <div className="relative mt-5 w-full max-w-[26rem] rounded-[var(--radius)] border border-ink bg-paper px-4 py-3">

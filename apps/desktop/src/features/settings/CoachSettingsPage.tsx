@@ -18,20 +18,10 @@ import {
   TINT_NAMES,
   coachNameProblem,
   type CoachMood,
-  type CoachTint,
 } from "../coach/coach";
-import { Mascot } from "../coach/Mascot";
+import { Mascot, outfitOf } from "../coach/Mascot";
 
 /** The swatch of each colour (Mascot.tsx fills with the same, always in Day's paper). */
-const SWATCH: Record<CoachTint, string> = {
-  paper: "var(--paper-2)",
-  wood: "#e2c9a1",
-  olive: "#a9ae8e",
-  ocean: "#9fb6ca",
-  gold: "#d9be8c",
-  sakura: "#efc3ce",
-  arcade: "#c5b6e6",
-};
 
 const MOMENTS: { mood: CoachMood; label: string; line: (name: string) => string }[] = [
   { mood: "idle", label: "Calm", line: (n) => `I’m ${n}. Open a reviewed game and I’ll talk you through it.` },
@@ -98,7 +88,7 @@ export function CoachSettingsPage() {
               mood={mood}
               tint={tint}
               accessory={accessory}
-              size={220}
+              size={150}
               label={`${name}, the ${PIECE_NAMES[piece]}'s ${ANIMALS[piece]}`}
             />
             <div
@@ -182,13 +172,12 @@ export function CoachSettingsPage() {
                   onClick={() => settingsDb.setCoachTint(t)}
                   className={`size-9 rounded-[var(--radius)] ${t === tint ? "border-2 border-ink outline-2 outline-offset-[-5px] outline-paper" : "border border-ink-2"}`}
                 >
-                  {/* Day's paper at night too, as the mascot prints it. */}
-                  <span aria-hidden className="print-day block size-full" style={{ background: SWATCH[t] }} />
+                  <span aria-hidden className="block size-full" style={{ background: outfitOf(piece, t) }} />
                 </button>
               ))}
             </div>
             <p className="mt-2 font-body text-[length:var(--text-sm)] text-ink-2">
-              {TINT_NAMES[tint]}. The colours are the board themes’ squares; the default is the paper.
+              {TINT_NAMES[tint]}. It dresses the hat and the jumper: Natural is each animal’s own, the others are the board themes’ squares.
             </p>
           </Section>
 
