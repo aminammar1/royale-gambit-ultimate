@@ -350,12 +350,16 @@ def test_a_deleted_account_loses_its_reviews(stack: tuple[TestClient, Analysis, 
         await conn.close()
 
     asyncio.run(announce())
+    # The tombstone and the delete share one transaction: once the old token is turned away
+    # (401), the reviews are gone too.
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
-        if client.get(f"/v1/reviews/{mine.json()['id']}", headers=auth(gone)).status_code == 404:
+        if client.get(f"/v1/reviews/{mine.json()['id']}", headers=auth(gone)).status_code == 401:
             break
         time.sleep(0.1)
-    assert client.get(f"/v1/reviews/{mine.json()['id']}", headers=auth(gone)).status_code == 404
+    assert client.get(f"/v1/reviews/{mine.json()['id']}", headers=auth(gone)).status_code == 401
+    again = client.post("/v1/reviews", json={"pgn": pgn(case("greek-gift"))}, headers=auth(gone))
+    assert again.status_code == 401  # a token from before the delete asks for nothing more
     assert client.get(f"/v1/reviews/{theirs.json()['id']}", headers=auth(kept)).status_code == 200
 
 

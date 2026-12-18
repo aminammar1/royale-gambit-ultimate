@@ -172,6 +172,16 @@ func (s *server) authenticate(c *gin.Context) {
 		s.unauthorized(c)
 		return
 	}
+	// A token issued before its account was deleted lives on for minutes: it writes nothing more.
+	if gone, err := s.Store.Deleted(c.Request.Context(), id); err != nil || gone {
+		if err != nil {
+			s.internal(c, err)
+			c.Abort()
+			return
+		}
+		s.unauthorized(c)
+		return
+	}
 	c.Set(userKey, id)
 	c.Next()
 }

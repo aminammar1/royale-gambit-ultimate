@@ -35,12 +35,22 @@ func TestADeletedUserLeavesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// An event already sent names the user; it goes with them.
+	if _, err := pool.Exec(ctx, `UPDATE outbox SET published_at = now()`); err != nil {
+		t.Fatal(err)
+	}
 	n, err := db.DeleteUser(ctx, gone)
 	if err != nil || n != 2 {
 		t.Fatalf("deleted %d games, %v; want 2", n, err)
 	}
 	if n, err := db.DeleteUser(ctx, gone); err != nil || n != 0 {
 		t.Fatalf("again: %d, %v", n, err)
+	}
+	if g, err := db.Deleted(ctx, gone); err != nil || !g {
+		t.Fatalf("no tombstone: %v %v", g, err)
+	}
+	if g, err := db.Deleted(ctx, kept); err != nil || g {
+		t.Fatalf("a tombstone for another user: %v %v", g, err)
 	}
 	// The import was running: its next batch finds no job and saves nothing.
 	res, err := db.SaveGames(ctx, gone, "lichess", &job.ID, games(t, pgnOf("Late", "Batch", "0-1", "2026.12.02", "1. d4 d5")))
@@ -61,6 +71,7 @@ func TestADeletedUserLeavesNothing(t *testing.T) {
 		`SELECT count(*) FROM import_jobs WHERE owner_id = $1`,
 		`SELECT count(*) FROM collections WHERE owner_id = $1`,
 		`SELECT count(*) FROM game_views WHERE viewer = $1`,
+		`SELECT count(*) FROM outbox WHERE envelope->'data'->>'user_id' = $1::text`,
 	} {
 		if c := count(q, gone); c != 0 {
 			t.Errorf("%s: %d left", q, c)

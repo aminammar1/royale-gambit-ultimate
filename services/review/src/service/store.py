@@ -314,13 +314,34 @@ async def fail(engine: AsyncEngine, review_id: uuid.UUID, error: str) -> None:
 
 
 async def delete_user(engine: AsyncEngine, user_id: uuid.UUID) -> int:
-    """Every review the user asked for (user.deleted); a job still running finds its row gone
-    and stops. Deleting again deletes nothing."""
+    """Every review the user asked for (user.deleted), and the events already sent that name
+    them; a job still running finds its row gone and stops. A tombstone turns the user's old
+    tokens away from then on (`deleted`). Deleting again deletes nothing."""
     async with engine.begin() as conn:
-        result = await conn.execute(
-            text("DELETE FROM reviews WHERE user_id = :user"), {"user": user_id}
+        user = {"user": user_id}
+        await conn.execute(
+            text("INSERT INTO deleted_users (user_id) VALUES (:user) ON CONFLICT DO NOTHING"),
+            user,
         )
+        await conn.execute(
+            text(
+                "DELETE FROM outbox WHERE published_at IS NOT NULL"
+                " AND envelope->'data'->>'user_id' = CAST(:user AS text)"
+            ),
+            user,
+        )
+        result = await conn.execute(text("DELETE FROM reviews WHERE user_id = :user"), user)
         return result.rowcount
+
+
+async def deleted(engine: AsyncEngine, user_id: uuid.UUID) -> bool:
+    """Whether the user's account was deleted (user.deleted)."""
+    async with engine.connect() as conn:
+        found = await conn.execute(
+            text("SELECT EXISTS (SELECT 1 FROM deleted_users WHERE user_id = :user)"),
+            {"user": user_id},
+        )
+        return bool(found.scalar())
 
 
 async def unpublished(engine: AsyncEngine, limit: int) -> list[tuple[uuid.UUID, str, Any]]:

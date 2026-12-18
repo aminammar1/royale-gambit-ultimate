@@ -768,11 +768,22 @@ func (s *Store) deleteWhere(ctx context.Context, owner uuid.UUID, where string, 
 	}
 }
 
+// Deleted reports whether the user's account was deleted (user.deleted).
+func (s *Store) Deleted(ctx context.Context, user uuid.UUID) (bool, error) {
+	var gone bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deleted_users WHERE user_id = $1)`, user).Scan(&gone)
+	return gone, err
+}
+
 // DeleteUser deletes everything kept for a user whose account was deleted (user.deleted): their
 // imports first (an import running stops saving), then their games with their explorer index, a
 // batch a transaction, their databases, and the explorer games they opened. Deleting again
 // deletes nothing.
 func (s *Store) DeleteUser(ctx context.Context, user uuid.UUID) (int, error) {
+	// The tombstone first: from here on the user's old tokens are turned away (Deleted).
+	if _, err := s.pool.Exec(ctx, `INSERT INTO deleted_users (user_id) VALUES ($1) ON CONFLICT DO NOTHING`, user); err != nil {
+		return 0, err
+	}
 	if _, err := s.pool.Exec(ctx, `DELETE FROM import_jobs WHERE owner_id = $1`, user); err != nil {
 		return 0, err
 	}
@@ -794,6 +805,8 @@ func (s *Store) DeleteUser(ctx context.Context, user uuid.UUID) (int, error) {
 			`DELETE FROM position_moves WHERE owner_id = $1`,
 			`DELETE FROM collections WHERE owner_id = $1`,
 			`DELETE FROM game_views WHERE viewer = $1`,
+			// Events already sent keep the user's id and usernames; those still to send go out first.
+			`DELETE FROM outbox WHERE published_at IS NOT NULL AND envelope->'data'->>'user_id' = $1::text`,
 		} {
 			if _, err := tx.Exec(ctx, q, user); err != nil {
 				return err

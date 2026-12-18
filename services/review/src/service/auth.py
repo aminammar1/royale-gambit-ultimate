@@ -9,6 +9,8 @@ from typing import Annotated
 import jwt
 from fastapi import Depends, HTTPException, Request
 
+from service import store
+
 
 class Verifier:
     def __init__(self, jwks_url: str, issuer: str) -> None:
@@ -40,9 +42,13 @@ async def owner(request: Request) -> uuid.UUID:
         raise _unauthorized("a bearer token is needed")
     verifier: Verifier = request.app.state.verifier
     try:
-        return await asyncio.to_thread(verifier.subject, token)
+        user = await asyncio.to_thread(verifier.subject, token)
     except (jwt.PyJWTError, ValueError) as exc:
         raise _unauthorized("invalid token") from exc
+    # A token issued before its account was deleted lives on for minutes: it asks for nothing more.
+    if await store.deleted(request.app.state.engine, user):
+        raise _unauthorized("this account was deleted")
+    return user
 
 
 Owner = Annotated[uuid.UUID, Depends(owner)]

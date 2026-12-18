@@ -73,7 +73,7 @@ Share a library between services (copy the template instead) · call another ser
 **Tactics training.** Go + Gin (Postgres). Milestone: M6, M15.
 - **Does:** Next puzzle by rating and theme, attempt check, puzzle rating (Glicko-lite), daily puzzle by date, kits, kids puzzles (M15). Importer builds the table from a Lichess CSV subset.
 - **Owns:** puzzles, kits, attempts, ratings
-- **Events:** in: `user.registered`, `user.deleted` (queue `puzzles.user-deleted`: the user's rating, attempts and runs) · out: `puzzle.attempted`
+- **Events:** in: `user.registered`, `user.deleted` (queue `puzzles.user-deleted`: the user's rating, attempts, runs and sent events; a tombstone in `deleted_users` turns the user's old tokens away with 401; a failing database is retried without limit, never dead-lettered) · out: `puzzle.attempted`
 - **Calls / depends on:** none
 - **Tests that matter:** Solution validator incl. alternative mates, rating update fixtures, daily puzzle is deterministic per date, importer is reproducible.
 
@@ -88,7 +88,7 @@ Share a library between services (copy the template instead) · call another ser
 **The games database and the explorer.** Go + Gin (Postgres, RabbitMQ; Redis from M12). Port 8085. Milestone: M8, M12.
 - **Does:** Save, search and delete each player's games (PGN + indexed fields), import by username from Chess.com and Lichess, or a FIDE player's over-the-board games from the index of Lichess's broadcast database and its broadcasts since (worker, at most 2,000 an import, standard chess), dedupe by game hash (the site's id, else players + day + moves), ECO tagging from the CC0 lichess-org/chess-openings table; explorer stats per EPD (M12); FIDE player search and players' pictures, proxied and cached (`/v1/players`).
 - **Owns:** games, import_jobs, outbox, processed_events; position_stats (M12)
-- **Events:** in: `import.requested` (its own worker's queue `games.import-requested`, three retries then `.dead`), `review.completed` (queue `games.review-completed`: a review naming one of the owner's games files its accuracies on it, `GameSummary.review`), `user.deleted` (queue `games.user-deleted`: the user's games, imports, databases, explorer index and views; a running import saves nothing more) · out: `game.saved`, `game.imported`, `import.requested`, `games.deleted`
+- **Events:** in: `import.requested` (its own worker's queue `games.import-requested`, three retries then `.dead`), `review.completed` (queue `games.review-completed`: a review naming one of the owner's games files its accuracies on it, `GameSummary.review`), `user.deleted` (queue `games.user-deleted`: the user's games, imports, databases, explorer index, views, sent events and cached Lichess token; a running import saves nothing more; tombstone and retries as in puzzles) · out: `game.saved`, `game.imported`, `import.requested`, `games.deleted`
 - **Calls / depends on:** Chess.com API, Lichess API (public, User-Agent names the project's page, one fetch at a time per site, at most 3 live imports a player, a stalled import ended after 15 minutes); auth-profile's JWKS to read `sub`; lichess's opening explorer (masters without a token, the lichess database with the player's own Lichess token from auth-profile's `/internal` route, shared secret, never through the gateway, ADR-19); Redis for explorer answers
 - **Tests that matter:** PGN edge cases (`*` results, comments, illegal moves, variants, the library's panics), import dedupe, rate-limit handling, the full import through Postgres and RabbitMQ, events against their schemas; stats query performance on a large fixture and cache fallback (M12).
 
@@ -112,7 +112,7 @@ Share a library between services (copy the template instead) · call another ser
 - **Does:** Create review job from PGN (with the Library game's id when it comes from there), analyze every position through `analysis`, win probability, classification, accuracy, game rating, phases, key moments, progress over SSE, cancel; a player's reviews summed up (`GET /v1/reviews/stats`).
 - **Coach module (M17, v1.5):** `GET /v1/reviews/{id}/coach?name=&piece=&side=` picks a template sentence for each key moment from the move's class and whose move it was (`coach.py`, sentences in `data/coach.json`, at least three per class and voice), with the move, the better move and the mascot's name filled in. Computed on read from the graded moves, so stored reviews do not change and a new name needs no new review. No language model.
 - **Owns:** reviews, outbox
-- **Events:** in: `review.requested`, `user.deleted` (queue `review.users`: the user's reviews) · out: `review.completed` (with `game_id` when the review names a Library game)
+- **Events:** in: `review.requested`, `user.deleted` (queue `review.users`: the user's reviews and sent events; tombstone and retries as in puzzles) · out: `review.completed` (with `game_id` when the review names a Library game)
 - **Calls / depends on:** analysis (the client sends the PGN, so review never calls games)
 - **Tests that matter:** Win%/accuracy/classification against hand-computed golden files in `contracts/fixtures/review/`, cancel leaves no running work, job retry and idempotency.
 

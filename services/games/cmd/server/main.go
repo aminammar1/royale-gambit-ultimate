@@ -167,7 +167,7 @@ func run() error {
 	running.Add(1)
 	go func() {
 		defer running.Done()
-		gone := &accounts.Handler{Store: db, Log: log}
+		gone := &accounts.Handler{Store: db, Log: log, Forget: tokens.Forget}
 		errc <- fmt.Errorf("user.deleted consumer: %w", mq.Consume(ctx, accounts.Queue, accounts.Event, 10, gone.Handle))
 	}()
 

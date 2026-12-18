@@ -43,7 +43,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A puzzle near the player's rating that they have not tried yet */
+        /**
+         * A puzzle the player has not tried yet, harder with each first-try solve in a row
+         * @description Without `max`, aimed above the player's rating by 25 points for each first-try solve in a
+         *     row (the attempt's `streak`), up to 300; a miss, a hint or the solution starts the climb
+         *     again. If no untried puzzle is there, it looks wider around that target. With `min` and
+         *     `max` (a ladder level), the puzzle comes from a slice of the band that rises 20 points
+         *     with each of the player's first-try solves in it, then from the whole band.
+         */
         get: operations["nextPuzzle"];
         put?: never;
         post?: never;
@@ -94,7 +101,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A ladder of puzzles for a run, rising in rating from about 600, tried before or not */
+        /**
+         * A ladder of puzzles for a run, tried before or not
+         * @description Starts 600 below the player's rating (never under 600) and rises 35 points a puzzle,
+         *     easiest first.
+         */
         get: operations["puzzleRun"];
         put?: never;
         post?: never;

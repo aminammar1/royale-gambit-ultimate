@@ -260,6 +260,21 @@ func TestEveryRouteNeedsAToken(t *testing.T) {
 	}
 }
 
+// A token issued before its account was deleted still verifies for minutes: it is turned away.
+func TestADeletedAccountsTokenIsTurnedAway(t *testing.T) {
+	u := uuid.Must(uuid.NewV7())
+	if code, _, _ := call(t, "GET", "/v1/games", u, nil); code != 200 {
+		t.Fatalf("before: %d", code)
+	}
+	if _, err := db.DeleteUser(context.Background(), u); err != nil {
+		t.Fatal(err)
+	}
+	code, body, h := call(t, "POST", "/v1/imports", u, map[string]any{"site": "lichess", "username": "SomeoneGone"})
+	if code != 401 || !strings.HasPrefix(h.Get("Content-Type"), "application/problem+json") {
+		t.Fatalf("after: %d %v", code, body)
+	}
+}
+
 func TestSaveSearchGet(t *testing.T) {
 	me := uuid.Must(uuid.NewV7())
 	pgns := game("me", "you", "1-0", "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6") + "\n" +

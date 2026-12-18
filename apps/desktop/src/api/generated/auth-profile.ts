@@ -296,6 +296,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete the signed-in account and everything kept for it
+         * @description Deletes the user with its identities (email, Lichess and the Lichess token kept with it),
+         *     its sign-in codes, every refresh token and the profile, in one transaction, and publishes
+         *     `user.deleted` from it: review, games and puzzles then delete what they keep for the user
+         *     (reviews; games, imports, databases and the explorer's own-games index; puzzle rating,
+         *     attempts and runs, and the events they already sent that name the user). Signing in again
+         *     with the same email or Lichess account makes a new, empty account. An access token issued
+         *     before the delete still verifies until it expires (15 minutes), but every service keeps a
+         *     tombstone of the deleted user and answers such a token 401; the app signs out at once.
+         *     The Lichess grant itself is not revoked at Lichess. Guests get 403: a guest keeps nothing
+         *     here.
+         */
+        delete: operations["deleteMyAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/v1/users/{user_id}/lichess-token": {
         parameters: {
             query?: never;
@@ -798,6 +827,26 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    deleteMyAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
         };
     };
     getLichessToken: {
