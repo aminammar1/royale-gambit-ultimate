@@ -6,6 +6,7 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 - Build only the current milestone. Later ones are listed so you know where the app is going. Never create a service, table or screen "for later".
 - A service is created in the milestone that first needs it, from its language's template or reference service (ADR-12), with its contract written first (`contracts/openapi/<name>.yaml`).
 - Every milestone ends with `make check` green and `make up` still starting everything.
+- **Design first** (from 2026-12-18): every new feature or screen is drawn in Claude Design, Amine judges it, and only then is it built.
 
 | Version | Theme | Milestones | Status |
 | --- | --- | --- | --- |
@@ -15,8 +16,8 @@ The whole product, in order, built as **vertical slices**: each milestone delive
 | **v1.2** | Polish: every screen size, colours across platforms, start screen, sidebar, Library pages, accuracy | — | ◐ (v1.2.0, v1.2.1 and v1.2.2 released; the colours wait on the Windows test) |
 | **v1.3** | World champion bots | M10 | ☐ |
 | **v1.4** | Learn: the beginner Path, YouTube mode and Books | M13–M14 | ◐ (built on Linux; Windows and macOS to check) |
-| **v1.5** | Kids mode | M15 | ☐ |
-| **v1.6** | AI coach (the last v1 release) | M17 | ☐ |
+| **v1.5** | AI coach (plan still open: full coach or mascot) | M17 | ☐ |
+| **v1.6** | Kids mode (the last v1 release) | M15 | ☐ (design canvas waiting) |
 | **v2.0** | Production: deploy, observability, backups, auto-update; Chess.com sign-in and the champions' games (Lichess sign-in and the explorer are built) | M16, rest of M11–M12 | ☐ |
 | **v3.0** | Mobile | M18 | ☐ |
 
@@ -37,7 +38,7 @@ Milestone status: P1 ☑ · P2 ☑ · M0 ☑ · M1 ☑ · M2 ◐ · M3 ◐ · M4
 - **v1.2 Polish (2026-12-11):** v1.2.0 tagged with the screens, start screen, sidebar, Library pages and accuracy; the colours wait on the Windows test (below).
 - ☑ **v1.2.1 (2026-12-14, released):** fixes for short and scaled screens, the sign-in mail, the nav, the macOS engine, countries in the Library, and the offline review (below, under v1.2). Released with a Mac build (tested in CI only).
 - ☑ **v1.2.2 (2026-12-15, released, the current release):** scaled Windows screens print as they do at 100%, more fixes for Windows' 125% and 150% (below, under v1.2).
-- **Version plan (replanned 2026-12-15):** v1.3 world champion bots (M10), v1.4 Learn (M13 the Path, M14 YouTube mode and Books, replanned 2026-12-16), v1.5 kids mode (M15), v1.6 AI coach (M17), the last v1 release. Then v2.0: production (M16), Chess.com sign-in (M11) and the champions' games (M12); then v3.0 mobile (M18).
+- **Version plan (replanned 2026-12-15, then 2026-12-18):** v1.3 world champion bots (M10), v1.4 Learn (M13 the Path, M14 YouTube mode and Books, replanned 2026-12-16), v1.5 AI coach (M17, moved ahead of kids mode on 2026-12-18), v1.6 kids mode (M15), the last v1 release. Milestone ids stay as they were. Then v2.0: production (M16), Chess.com sign-in (M11) and the champions' games (M12); then v3.0 mobile (M18).
 
 ---
 
@@ -315,20 +316,63 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 
 ---
 
-# v1.5: Kids mode
+# v1.5: AI coach
+
+*Moved ahead of kids mode on 2026-12-18 (it was v1.6). Two plans are written below; **which one is built is open**, and so is where the coach runs. Nothing is designed or built until Amine picks; then the Claude Design canvas comes first and he judges it before any code.*
+
+## M17: the coach
+
+**Facts first, in both plans:** Stockfish gives every fact (the eval, the best move, the class, the line); words only explain facts already computed. A coach line never claims what the engine did not show.
+
+### Plan A: the full coach ("AI Coach Feature")
+- **Coached game review:** on each key moment of a review, why the move was wrong, the better idea (the engine's move and its line), and the pattern behind it (a hanging piece, a missed fork, a weak back rank…).
+- **Weakness profile:** recurring mistakes gathered from reviews (`review.completed`) and puzzle attempts (`puzzle.attempted`): themes missed, phases lost, classes by phase.
+- **Weekly plan:** a short plan that links to the app's own training: Puzzles (themes, Storm, the ladder), Learn (lessons of the Path), and champion bots to play.
+- **Where it shows:** a Coach page and a Coach's column on Home (`home-coach-column.png` is the first idea).
+- **Styles:** four, Friendly, Analytical, Strict and Motivational, and a name the player gives the coach.
+- **Ask the coach** on the Analysis page: a question about the position on the board, answered from the engine's lines.
+- **Language model:** explains only; every claim cites a game and a move; a cost cap per user per week. Offline, or over the cap, template comments take its place.
+- **Kids mode:** the coach is off.
+
+### Plan B: the mascot ("Simple Mascot Plan")
+- A named mascot with speech bubbles on the Review page's key moments.
+- Template sentences per move class (Brilliant to Blunder, Miss, Forced, Book), at least three variations each, picked so the same line does not repeat in a row.
+- No language model, no cost.
+- An on/off switch in Settings, kept across restarts.
+- Hidden on an offline review (the local-engine fallback).
+
+### Where each part runs (open decision)
+Both plans, as written, put the coach in **Python on the server** (inside `review`, or a new FastAPI `coach` service, ADR-01 and ADR-12), with the app only showing it. Since the champion bots and Learn moved into the app (ADR-22), whether the coach stays on the server is **open**: decide before the design.
+
+| Part | As planned | Note |
+| --- | --- | --- |
+| A: coached review comments | server (`review` or `coach`) | facts from `analysis`; the app shows them on the Review page |
+| A: weakness profile | server (`coach`) | reads `review.completed` and `puzzle.attempted`; guests and unsynced local games are not seen |
+| A: weekly plan | server (`coach`) | links into Puzzles, Learn and bots, which run in the app; Learn's progress is local only (v1.4), so the server cannot see it unless the app sends it |
+| A: Coach page, Home column | app | data from the server |
+| A: styles and the coach's name | chosen in the app, applied on the server | where the choice is kept (local settings or the profile) is open |
+| A: Ask the coach | server | the language model and its key stay on the server; facts from `analysis` (or the local engine's lines sent with the question) |
+| A: language model and cost cap | server | the API key and the per-user cap cannot live in the app |
+| A: template comments offline or over the cap | server over the cap; **offline needs a copy in the app** | the server cannot answer offline; same pattern as `grading.ts` (ADR-08) |
+| A: off in kids mode | app | kids mode makes no such calls (M15) |
+| B: mascot and bubbles | app | |
+| B: template sentences | server (`review` returns them with each key moment) | could equally run in the app: no model, no key, no cost |
+| B: on/off switch | app | local settings (the Rust core's list of kept keys) |
+| B: hidden on offline review | app | follows from the sentences coming from the server; an in-app B would not need it |
+
+**Open decisions:** (1) Plan A or Plan B; (2) server (`review` or a new `coach`) or app for each part above; (3) where the style, name and switch are kept.
+**Accept:** written once the plan is chosen.
+
+---
+
+# v1.6: Kids mode (the last v1 release)
+
+*Moved from v1.5 on 2026-12-18; nothing in its design changes.* **Design canvas:** claude.ai artifact "Royale Gambit v1.5: Kids mode directions" (https://claude.ai/artifact/GkZ6e8d54WjP3HVws8do6i, Claude Design, 2026-12-17; its title keeps the old version number, left as is): three directions (A Sunday funnies, B Colour comic, C Animated edition) over start, home, play, puzzles, lessons, the card game, boards and piece sets, and the switch between the two worlds. Kept exactly as it is for v1.6, waiting on Amine's pick; no kids code before that.
 
 ## M15: Kids mode
 - A theme and animation layer over the same components (profile flag): larger controls, softer palette tokens, short playful animations, simple language, always-on hints. Kids puzzles with guided hints in `puzzles`. Stamps on the player card, no timers.
 - `docs/PRIVACY.md` written first: no child data leaves the device until it covers the target countries; kids mode makes no network calls except fetching public puzzle content.
 **Accept:** every v1.0 screen renders in kids mode without layout breakage; parent confirmation to switch modes; an automated test proves no personal data is sent in kids mode.
-
----
-
-# v1.6: AI coach (the last v1 release)
-
-## M17: `coach` service and Coach's column
-- FastAPI service: weakness stats from `review.completed` and `puzzle.attempted`, weekly plan, explanations by an LLM that must cite a game and move for every claim; cost cap per user. UI: "Coach's column" on Home and a Coach page.
-**Accept:** advice for a fixture player cites real games and moves; no advice without data; weekly cost per user measured and capped.
 
 ---
 
