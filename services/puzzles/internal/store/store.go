@@ -126,20 +126,25 @@ func (s *Store) Get(ctx context.Context, id string) (puzzle.Puzzle, error) {
 	return scanPuzzle(s.pool.QueryRow(ctx, `SELECT `+puzzleCols+` FROM puzzles WHERE id = $1`, id))
 }
 
-// Next is a random puzzle the player has not tried, as close to their rating as there is one:
-// within 100 points, then 200, 400, 800, then any.
+// Next is a random puzzle the player has not tried. Rated, it aims above their rating by the
+// climb (puzzle.Climb: harder with each first-try solve in a row), then looks wider around that.
+// A level looks in a slice of its band that rises with the player's first-try solves there.
 func (s *Store) Next(ctx context.Context, user uuid.UUID, f Filter) (puzzle.Puzzle, error) {
-	windows := [][2]int{}
+	var windows [][2]int
 	if f.Max > 0 {
-		windows = append(windows, [2]int{f.Min, f.Max - 1}) // a level: its band only
+		var solved int
+		if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM attempts a JOIN puzzles p ON p.id = a.puzzle_id
+			WHERE a.user_id = $1 AND a.correct AND NOT a.hint AND NOT a.solution_shown
+			AND p.rating >= $2 AND p.rating < $3`, user, f.Min, f.Max).Scan(&solved); err != nil {
+			return puzzle.Puzzle{}, err
+		}
+		windows = puzzle.LevelWindows(f.Min, f.Max, solved)
 	} else {
-		r, err := s.Rating(ctx, user)
+		r, streak, err := s.climb(ctx, user)
 		if err != nil {
 			return puzzle.Puzzle{}, err
 		}
-		for _, w := range []int{100, 200, 400, 800, math.MaxInt32 / 2} {
-			windows = append(windows, [2]int{max(int(r.Rating)-w, f.Min), int(r.Rating) + w})
-		}
+		windows = puzzle.Windows(round(r.Rating), streak, f.Min)
 	}
 	for _, w := range windows {
 		p, err := scanPuzzle(s.pool.QueryRow(ctx, `SELECT `+puzzleCols+` FROM puzzles p
@@ -153,6 +158,17 @@ func (s *Store) Next(ctx context.Context, user uuid.UUID, f Filter) (puzzle.Puzz
 	return puzzle.Puzzle{}, ErrNotFound
 }
 
+// climb is the player's rating and current streak of first-try solves.
+func (s *Store) climb(ctx context.Context, user uuid.UUID) (puzzle.Rating, int, error) {
+	r, streak := puzzle.Start, 0
+	err := s.pool.QueryRow(ctx, `SELECT rating, deviation, streak FROM ratings WHERE user_id = $1`, user).
+		Scan(&r.Rating, &r.Deviation, &streak)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return puzzle.Start, 0, nil
+	}
+	return r, streak, err
+}
+
 // Filter narrows Next: a theme, and a rating band [Min, Max) for a level (Max 0: near the
 // player's rating, from Min up).
 type Filter struct {
@@ -160,13 +176,18 @@ type Filter struct {
 	Min, Max int
 }
 
-// Run is a ladder of up to n puzzles for Storm or Rush, from about 600 up by 30 a step, easiest
-// first; tried before or not. Steps the set has no puzzle for are filled from the rest.
-func (s *Store) Run(ctx context.Context, n int) ([]puzzle.Puzzle, error) {
+// Run is a ladder of up to n puzzles for Storm or Rush, easiest first, tried before or not: from
+// puzzle.RunStart below the player's rating up by puzzle.RunStep a step. Steps the set has no
+// puzzle for are filled from the rest.
+func (s *Store) Run(ctx context.Context, user uuid.UUID, n int) ([]puzzle.Puzzle, error) {
+	r, err := s.Rating(ctx, user)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.pool.Query(ctx, `SELECT r.* FROM generate_series(0, $1 - 1) AS i
 		CROSS JOIN LATERAL (SELECT `+puzzleCols+` FROM puzzles
-			WHERE rating BETWEEN 500 + i * 30 AND 700 + i * 30 ORDER BY random() LIMIT 1) r
-		ORDER BY i`, n)
+			WHERE rating BETWEEN $2 + i * $3 - 100 AND $2 + i * $3 + 100 ORDER BY random() LIMIT 1) r
+		ORDER BY i`, n, puzzle.RunStart(round(r.Rating)), puzzle.RunStep)
 	if err != nil {
 		return nil, err
 	}

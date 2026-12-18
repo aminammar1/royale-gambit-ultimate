@@ -24,14 +24,17 @@ export type Want = { daily?: string | null; theme?: string | null; level?: Level
 const fits = (p: Puzzle, w: Want) =>
   (!w.theme || p.themes.includes(w.theme)) && (!w.level || (p.rating >= w.level.from && p.rating < w.level.to));
 
-/** The practice puzzle to show: the pack (or its puzzles that fit) in order, then round again. */
+// The pack easiest first, so practice climbs as it goes.
+const RISING = [...STARTER].sort((a, b) => a.rating - b.rating);
+
+/** The practice puzzle to show: the pack (or its puzzles that fit) easiest first, then round again. */
 export function currentPractice(w: Want = {}): Puzzle | undefined {
-  const pool = STARTER.filter((p) => fits(p, w));
+  const pool = RISING.filter((p) => fits(p, w));
   return pool[practiceAt % Math.max(1, pool.length)];
 }
 
 /** A run's ladder offline: the whole pack, easiest first. */
-export const practiceLadder = (): Puzzle[] => [...STARTER].sort((a, b) => a.rating - b.rating);
+export const practiceLadder = (): Puzzle[] => [...RISING];
 
 /** The player is done with the current practice puzzle. */
 export function advancePractice(): void {

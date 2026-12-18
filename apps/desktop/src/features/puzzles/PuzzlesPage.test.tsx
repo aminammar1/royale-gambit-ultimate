@@ -58,7 +58,7 @@ describe("the Puzzles page, as a guest", () => {
         <PuzzlesPage />
       </MemoryRouter>,
     );
-    // The pack's first puzzle (smp02): Black's knight goes to g4, then White mates on the back rank.
+    // The pack's easiest puzzle (smp02, practice climbs): Black's knight goes to g4, then White mates on the back rank.
     await yourMove();
     expect(screen.getByText("Back rank", { selector: "#puzzle" })).toBeTruthy();
     expect(screen.getByText("White to move and mate in one.")).toBeTruthy();
@@ -111,5 +111,20 @@ describe("the Puzzles page, as a guest", () => {
     expect(screen.queryByRole("button", { name: "Next puzzle" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "To the calendar" }));
     await waitFor(() => expect(screen.getByText("The calendar page")).toBeTruthy());
+  });
+});
+
+describe("practice", () => {
+  it("climbs: once round the pack, each puzzle rated at least as high as the one before", async () => {
+    const { currentPractice, advancePractice, STARTER } = await import("./source");
+    const ratings = STARTER.map(() => {
+      const r = currentPractice()?.rating ?? 0;
+      advancePractice();
+      return r;
+    });
+    // Earlier tests may have moved on: one drop, where the round starts again, is allowed.
+    const drops = ratings.filter((r, i) => i > 0 && r < (ratings[i - 1] ?? 0)).length;
+    expect(drops).toBeLessThanOrEqual(1);
+    expect([...ratings].sort((a, b) => a - b)).toEqual(STARTER.map((p) => p.rating).sort((a, b) => a - b));
   });
 });

@@ -32,6 +32,11 @@ type Phase = "loading" | "empty" | "opening" | "yours" | "reply" | "wrong" | "so
 /** A line of today's sheet: a puzzle tried, and what it did to the rating. */
 type Entry = { number: number; label: string; correct: boolean; change: number };
 
+// The service's climb (services/puzzles/internal/puzzle/climb.go), shown to the player.
+const CLIMB_STEP = 25;
+const CLIMB_MAX = 300;
+const climbOf = (streak: number) => `+${Math.min(CLIMB_STEP * streak, CLIMB_MAX)}`;
+
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "±0");
 
 const sound = (game: Game, afterMs: number) => {
@@ -298,6 +303,13 @@ export function PuzzlesPage() {
               </div>
             ))}
           </dl>
+          {rated && !daily && !level ? (
+            <p className="mt-3 font-body text-[length:var(--text-base)] text-ink-2">
+              {streak > 0
+                ? `The climb, step ${streak + 1}: puzzles now aim ${climbOf(streak)} above your rating. A miss starts it again.`
+                : `The climb: each puzzle solved first try aims the next ${CLIMB_STEP} points higher, up to +${CLIMB_MAX}.`}
+            </p>
+          ) : null}
           <p className="label mt-6 text-ink-2">Today’s sheet</p>
           {sheet.length === 0 ? (
             <p className="mt-2 border-b border-rule pb-3 font-body text-ink-2 italic">Nothing filed yet today.</p>

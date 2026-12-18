@@ -413,7 +413,7 @@ func (s *server) run(c *gin.Context) {
 		}
 		n = k
 	}
-	ps, err := s.Store.Run(c.Request.Context(), n)
+	ps, err := s.Store.Run(c.Request.Context(), player(c), n)
 	if err != nil {
 		s.internal(c, err)
 		return
