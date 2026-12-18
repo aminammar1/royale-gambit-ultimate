@@ -43,3 +43,16 @@ func LevelWindows(lo, hi, solved int) [][2]int {
 
 // RunStart is the rating a run's first puzzle is aimed at; step i aims RunStep*i higher.
 func RunStart(rating int) int { return max(RunFloor, rating-RunBelow) }
+
+// RunLadder is where a run of n puzzles starts and how far it rises a puzzle, given top, the set's
+// highest rating: from RunStart, by RunStep, squeezed so the last step still aims inside the set
+// (a strong player's run would otherwise climb past every puzzle).
+func RunLadder(rating, top, n int) (start, step int) {
+	last := top - 100 // a step's window reaches 100 above its aim
+	start = min(RunStart(rating), max(last, RunFloor))
+	step = RunStep
+	if n > 1 && start+(n-1)*step > last {
+		step = max(0, (last-start)/(n-1))
+	}
+	return start, step
+}

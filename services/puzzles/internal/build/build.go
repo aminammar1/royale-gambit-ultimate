@@ -140,14 +140,14 @@ type Starter struct {
 }
 
 // StarterPack picks the offline pack from the seed, in seed order.
-func StarterPack(seed []puzzle.Puzzle, perBand int) []Starter {
+func StarterPack(seed []puzzle.Puzzle, perBand int, skip map[string]bool) []Starter {
 	type ranked struct {
 		p      puzzle.Puzzle
 		number int
 	}
 	byBand := map[int][]ranked{}
 	for i, p := range seed {
-		if p.Rating >= 600 && p.Rating < 2400 && p.Popularity >= 90 {
+		if p.Rating >= 600 && p.Rating < 2400 && p.Popularity >= 90 && !skip[p.ID] {
 			b := p.Rating / bandWidth
 			byBand[b] = append(byBand[b], ranked{p, i + 1})
 		}

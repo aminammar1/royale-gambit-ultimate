@@ -446,6 +446,49 @@ func TestSeedNumbersMatchTheStarterPackAndLoadOnce(t *testing.T) {
 	}
 }
 
+// A puzzle the engine check rejected stays in the set but is no longer given out; taken off the
+// list, it is again.
+func TestRejectedPuzzlesAreNotGivenOut(t *testing.T) {
+	ctx := context.Background()
+	u := uuid.Must(uuid.NewV7())
+	if n, err := db.Reject(ctx, []string{"smp04"}); err != nil || n != 1 {
+		t.Fatalf("reject: %d %v", n, err)
+	}
+	defer func() { _, _ = db.Reject(ctx, nil) }()
+	if code := call(t, u, "GET", "/v1/puzzles/next?min=1200&max=1400", "", nil); code != 404 {
+		t.Fatalf("the level's only puzzle is rejected: %d", code)
+	}
+	var run []struct {
+		ID string `json:"id"`
+	}
+	call(t, u, "GET", "/v1/puzzles/run?count=10", "", &run)
+	for _, p := range run {
+		if p.ID == "smp04" {
+			t.Fatalf("a run gave the rejected puzzle: %+v", run)
+		}
+	}
+	if _, err := db.Get(ctx, "smp04"); err != nil {
+		t.Fatalf("it stays in the set: %v", err)
+	}
+	// A rejected daily puzzle gives way to the next one of the pool, for that day only.
+	day, _ := db.Daily(ctx, "2026-12-18")
+	if _, err := db.Reject(ctx, []string{day.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if moved, err := db.Daily(ctx, "2026-12-18"); err != nil || moved.ID == day.ID {
+		t.Fatalf("the rejected daily %s stayed: %s %v", day.ID, moved.ID, err)
+	}
+	if n, err := db.Reject(ctx, nil); err != nil || n != 0 {
+		t.Fatalf("unreject: %d %v", n, err)
+	}
+	var p struct {
+		ID string `json:"id"`
+	}
+	if code := call(t, u, "GET", "/v1/puzzles/next?min=1200&max=1400", "", &p); code != 200 || p.ID != "smp04" {
+		t.Fatalf("back on offer: %d %+v", code, p)
+	}
+}
+
 func TestNotReadyWithoutTheBroker(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	down := httptest.NewServer(app.New(app.Options{Service: "puzzles", Store: db, Broker: downBroker{}, Verifier: verify, Log: log}))
@@ -479,8 +522,9 @@ func TestADeletedUserStartsOver(t *testing.T) {
 	if r, err := db.Rating(ctx, gone); err != nil || r.Rating != 1500 {
 		t.Fatalf("rating after delete: %+v %v", r, err)
 	}
-	if again := attempt(t, gone, "smp02", `{"moves":["e1e8"]}`); !again.Rated || again.RatingBefore != 1500 {
-		t.Fatalf("a deleted player's puzzle is new again: %+v", again)
+	// Their token, still valid for minutes, writes nothing more.
+	if code := call(t, gone, "POST", "/v1/puzzles/smp02/attempts", `{"moves":["e1e8"]}`, nil); code != 401 {
+		t.Fatalf("a deleted account's token: %d", code)
 	}
 	if r, _ := db.Rating(ctx, kept); r.Rating <= 1500 {
 		t.Fatalf("another player's rating went too: %+v", r)

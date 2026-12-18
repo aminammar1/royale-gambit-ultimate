@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -17,11 +18,21 @@ import (
 type fake struct {
 	got []uuid.UUID
 	err error
+	// failures: how many calls fail before one works (with err).
+	failures int
+}
+
+func (f *fake) fail() error {
+	if f.failures > 0 {
+		f.failures--
+		return f.err
+	}
+	return nil
 }
 
 func (f *fake) DeleteUser(_ context.Context, user uuid.UUID) error {
 	f.got = append(f.got, user)
-	return f.err
+	return f.fail()
 }
 
 func TestUserDeleted(t *testing.T) {
@@ -39,9 +50,17 @@ func TestUserDeleted(t *testing.T) {
 			t.Fatalf("%s: %v, want ErrPermanent", bad, err)
 		}
 	}
-	// The store failing: tried again later, not dropped.
-	f.err = errors.New("database down")
-	if err := h.Handle(ctx, amqp.Delivery{Body: []byte(good)}); err == nil || errors.Is(err, broker.ErrPermanent) {
-		t.Fatalf("a store failure: %v", err)
+	// The store failing: tried again until it works, however often it fails.
+	f.err, f.failures, f.got = errors.New("database down"), 3, nil
+	h.Wait = time.Millisecond
+	if err := h.Handle(ctx, amqp.Delivery{Body: []byte(good)}); err != nil || len(f.got) != 4 {
+		t.Fatalf("after three failures: %v, %d tries", err, len(f.got))
+	}
+	// Still failing at shutdown: back to the queue, never to the dead letters.
+	f.failures = 1 << 30
+	stop, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	if err := h.Handle(stop, amqp.Delivery{Body: []byte(good)}); err == nil || errors.Is(err, broker.ErrPermanent) {
+		t.Fatalf("a store failing at shutdown: %v", err)
 	}
 }

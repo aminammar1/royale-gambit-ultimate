@@ -207,3 +207,18 @@ func (b *Broker) retry(ctx context.Context, queue string, d amqp.Delivery) {
 	}
 	_ = d.Ack(false)
 }
+
+// Depth is how many messages wait in queue and how many consumers read it; an error when it
+// does not exist.
+func (b *Broker) Depth(queue string) (messages, consumers int, err error) {
+	ch, err := b.conn.Channel()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer ch.Close()
+	q, err := ch.QueueDeclarePassive(queue, true, false, false, false, nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	return q.Messages, q.Consumers, nil
+}

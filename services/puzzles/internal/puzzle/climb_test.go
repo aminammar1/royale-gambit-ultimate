@@ -48,3 +48,19 @@ func TestARunStartsBelowTheRating(t *testing.T) {
 		}
 	}
 }
+
+func TestARunStaysInsideTheSet(t *testing.T) {
+	// The seed tops out near 2975: a 2400 player's 60 puzzles climb from 1800 to below it.
+	start, step := RunLadder(2400, 2975, 60)
+	if start != 1800 || start+59*step > 2875 || step < 15 {
+		t.Errorf("2400: start %d, step %d", start, step)
+	}
+	// Room enough: the full step.
+	if start, step := RunLadder(1000, 2975, 60); start != 600 || step != RunStep {
+		t.Errorf("1000: start %d, step %d", start, step)
+	}
+	// Past the top: the run sits at the top.
+	if start, step := RunLadder(3500, 2975, 60); start != 2875 || step != 0 {
+		t.Errorf("3500: start %d, step %d", start, step)
+	}
+}

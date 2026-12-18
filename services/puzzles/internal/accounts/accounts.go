@@ -3,9 +3,11 @@
 package accounts
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -28,6 +30,8 @@ type Deleter interface {
 type Handler struct {
 	Store Deleter
 	Log   *slog.Logger
+	// Wait is the first pause before trying again when the database fails (default a second).
+	Wait time.Duration
 }
 
 // Handle deletes one user's data; a message that is not a user.deleted is dead-lettered.
@@ -42,9 +46,21 @@ func (h *Handler) Handle(ctx context.Context, d amqp.Delivery) error {
 		h.Log.WarnContext(ctx, "not a user.deleted", "message_id", d.MessageId)
 		return broker.ErrPermanent
 	}
-	if err := h.Store.DeleteUser(ctx, env.Data.UserID); err != nil {
-		return err
+	// An erase must not be dropped: a database that is down is waited for, however long, rather
+	// than the message going to the dead letters after the broker's few retries.
+	wait := cmp.Or(h.Wait, time.Second)
+	for {
+		err := h.Store.DeleteUser(ctx, env.Data.UserID)
+		if err == nil {
+			h.Log.InfoContext(ctx, "user deleted", "user_id", env.Data.UserID)
+			return nil
+		}
+		h.Log.WarnContext(ctx, "deleting a user failed, trying again", "user_id", env.Data.UserID, "error", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err() // shutting down: the message goes back to the queue
+		case <-time.After(wait):
+		}
+		wait = min(2*wait, time.Minute)
 	}
-	h.Log.InfoContext(ctx, "user deleted", "user_id", env.Data.UserID)
-	return nil
 }

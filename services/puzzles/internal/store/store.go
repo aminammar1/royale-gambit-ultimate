@@ -81,7 +81,7 @@ func (s *Store) Load(ctx context.Context, seed []byte, puzzles []puzzle.Puzzle) 
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE seed (LIKE puzzles EXCLUDING IDENTITY, ord integer) ON COMMIT DROP`); err != nil {
+		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE seed (LIKE puzzles INCLUDING DEFAULTS EXCLUDING IDENTITY, ord integer) ON COMMIT DROP`); err != nil {
 			return err
 		}
 		rows := make([][]any, len(puzzles))
@@ -101,6 +101,20 @@ func (s *Store) Load(ctx context.Context, seed []byte, puzzles []puzzle.Puzzle) 
 		return err
 	})
 	return added, err
+}
+
+// Reject marks the puzzles of ids as rejected and every other one as not, so the list can grow
+// or shrink between versions. It answers how many are rejected.
+func (s *Store) Reject(ctx context.Context, ids []string) (int, error) {
+	if ids == nil {
+		ids = []string{}
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE puzzles SET rejected = (id = ANY($1)) WHERE rejected <> (id = ANY($1))`, ids); err != nil {
+		return 0, err
+	}
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM puzzles WHERE rejected`).Scan(&n)
+	return n, err
 }
 
 func nullable(s string) *string {
@@ -148,7 +162,7 @@ func (s *Store) Next(ctx context.Context, user uuid.UUID, f Filter) (puzzle.Puzz
 	}
 	for _, w := range windows {
 		p, err := scanPuzzle(s.pool.QueryRow(ctx, `SELECT `+puzzleCols+` FROM puzzles p
-			WHERE rating BETWEEN $2 AND $3 AND ($4::text = '' OR themes @> ARRAY[$4::text])
+			WHERE NOT rejected AND rating BETWEEN $2 AND $3 AND ($4::text = '' OR themes @> ARRAY[$4::text])
 			AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.user_id = $1 AND a.puzzle_id = p.id)
 			ORDER BY random() LIMIT 1`, user, w[0], w[1], f.Theme))
 		if !errors.Is(err, ErrNotFound) {
@@ -177,17 +191,22 @@ type Filter struct {
 }
 
 // Run is a ladder of up to n puzzles for Storm or Rush, easiest first, tried before or not: from
-// puzzle.RunStart below the player's rating up by puzzle.RunStep a step. Steps the set has no
-// puzzle for are filled from the rest.
+// puzzle.RunStart below the player's rating up by puzzle.RunStep a step, squeezed so the ladder
+// ends inside the set. Steps the set has no puzzle for are filled from the puzzles above its start.
 func (s *Store) Run(ctx context.Context, user uuid.UUID, n int) ([]puzzle.Puzzle, error) {
 	r, err := s.Rating(ctx, user)
 	if err != nil {
 		return nil, err
 	}
+	var top int
+	if err := s.pool.QueryRow(ctx, `SELECT coalesce(max(rating), 0) FROM puzzles WHERE NOT rejected`).Scan(&top); err != nil {
+		return nil, err
+	}
+	start, step := puzzle.RunLadder(round(r.Rating), top, n)
 	rows, err := s.pool.Query(ctx, `SELECT r.* FROM generate_series(0, $1 - 1) AS i
 		CROSS JOIN LATERAL (SELECT `+puzzleCols+` FROM puzzles
-			WHERE rating BETWEEN $2 + i * $3 - 100 AND $2 + i * $3 + 100 ORDER BY random() LIMIT 1) r
-		ORDER BY i`, n, puzzle.RunStart(round(r.Rating)), puzzle.RunStep)
+			WHERE NOT rejected AND rating BETWEEN $2 + i * $3 - 100 AND $2 + i * $3 + 100 ORDER BY random() LIMIT 1) r
+		ORDER BY i`, n, start, step)
 	if err != nil {
 		return nil, err
 	}
@@ -208,8 +227,9 @@ func (s *Store) Run(ctx context.Context, user uuid.UUID, n int) ([]puzzle.Puzzle
 		for id := range seen {
 			ids = append(ids, id)
 		}
-		rows, err := s.pool.Query(ctx, `SELECT `+puzzleCols+` FROM puzzles WHERE id <> ALL($1)
-			ORDER BY random() LIMIT $2`, ids, n-len(out))
+		// From above the ladder's foot, so a short ladder is not padded with easy puzzles.
+		rows, err := s.pool.Query(ctx, `SELECT `+puzzleCols+` FROM puzzles WHERE id <> ALL($1) AND NOT rejected
+			AND rating >= $3 - 100 ORDER BY random() LIMIT $2`, ids, n-len(out), start)
 		if err != nil {
 			return nil, err
 		}
@@ -224,11 +244,22 @@ func (s *Store) Run(ctx context.Context, user uuid.UUID, n int) ([]puzzle.Puzzle
 	return out, nil
 }
 
+// Deleted reports whether the user's account was deleted (user.deleted).
+func (s *Store) Deleted(ctx context.Context, user uuid.UUID) (bool, error) {
+	var gone bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deleted_users WHERE user_id = $1)`, user).Scan(&gone)
+	return gone, err
+}
+
 // DeleteUser deletes everything kept for a user whose account was deleted (user.deleted): their
 // rating, first attempts and runs. Deleting again deletes nothing.
 func (s *Store) DeleteUser(ctx context.Context, user uuid.UUID) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, q := range []string{
+			// The tombstone: from here on the user's old tokens are turned away (Deleted).
+			`INSERT INTO deleted_users (user_id) VALUES ($1) ON CONFLICT DO NOTHING`,
+			// Events already sent keep the user's attempts; those still to send go out first.
+			`DELETE FROM outbox WHERE published_at IS NOT NULL AND envelope->'data'->>'user_id' = $1::text`,
 			`DELETE FROM attempts WHERE user_id = $1`,
 			`DELETE FROM runs WHERE user_id = $1`,
 			`DELETE FROM ratings WHERE user_id = $1`,
@@ -391,9 +422,12 @@ func (s *Store) dailyPool(ctx context.Context) (string, int, error) {
 	return "", 0, ErrNotFound
 }
 
+// dailyAt is the date's puzzle: the pool's puzzle at the date's place, or, when that one is
+// rejected, the next one of the pool that is not (round to the start), so other days keep theirs.
 func (s *Store) dailyAt(ctx context.Context, where string, n int, date string) (puzzle.Puzzle, error) {
-	return scanPuzzle(s.pool.QueryRow(ctx, `SELECT `+puzzleCols+` FROM puzzles WHERE `+where+`
-		ORDER BY number OFFSET $1 LIMIT 1`, puzzle.DailyIndex(date, n)))
+	return scanPuzzle(s.pool.QueryRow(ctx, `WITH pool AS (SELECT *, row_number() OVER (ORDER BY number) - 1 AS place FROM puzzles WHERE `+where+`)
+		SELECT `+puzzleCols+` FROM pool WHERE NOT rejected OR place = $1
+		ORDER BY rejected, (place - $1 + $2) % $2 LIMIT 1`, puzzle.DailyIndex(date, n), n))
 }
 
 // DailyDay is a day of the calendar: its puzzle and the player's first attempt at it.

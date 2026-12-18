@@ -18,6 +18,7 @@ import (
 
 	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/internal/build"
 	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/internal/puzzle"
+	"github.com/aminammar1/royale-gambit-ultimate/services/puzzles/seed"
 )
 
 func main() {
@@ -59,7 +60,12 @@ func run(in, seedOut, starterOut string, total, perBand int) error {
 	if starterOut == "" {
 		return nil
 	}
-	pack := build.StarterPack(picked, perBand)
+	// The puzzles the engine check rejected never go in the pack (their numbers stay the seed's).
+	skip := map[string]bool{}
+	for _, id := range seed.Rejected() {
+		skip[id] = true
+	}
+	pack := build.StarterPack(picked, perBand, skip)
 	out, err := os.Create(starterOut)
 	if err != nil {
 		return err
