@@ -11,7 +11,7 @@
   "mine": {
     "brilliant": [
       "Brilliant! {move} gives something up and wins with it. That's a move to remember.",
-      "{move}! A real find: what you left hanging cannot be taken safely.",
+      "{move}! A real find: it gives up material and comes out ahead.",
       "Take a bow. {move} is brilliant, the kind of move {name} hopes to see."
     ],
     "great": [
@@ -60,8 +60,8 @@
       "So close. {best} was the strong move; {move} misses it."
     ],
     "blunder": [
-      "Ouch. {move} is a blunder. {best} kept you in the game.",
-      "{move} drops the game. {best} was the move.",
+      "Ouch. {move} is a blunder. {best} was much better.",
+      "{move} is a blunder: it gives away a lot. {best} was the move.",
       "That one hurts. {best} held everything together; {move} lets it go."
     ]
   },
@@ -69,7 +69,7 @@
     "brilliant": [
       "{who} plays {move}, a brilliant shot. Worth a second look.",
       "Wow. {who} found {move}, a brilliant move.",
-      "{who}'s {move} is brilliant: the piece left hanging cannot be taken safely."
+      "{who}'s {move} is brilliant: a sacrifice that pays off."
     ],
     "great": [
       "{who} plays {move}, the one great move here.",
@@ -119,7 +119,7 @@
     "blunder": [
       "{who} blunders with {move}! {best} was the move.",
       "{who}'s {move} is a blunder. Can you see why?",
-      "{who} plays {move} and drops the game. {best} was needed."
+      "{who} plays {move}, a blunder that gives away a lot. {best} was needed."
     ]
   }
 }
