@@ -122,6 +122,20 @@ impl<K: Keychain> Session<K> {
         self.gateway.unlink_lichess(&bearer).await
     }
 
+    /// Deletes the account on the server, then signs out here. Offline or refused, nothing
+    /// changes: the player is still signed in and can try again.
+    pub async fn delete_account(&self) -> Result<SessionView> {
+        let mut account = self.account.lock().await;
+        let bearer = self
+            .user_bearer(&mut account)
+            .await?
+            .ok_or(AuthError::SignedOut)?;
+        self.gateway.delete_account(&bearer).await?;
+        self.keychain.clear()?;
+        *account = None;
+        Ok(SessionView::Guest)
+    }
+
     /// Ends the session here and, when the gateway answers, on the server too.
     pub async fn sign_out(&self) -> Result<SessionView> {
         let mut account = self.account.lock().await;
@@ -495,6 +509,51 @@ mod tests {
             SessionView::Guest
         );
         assert_eq!(stored(&session), None);
+    }
+
+    #[tokio::test]
+    async fn deleting_the_account_asks_the_server_then_signs_out() {
+        let server = MockServer::start().await;
+        refresh_answers(&server, "mine", "refresh-2").await;
+        Mock::given(method("DELETE"))
+            .and(path("/v1/account"))
+            .and(header("authorization", "Bearer access-for-r-2"))
+            .respond_with(ResponseTemplate::new(204))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let session = session(&server, MemoryKeychain::holding("mine"));
+        session.restore().await.expect("restored");
+
+        assert_eq!(
+            session.delete_account().await.expect("deleted"),
+            SessionView::Guest
+        );
+        assert_eq!(stored(&session), None);
+    }
+
+    #[tokio::test]
+    async fn an_account_the_server_did_not_delete_stays_signed_in() {
+        let server = MockServer::start().await;
+        refresh_answers(&server, "mine", "refresh-2").await;
+        Mock::given(method("DELETE"))
+            .and(path("/v1/account"))
+            .respond_with(problem(503, "unavailable"))
+            .mount(&server)
+            .await;
+        let session = session(&server, MemoryKeychain::holding("mine"));
+        session.restore().await.expect("restored");
+
+        assert!(session.delete_account().await.is_err());
+        assert_eq!(stored(&session).as_deref(), Some("refresh-2"));
+        let guest = Session::new(
+            MemoryKeychain::default(),
+            Gateway::new(Url::parse(&server.uri()).expect("url")),
+        );
+        assert_eq!(
+            guest.delete_account().await.expect_err("guest"),
+            AuthError::SignedOut
+        );
     }
 
     #[tokio::test]

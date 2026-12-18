@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { auth, useSession } from "../../api/auth/session";
-import { toApiError, type ApiError } from "../../api/problem";
+import { describeError, toApiError, type ApiError } from "../../api/problem";
+import { wipeLocalData } from "../../db/wipe";
 import { Mail } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { BrandMark } from "../../ui/BrandMark";
+import { ConfirmDialog } from "../library/ConfirmDialog";
 import { EmailCodeForm, Notice } from "./EmailCodeForm";
 import { credentialCards, type CredentialCard } from "./cards";
 import { reloadIdentities, useIdentities } from "./identities";
@@ -143,6 +145,17 @@ export function AccountsPanel() {
   const status = useSession((s) => s.status);
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  // The server first: if it cannot delete the account, nothing here is touched.
+  const deleteAccount = async () => {
+    try {
+      await auth.deleteAccount();
+    } catch (e) {
+      throw new Error(describeError(toApiError(e)), { cause: e });
+    }
+    await wipeLocalData();
+  };
 
   const signOut = async () => {
     setSigningOut(true);
@@ -181,6 +194,29 @@ export function AccountsPanel() {
           </Button>
         ) : null}
       </div>
+      {status === "signedIn" ? (
+        <div className="mt-8 flex items-baseline justify-between gap-6 border-t border-rule pt-5">
+          <p className="font-body text-[length:var(--text-base)] text-ink-2">
+            Delete account removes it from the server with your reviews, Library, puzzle rating and runs, then clears
+            this computer. Signing in again starts a new, empty account.
+          </p>
+          <Button variant="ghost" className="shrink-0" onClick={() => setDeleting(true)}>
+            Delete account
+          </Button>
+        </div>
+      ) : null}
+      <ConfirmDialog
+        open={deleting}
+        title="Delete your account?"
+        action="Delete account"
+        busyLabel="Deleting your account…"
+        onConfirm={deleteAccount}
+        onClose={() => setDeleting(false)}
+      >
+        Your account goes from the server with everything kept for it: reviews, the Library and its databases, your
+        puzzle rating, attempts and runs. Then this computer is cleared too: your card, settings, coach, local games,
+        players and Learn progress. This cannot be undone. Your Lichess or email account itself is not touched.
+      </ConfirmDialog>
     </section>
   );
 }

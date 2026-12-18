@@ -130,3 +130,9 @@ pub fn learn_book_save(db: State<'_, Database>, book: Book) -> Result<()> {
 pub fn learn_book_remove(db: State<'_, Database>, id: i64) -> Result<()> {
     books::remove(&db, id)
 }
+
+/// Deletes everything this computer keeps (after the account is deleted).
+#[tauri::command]
+pub fn local_data_wipe(db: State<'_, Database>) -> Result<()> {
+    db.wipe()
+}

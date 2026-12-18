@@ -54,6 +54,8 @@ export const auth = {
   lichess: () => session("auth_lichess"),
   unlinkLichess: () => call<null>("auth_unlink_lichess"),
   signOut: () => session("auth_sign_out"),
+  /** Deletes the account and everything the server keeps for it, then signs out here. */
+  deleteAccount: () => session("auth_delete_account"),
   gatewayUrl: () => call<string>("auth_gateway_url"),
 };
 
