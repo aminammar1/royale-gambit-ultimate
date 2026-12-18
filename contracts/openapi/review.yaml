@@ -37,6 +37,15 @@ info:
     by colour, by speed and by phase of the game, the moves of each class, the openings, and the
     newest games one by one for a trend.
 
+    **Coach.** `GET /v1/reviews/{id}/coach?name=&piece=` answers the coach's lines for the
+    review's key moments (v1.5): one short sentence each, picked from template sentences
+    (`services/review/src/service/data/coach.json`, at least three for every class and voice) with
+    the move, the better move and the coach's name filled in. No language model writes them. The
+    same review gives the same lines for the same name; a class met twice in a row never gives the
+    same sentence twice. With `side`, the player's own moves are spoken to ("you") and the other
+    side's are "your opponent's"; without it, both sides are named (White, Black). Computed when
+    asked, from the moves already graded, so nothing new is stored.
+
     **Method.** Every review says how its numbers were computed (`method`). A finished review
     computed by an older method is computed again, from the engine lines it kept, the first time
     it is read, so all of an owner's reviews agree.
@@ -124,6 +133,31 @@ paths:
             application/json: { schema: { $ref: "#/components/schemas/Review" } }
             text/event-stream:
               schema: { type: string, description: "`ply` events (a Ply) and `progress` events (a Progress), then one `done` (a Review); `error` (a Problem) if the stream fails" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/reviews/{id}/coach:
+    get:
+      operationId: getReviewCoach
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - name: name
+          in: query
+          required: true
+          description: "The coach's name, as the player gave it: 1 to 16 letters, digits, spaces, apostrophes, dots or hyphens"
+          schema: { type: string, minLength: 1, maxLength: 16 }
+        - name: piece
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/CoachPiece" }
+        - name: side
+          in: query
+          description: The side the player had; leave it out when the player sat at neither
+          schema: { type: string, enum: [w, b] }
+      responses:
+        "200":
+          description: The coach's lines for the key moments graded so far
+          content: { application/json: { schema: { $ref: "#/components/schemas/Coach" } } }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
@@ -289,6 +323,28 @@ components:
         plies: { type: array, items: { $ref: "#/components/schemas/Ply" } }
         summary: { $ref: "#/components/schemas/Summary" }
         created_at: { type: string, format: date-time }
+    CoachPiece:
+      type: string
+      enum: [king, queen, rook, bishop, knight, pawn]
+      description: "The mascot the player picked: the King's lion, the Queen's cat, the Rook's bear, the Bishop's elephant, the Knight's pony, the Pawn's mouse"
+    Coach:
+      type: object
+      required: [name, piece, intro, lines]
+      properties:
+        name: { type: string }
+        piece: { $ref: "#/components/schemas/CoachPiece" }
+        intro: { type: string, description: "A first line before the moments, in the piece's own voice" }
+        lines:
+          type: array
+          description: One line per key moment, in game order
+          items:
+            type: object
+            required: [ply, class, mine, text]
+            properties:
+              ply: { type: integer, minimum: 1 }
+              class: { $ref: "#/components/schemas/Class" }
+              mine: { type: ["boolean", "null"], description: "True for the player's own move, false for the other side's; null without `side`" }
+              text: { type: string }
     ReviewSummary:
       type: object
       required: [id, key, white, black, method]

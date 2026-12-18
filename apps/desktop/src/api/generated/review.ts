@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/reviews/{id}/coach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getReviewCoach"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/reviews/{id}/job": {
         parameters: {
             query?: never;
@@ -239,6 +255,25 @@ export interface components {
             summary: components["schemas"]["Summary"];
             /** Format: date-time */
             created_at: string;
+        };
+        /**
+         * @description The mascot the player picked: the King's lion, the Queen's cat, the Rook's bear, the Bishop's elephant, the Knight's pony, the Pawn's mouse
+         * @enum {string}
+         */
+        CoachPiece: "king" | "queen" | "rook" | "bishop" | "knight" | "pawn";
+        Coach: {
+            name: string;
+            piece: components["schemas"]["CoachPiece"];
+            /** @description A first line before the moments, in the piece's own voice */
+            intro: string;
+            /** @description One line per key moment, in game order */
+            lines: {
+                ply: number;
+                class: components["schemas"]["Class"];
+                /** @description True for the player's own move, false for the other side's; null without `side` */
+                mine: boolean | null;
+                text: string;
+            }[];
         };
         ReviewSummary: {
             /** Format: uuid */
@@ -482,6 +517,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Review"];
                     "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getReviewCoach: {
+        parameters: {
+            query: {
+                /** @description The coach's name, as the player gave it: 1 to 16 letters, digits, spaces, apostrophes, dots or hyphens */
+                name: string;
+                piece: components["schemas"]["CoachPiece"];
+                /** @description The side the player had; leave it out when the player sat at neither */
+                side?: "w" | "b";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coach's lines for the key moments graded so far */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Coach"];
                 };
             };
             400: components["responses"]["Problem"];

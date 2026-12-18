@@ -133,6 +133,24 @@ def test_review_fills_in_live_then_reopens(stack: tuple[TestClient, Analysis, Se
     assert done["summary"]["key_moments"] == c["expect"]["key_moments"]
     assert plies[5]["best"] == {"uci": "g7g6", "san": "g6", "score": {"cp": -10}}
 
+    # The coach speaks on each key moment, the same way each time; only the owner may ask.
+    url = f"/v1/reviews/{review['id']}/coach?name=Monty&piece=rook&side=w"
+    told = client.get(url, headers=auth(owner))
+    assert told.status_code == 200, told.text
+    coach = told.json()
+    assert [x["ply"] for x in coach["lines"]] == c["expect"]["key_moments"]
+    assert coach["intro"].startswith("Monty") and all(x["text"] for x in coach["lines"])
+    assert client.get(url, headers=auth(owner)).json() == coach
+    assert client.get(url, headers=auth(uuid.uuid4())).status_code == 404
+    for bad in (
+        "name=&piece=rook",
+        "name=Monty&piece=dragon",
+        "name=%7Bmove%7D&piece=rook",
+        "name=Monty&piece=rook&side=x",
+    ):
+        r = client.get(f"/v1/reviews/{review['id']}/coach?{bad}", headers=auth(owner))
+        assert r.status_code == 400 and r.json()["type"].endswith("/invalid-request"), bad
+
     again = client.post("/v1/reviews", json={"pgn": pgn(c)}, headers=auth(owner))
     assert again.status_code == 200 and again.json()["id"] == review["id"]
     listed = client.get(f"/v1/reviews?keys={review['key']},{'0' * 64}", headers=auth(owner))
