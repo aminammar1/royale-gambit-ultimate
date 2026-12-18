@@ -9,9 +9,9 @@
 
 Play a friend at one board or a world champion at any age, analyse with Stockfish 19, learn from your first move to your first endgame, review your games with a coach you name, solve puzzles that climb with you, and keep your whole archive in one place. Every page comes in a Day Edition printed on paper and a warm Night Edition; this README shows the one that matches your GitHub theme.
 
-> **Status:** version 1.5, test releases for Windows, macOS and Linux. The online features run on a test server, which may be down at times; everything local keeps working.
+> **Status:** version 1.5 is a test release for Windows, macOS and Linux, not a production release. The online features run on a test server, which may be down at times; everything local keeps working. See the [disclaimer](#disclaimer).
 
-[Download](#download-and-install) · [What's in it](#whats-in-it) · [Where each part runs](#where-each-part-runs) · [How it is built](#how-it-is-built) · [Run it from source](#run-it-from-source) · [Contributing](#contributing)
+[Download](#download-and-install) · [What's in it](#whats-in-it) · [Where each part runs](#where-each-part-runs) · [How it is built](#how-it-is-built) · [Run it from source](#run-it-from-source) · [Contributing](#contributing) · [Disclaimer](#disclaimer)
 
 
 ## Download and install
@@ -233,6 +233,16 @@ Contributions are welcome: bug reports, ideas and pull requests. See [`CONTRIBUT
 - Security problems are reported privately, as [`SECURITY.md`](SECURITY.md) explains, never in a public issue.
 - What the app does for accessibility, and what it does not do yet: [`ACCESSIBILITY.md`](ACCESSIBILITY.md).
 - Issues use forms: bug report, feature request or accessibility barrier.
+
+---
+
+## Disclaimer
+
+**A test version.** Version 1.5 is still in testing. The online features (sign-in, rated puzzles, saved reviews, the Library and the explorer) run on a test server, not on production servers. That server may be slow, down or offline at times, and its data may be reset. If it cannot be reached for a while, contact the owner of the project, Mohamed Amine Ammar (see [Contact](#contact)).
+
+**No warranty.** The app is given as it is, without any warranty, as the GPL says. Use it at your own risk.
+
+**Use it fairly.** Royale Gambit is made for training, study and fun. The author is not responsible for how anyone uses it, including any misuse or abuse. Using its engine, analysis or bots to get help during a game you are playing, online or over the board, is cheating and breaks the fair-play rules of chess sites, clubs and federations. Don't do it. Anyone who uses the software that way does so on their own responsibility.
 
 ---
 
