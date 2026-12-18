@@ -242,7 +242,7 @@ Contributions are welcome: bug reports, ideas and pull requests. See [`CONTRIBUT
 
 **No warranty.** The app is given as it is, without any warranty, as the GPL says. Use it at your own risk.
 
-**Use it fairly.** Royale Gambit is made for training, study and fun. The author is not responsible for how anyone uses it, including any misuse or abuse. Using its engine, analysis or bots to get help during a game you are playing, online or over the board, is cheating and breaks the fair-play rules of chess sites, clubs and federations. Don't do it. Anyone who uses the software that way does so on their own responsibility.
+**Use it fairly.** Royale Gambit is made for training, study and fun. The author, Mohamed Amine Ammar, is not responsible if anyone uses it to cheat, or for anything else anyone does with it, including any misuse or abuse. Using its engine, analysis or bots to get help during a game you are playing, online or over the board, is cheating and breaks the fair-play rules of chess sites, clubs and federations. Don't do it. Anyone who uses the software that way does so on their own responsibility.
 
 ---
 
