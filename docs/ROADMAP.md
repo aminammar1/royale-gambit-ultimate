@@ -318,7 +318,7 @@ Shown on the boards but in no milestone yet: "Train on puzzles from these mistak
 
 # v1.5: AI coach, the mascot
 
-*Moved ahead of kids mode on 2026-12-18 (it was v1.6). The plan is the Google Doc "AI Coach: Simple Mascot Plan (v1.5)" (2026-12-14). The full AI coach is for later versions (below). Design first: the mascot's Claude Design canvas is approved before any code.*
+*Moved ahead of kids mode on 2026-12-18 (it was v1.6). The plan is the Google Doc "AI Coach: Simple Mascot Plan (v1.5)" (2026-12-14). The full AI coach is for later versions (below). Design first: the mascot's Claude Design canvas is approved before any code.* **Design canvas:** claude.ai artifact "Royale Gambit v1.5: the coach's mascot" (https://claude.ai/artifact/Xz9PeXtBhcvx2K2n9Q1zZv, 2026-12-18): four looks, Game Review in Day, Night and offline, naming, Settings, and where each part runs; waiting on Amine's pick.
 
 ## M17: the mascot on Game Review
 A friendly mascot, a mentor and never an opponent, comments in short speech bubbles on the key moments of a reviewed game: it praises good moves, warns about mistakes and points to the better idea.
