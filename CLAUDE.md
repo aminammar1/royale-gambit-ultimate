@@ -16,7 +16,7 @@ Chess training app that looks like a vintage chess newspaper. Desktop client (Ta
 Always the latest stable release of every tool and library when you start (latest LTS for Java). Version numbers written in the docs are examples; ignore them. Pin in lockfiles and record the toolchain in `docs/SETUP.md` (ADR-17).
 
 ## Layout
-`apps/desktop` (client) · `services/<name>` · `contracts/` (OpenAPI, event schemas, golden fixtures) · `infra/` (compose, db init) · `design/` · `docs/`. The git repository root is this folder (`royale-gambit-ultimate`).
+`apps/desktop` (client) · `services/<name>` · `contracts/` (OpenAPI, event schemas, golden fixtures) · `infra/` (compose, db init) · `website/` (the static showcase site, Next.js, on Vercel; not a service) · `design/` · `docs/`. The git repository root is this folder (`royale-gambit-ultimate`).
 
 ## Commands (created in P1 and M0; keep this list true)
 - Everything runs in Docker (ADR-18); the host needs no Go, Java or Python.
@@ -26,6 +26,7 @@ Always the latest stable release of every tool and library when you start (lates
 - `make reset-user-data` deletes this computer's app data (`~/.local/share/dev.royalegambit.ultimate`) and the keychain's refresh token, for a fresh first run (Linux; asks first, never touches `.bak` folders or server data). Only when Amine asks.
 - `make check` = everything. `make smoke` = every service in Docker + contract check. `make check-svc S=<name>` = one service. `make check-desktop` = the client.
 - Client (in `apps/desktop`): `pnpm tauri:dev`, `pnpm check` (typecheck + lint + vitest + `cargo test` + `cargo clippy -- -D warnings`).
+- Website (in `website/`): `pnpm dev`, `pnpm check` (node tests + `next build`, which typechecks and writes the static site to `out/`). Screenshots come from `docs/screenshots` at build.
 - **Run the check for what you changed before saying a task is done.**
 
 ## Hard rules

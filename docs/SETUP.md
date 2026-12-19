@@ -6,7 +6,7 @@ Latest stable of everything (ADR-17); Java uses the latest LTS. Exact versions a
 | --- | --- | --- |
 | Docker + Compose | every backend service, infra, checks | `pacman -S docker docker-compose` (start the daemon, add yourself to the `docker` group) |
 | git, make, gh | repo, tasks, GitHub | `pacman -S git make github-cli` |
-| Node + pnpm | desktop web layer (M0) | `pacman -S nodejs npm`, then `npm install -g --prefix ~/.local pnpm` |
+| Node + pnpm | desktop web layer (M0), the website (`website/`: Next.js 16.5, React 19.3, TypeScript 6.0, pinned in its lockfile) | `pacman -S nodejs npm`, then `npm install -g --prefix ~/.local pnpm` |
 | Rust (rustup) | desktop Rust core (M0) | official installer from rustup.rs (default profile includes clippy, rustfmt) |
 | Tauri Linux libraries | desktop build (M0) | `pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl libayatana-appindicator librsvg xdotool` |
 
