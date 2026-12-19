@@ -5,3 +5,4 @@ next-env.d.ts
 # copied by scripts/copy-assets.mjs
 public/screens/
 public/pieces/
+.env*
