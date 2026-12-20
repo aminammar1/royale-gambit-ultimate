@@ -3,7 +3,7 @@ import { Board } from "@/components/Board";
 import { CopyCommand } from "@/components/CopyCommand";
 import { DownloadButton } from "@/components/DownloadButton";
 import { Apple, GitHub, Linux, Windows } from "@/components/icons";
-import { SpeedBlur } from "@/components/SpeedBlur";
+import { HeroStage, HeroText, Motion, Reveal } from "@/components/Motion";
 import { StarButton } from "@/components/StarButton";
 import { OPERA } from "@/lib/opera";
 import { download, INSTALL, REPO, repoAtBuild } from "@/lib/site";
@@ -12,7 +12,11 @@ import { download, INSTALL, REPO, repoAtBuild } from "@/lib/site";
 const SIZE: Record<string, [number, number]> = { "register-day": [1600, 1000], "signin-night": [1900, 1060] };
 const Shot = ({ src, alt }: { src: string; alt: string }) => {
   const [width, height] = SIZE[src] ?? [1908, 1068];
-  return <img className="shot" src={`/screens/${src}.webp`} alt={alt} width={width} height={height} loading="lazy" />;
+  return (
+    <Reveal>
+      <img className="shot" src={`/screens/${src}.webp`} alt={alt} width={width} height={height} loading="lazy" />
+    </Reveal>
+  );
 };
 const List = ({ items }: { items: ReactNode[] }) => (
   <ul className="list">
@@ -47,9 +51,11 @@ function Section(props: { id: string; ply: number; kicker: string; title: ReactN
           </div>
         </aside>
         <div className="sec-main">
-          <p className="kicker">{props.kicker}</p>
-          <h2 className="h2">{props.title}</h2>
-          <p className="lead">{props.lead}</p>
+          <Reveal>
+            <p className="kicker">{props.kicker}</p>
+            <h2 className="h2">{props.title}</h2>
+            <p className="lead">{props.lead}</p>
+          </Reveal>
           {props.children}
         </div>
       </div>
@@ -68,8 +74,7 @@ export default async function Home() {
   const mate = OPERA[OPERA.length - 1];
 
   return (
-    <>
-      <SpeedBlur />
+    <Motion>
       <header className="bar">
         <nav aria-label="Main">
           <a href="#top" className="brand">
@@ -92,7 +97,7 @@ export default async function Home() {
           <div className="floor" aria-hidden="true" />
           <img className="ghost-piece" src="/pieces/wN.png" alt="" />
           <div className="wrap hero-grid">
-            <div className="hero-text">
+            <HeroText>
               <p className="kicker" style={{ letterSpacing: "0.18em", marginBottom: 24 }}>Free · Open source · Windows · macOS · Linux</p>
               <h1>
                 Stop the
@@ -109,12 +114,8 @@ export default async function Home() {
               <p className="mono" style={{ margin: "16px 0 0", fontSize: 12, color: "var(--ink-3)" }}>
                 {version}{released && ` · ${released}`} · for <a href="#download" style={{ color: "var(--ink-2)" }}>Windows, macOS and Linux</a> · GPL-3.0
               </p>
-            </div>
-            <div className="stage" aria-label="The app's screens">
-              <img className="trail l" src="/screens/champions-day.webp" alt="" style={{ left: "-8%", top: "-2%" }} />
-              <img className="trail r" src="/screens/review-coach-night.webp" alt="" style={{ left: "30%", top: "56%" }} />
-              <img className="main" src="/screens/title-night.webp" alt="The title screen of Royale Gambit, Night Edition" fetchPriority="high" />
-            </div>
+            </HeroText>
+            <HeroStage />
           </div>
           <p className="opera wrap">This page plays Morphy&rsquo;s Opera Game, Paris 1858. Scroll to make the moves.</p>
         </section>
@@ -298,6 +299,6 @@ export default async function Home() {
         </div>
         <p className="wordmark" aria-hidden="true">Royale Gambit</p>
       </footer>
-    </>
+    </Motion>
   );
 }

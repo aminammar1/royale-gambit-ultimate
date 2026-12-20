@@ -23,7 +23,6 @@ img { max-width: 100%; height: auto; }
 .outline { font-style: italic; color: transparent; -webkit-text-stroke: 2px #fff; }
 .shot { width: 100%; display: block; border-radius: 12px; border: 1px solid var(--line); transition: transform 0.5s var(--ease); }
 .shot:hover { transform: translateY(-6px); }
-html.moving .shot { filter: url(#speed); }
 
 /* buttons */
 .btn, .btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 24px; border-radius: 10px; text-decoration: none; font-weight: 600; font-size: 16px; }
@@ -57,7 +56,7 @@ html.moving .shot { filter: url(#speed); }
 .hero h1 { margin: 0; font-family: var(--serif); font-weight: 900; font-size: clamp(60px, 8vw, 128px); line-height: 0.92; letter-spacing: -0.035em; }
 .stage { flex: 1.4 1 560px; min-width: 0; position: relative; height: clamp(340px, 40vw, 600px); }
 .stage img { position: absolute; border-radius: 12px; }
-.stage .trail { width: 80%; opacity: 0.38; filter: url(#mblur); }
+.stage .trail { width: 80%; opacity: 0.38; }
 .stage .main { left: 4%; top: 14%; width: 118%; border: 1px solid #333; }
 .opera { position: relative; margin: 72px auto 0; text-align: center; font-family: var(--serif); font-style: italic; font-size: 22px; color: #a3a3a3; }
 
@@ -154,24 +153,13 @@ html.moving .shot { filter: url(#speed); }
 .wordmark { margin: 0; padding: 40px 32px 56px; text-align: center; font-family: var(--serif); font-weight: 900; font-size: clamp(48px, 10.5vw, 168px); line-height: 0.85; letter-spacing: -0.04em; color: transparent; -webkit-text-stroke: 1.5px #2e2e2e; white-space: nowrap; }
 
 /* motion */
-@keyframes press { from { transform: translateX(34vw) skewX(-14deg); filter: url(#mblur-hard); opacity: 0; } }
-@keyframes streak-l { from { transform: translateX(-50vw); opacity: 0; } }
-@keyframes streak-r { from { transform: translateX(50vw); opacity: 0; } }
-@keyframes rise { from { transform: translateY(40px); opacity: 0; filter: blur(10px); } }
 @keyframes tick { to { transform: translateX(-50%); } }
 @keyframes run { to { background-position: 0 280px; } }
 @keyframes float { 50% { translate: 0 -18px; } }
 @media (prefers-reduced-motion: no-preference) {
-  .stage .main { animation: press 900ms var(--ease) 200ms both; }
-  .stage .trail.l { animation: streak-l 1100ms var(--ease) both; }
-  .stage .trail.r { animation: streak-r 1100ms var(--ease) 120ms both; }
-  .hero-text > * { animation: rise 800ms var(--ease) both; }
   .ticker > div { animation: tick 60s linear infinite; }
   .floor { animation: run 6s linear infinite; }
   .ghost-piece { animation: float 7s ease-in-out infinite; }
-  @supports (animation-timeline: view()) {
-    .h2, .sec-move { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; }
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
